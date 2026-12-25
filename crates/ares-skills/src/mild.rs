@@ -5,15 +5,7 @@ use crate::phrases::end_of;
 const QUOTES: [[char; 2]; 5] = [['"'; 2], ['`'; 2], ['“', '”'], ['„', '”'], ['«', '»']];
 /// Options that make Git write a file or start another program.
 const RISKY_OPTIONS: [&str; 3] = ["--output", "--ext-diff", "--textconv"];
-const LIST_OPTIONS: [&str; 7] = [
-    "--show-current",
-    "--list",
-    "--all",
-    "-a",
-    "-r",
-    "-v",
-    "-vv",
-];
+const LIST_OPTIONS: [&str; 7] = ["--show-current", "--list", "--all", "-a", "-r", "-v", "-vv"];
 
 /// True when a match is worth a look, but less serious than its rule says.
 pub(crate) fn is_mild(rule: Rule, text: &str, at: usize) -> bool {
