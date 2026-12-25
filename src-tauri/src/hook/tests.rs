@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::thread;
 
+use ares_license::Decision;
 use ares_policy::{Choice, Target, TargetKind};
 use tempfile::tempdir;
 
@@ -12,6 +13,7 @@ use crate::policy;
 mod codex;
 mod gemini;
 mod kimi;
+mod license;
 mod opencode;
 
 const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
@@ -25,12 +27,17 @@ fn places(dir: &Path) -> Places {
     places
 }
 
+/// A build without the license service. All tests but the ones in `license` run like that.
+fn unchecked() -> Permit {
+    Decision::NotChecked.into()
+}
+
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    super::evaluate(input, AppId::Claude, &places(dir))
+    super::evaluate(input, AppId::Claude, &places(dir), &unchecked())
 }
 
 fn respond(input: &[u8], limit: u64, dir: &Path) -> Option<Value> {
-    super::respond(input, limit, AppId::Claude, &places(dir))
+    super::respond(input, limit, AppId::Claude, &places(dir), &unchecked())
 }
 
 fn github_token() -> String {

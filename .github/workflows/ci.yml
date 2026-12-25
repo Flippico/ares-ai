@@ -57,6 +57,17 @@ jobs:
         run: |
           cargo check -p ares-license 2>&1 | tee refused.txt
           grep "A release needs ARES_API_URL, ARES_LICENSE_PUBLIC_KEY and ARES_LINK_HOST" refused.txt
+      # Remove this step when a sign-in is built in.
+      - name: A release without a way to sign in is refused
+        if: ${{ !cancelled() }}
+        env:
+          ARES_RELEASE: '1'
+          ARES_API_URL: 'https://example.test'
+          ARES_LICENSE_PUBLIC_KEY: '11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo='
+          ARES_LINK_HOST: 'example.test'
+        run: |
+          cargo check -p ares-ai 2>&1 | tee refused.txt
+          grep "A release needs a way to sign in" refused.txt
       - if: ${{ !cancelled() }}
         run: cargo test --release -p ares-detect --test speed -- --ignored --nocapture
       - if: ${{ !cancelled() }}

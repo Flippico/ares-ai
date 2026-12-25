@@ -11,9 +11,22 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 use std::{io, thread};
 
-use ares_account::{Account, Client, Failure, Keychain, Session};
+use ares_account::{Account, Client, Failure, Keychain, Session, SignIn};
 use ares_license::{Decision, now, service_key, service_url};
 use tauri::{AppHandle, Emitter, Manager};
+
+/// Change this together with [`sign_in`].
+const CAN_SIGN_IN: bool = false;
+/// Set for a build that users get.
+const IS_RELEASE: bool = match option_env!("ARES_RELEASE") {
+    Some(setting) => !setting.is_empty(),
+    None => false,
+};
+
+const _: () = assert!(
+    CAN_SIGN_IN || !IS_RELEASE,
+    "A release needs a way to sign in. Without it, nobody gets a license and Ares AI stops."
+);
 
 const CHANGED_EVENT: &str = "account-changed";
 /// How often the dates of the license are compared with the clock.
@@ -48,14 +61,18 @@ fn set(problem: &Mutex<Option<&'static str>>, failure: Option<&Failure>) {
     *problem.lock().unwrap_or_else(PoisonError::into_inner) = name;
 }
 
+/// The browser sign-in goes here as soon as Amadeus supports it.
+fn sign_in() -> Option<Box<dyn SignIn>> {
+    None
+}
+
 /// Keeps the license fresh from now on, unless this build has no service.
 pub fn start(app: &AppHandle, dir: Option<&Path>) -> io::Result<()> {
     let (Some(url), Some(key), Some(dir)) = (service_url(), service_key(), dir) else {
         return Ok(());
     };
     let session = Session::new(Client::new(url), Keychain::default(), dir, key);
-    // The browser sign-in goes here as soon as Amadeus supports it.
-    let account = Arc::new(Account::new(session, None, system::mac));
+    let account = Arc::new(Account::new(session, sign_in(), system::mac));
     let (wake, woken) = channel();
     let problem = Arc::default();
     keep(app.clone(), &account, &problem, woken)?;
@@ -110,4 +127,14 @@ fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
 
 fn emit(app: &AppHandle) {
     let _ = app.emit(CHANGED_EVENT, ());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_is_possible_only_with_a_sign_in() {
+        assert_eq!(sign_in().is_some(), CAN_SIGN_IN);
+    }
 }

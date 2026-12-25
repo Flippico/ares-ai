@@ -12,6 +12,7 @@ use std::panic;
 use std::path::Path;
 
 use ares_detect::Finding;
+use ares_license::{Feature, Permit};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -80,71 +81,91 @@ pub fn run(app: AppId) {
     panic::set_hook(Box::new(|_| {}));
     let _ = panic::catch_unwind(|| {
         let places = paths::data_dir().and_then(|dir| Places::current(&dir));
-        let output = places.and_then(|p| respond(io::stdin().lock(), MAX_INPUT, app, &p));
+        let output = places.and_then(|places| {
+            let permit = ares_license::permit(&places.data);
+            respond(io::stdin().lock(), MAX_INPUT, app, &places, &permit)
+        });
         if let Some(output) = output {
             let _ = io::stdout().write_all(format!("{output}\n").as_bytes());
         }
     });
 }
 
-fn respond(mut input: impl Read, limit: u64, app: AppId, places: &Places) -> Option<Value> {
+fn respond(
+    mut input: impl Read,
+    limit: u64,
+    app: AppId,
+    places: &Places,
+    permit: &Permit,
+) -> Option<Value> {
     let mut start = Vec::new();
     let mut limited = input.by_ref().take(limit + 1);
     limited.read_to_end(&mut start).ok()?;
     if start.len() as u64 <= limit {
-        return evaluate(&start, app, places);
+        return evaluate(&start, app, places, permit);
     }
     let call = serde_json::from_reader(start.as_slice().chain(input));
     let call: Call = call.unwrap_or_default();
-    check_without_body(&call.for_app(app), places)
+    check_without_body(&call.for_app(app), places, permit)
 }
 
-fn evaluate(input: &[u8], app: AppId, places: &Places) -> Option<Value> {
-    let output = check(input, app, places).or_else(|_| {
+fn evaluate(input: &[u8], app: AppId, places: &Places, permit: &Permit) -> Option<Value> {
+    let output = check(input, app, places, permit).or_else(|_| {
         let repaired = repair::replace_lone_surrogates(input);
-        check(&repaired, app, places)
+        check(&repaired, app, places, permit)
     });
     output.unwrap_or_else(|_| {
         let call = Call::read(input, app).ok()?;
         if !events::ALL.contains(&call.hook_event_name.as_str()) {
             return None;
         }
-        check_without_body(&call, places)
+        check_without_body(&call, places, permit)
     })
 }
 
 /// The rules still apply to input that is too large or not readable in full.
-fn check_without_body(call: &Call, places: &Places) -> Option<Value> {
+fn check_without_body(call: &Call, places: &Places, permit: &Permit) -> Option<Value> {
     let dir = places.data.as_path();
+    if !permit.decision.is_allowed() {
+        return say_off(call, dir, permit);
+    }
     let output = match call.hook_event_name.as_str() {
-        events::BEFORE_TOOL => control::check(call, places),
-        events::TYPED_SKILL => control::check_typed_skill(call, places),
+        events::BEFORE_TOOL => control::check(call, places, permit),
+        events::TYPED_SKILL => control::check_typed_skill(call, places, permit),
         events::AFTER_TOOL | events::AFTER_FAILURE => {
             control::record(call, dir);
-            report_unchecked(call, dir)
+            report_unchecked(call, dir, permit)
         }
-        _ => report_unchecked(call, dir),
+        _ => report_unchecked(call, dir, permit),
     };
-    let output = damage::add_notice(call, dir, output)?;
+    let output = damage::add_notice(call, dir, permit, output)?;
     answer::for_app(call.app, &call.hook_event_name, output)
 }
 
 /// Returns an error only before it has recorded anything.
-fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option<Value>> {
+fn check(
+    input: &[u8],
+    app: AppId,
+    places: &Places,
+    permit: &Permit,
+) -> serde_json::Result<Option<Value>> {
     let call = Call::read(input, app)?;
     let dir = places.data.as_path();
+    if !permit.decision.is_allowed() {
+        return Ok(say_off(&call, dir, permit));
+    }
     let output = match call.hook_event_name.as_str() {
-        events::PROMPT => {
+        events::PROMPT if permit.allows(Feature::PromptCheck) => {
             let body: Prompt = serde_json::from_slice(input)?;
-            check_prompt(&call, &body.prompt.join(), dir)
+            check_prompt(&call, &body.prompt.join(), dir, permit)
         }
-        events::TYPED_SKILL => control::check_typed_skill(&call, places),
+        events::TYPED_SKILL => control::check_typed_skill(&call, places, permit),
         events::BEFORE_TOOL => {
             let body: Request = serde_json::from_slice(input)?;
-            guard(&body.tool_input).or_else(|| control::check(&call, places))
+            guard(&body.tool_input).or_else(|| control::check(&call, places, permit))
         }
         events::AFTER_TOOL => {
-            let body = body_to_mask::<Response>(input, dir)?;
+            let body = body_to_mask::<Response>(input, dir, permit)?;
             control::record(&call, dir);
             body.and_then(|body| {
                 let response = seen_by_model(app, body.tool_response);
@@ -152,35 +173,46 @@ fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option
             })
         }
         events::AFTER_FAILURE => {
-            let body = body_to_mask::<Failure>(input, dir)?;
+            let body = body_to_mask::<Failure>(input, dir, permit)?;
             control::record(&call, dir);
             body.and_then(|body| report_failure(&call, body.error, dir))
         }
         _ => None,
     };
-    let Some(output) = damage::add_notice(&call, dir, output) else {
+    let Some(output) = damage::add_notice(&call, dir, permit, output) else {
         return Ok(None);
     };
     Ok(answer::for_app(app, &call.hook_event_name, output))
 }
 
-fn body_to_mask<T: DeserializeOwned>(input: &[u8], dir: &Path) -> serde_json::Result<Option<T>> {
-    match is_masking(dir) {
+/// Never blocks anything because of a license.
+fn say_off(call: &Call, dir: &Path, permit: &Permit) -> Option<Value> {
+    let output = damage::say_off(call, dir, permit)?;
+    answer::for_app(call.app, &call.hook_event_name, output)
+}
+
+fn body_to_mask<T: DeserializeOwned>(
+    input: &[u8],
+    dir: &Path,
+    permit: &Permit,
+) -> serde_json::Result<Option<T>> {
+    match is_masking(dir, permit) {
         true => serde_json::from_slice(input).map(Some),
         false => Ok(None),
     }
 }
 
-fn is_masking(dir: &Path) -> bool {
-    config::load(dir).unwrap_or_default().masking
+fn is_masking(dir: &Path, permit: &Permit) -> bool {
+    permit.allows(Feature::Masking) && config::load(dir).unwrap_or_default().masking
 }
 
-fn check_prompt(call: &Call, prompt: &str, dir: &Path) -> Option<Value> {
+fn check_prompt(call: &Call, prompt: &str, dir: &Path, permit: &Permit) -> Option<Value> {
     let findings = ares_detect::scan(prompt);
     if findings.is_empty() {
         return None;
     }
     let blocking = config::load(dir).unwrap_or_default().blocking;
+    let blocking = blocking && permit.allows(Feature::PromptBlocking);
     let output = prompt_output(&findings, blocking);
     let action = if blocking {
         Action::Blocked
@@ -304,10 +336,10 @@ fn report_failure(call: &Call, mut error: Value, dir: &Path) -> Option<Value> {
 }
 
 /// With masking off, only prompts create this alert.
-fn report_unchecked(call: &Call, dir: &Path) -> Option<Value> {
+fn report_unchecked(call: &Call, dir: &Path, permit: &Permit) -> Option<Value> {
     let is_reported = match call.hook_event_name.as_str() {
-        events::PROMPT => true,
-        _ => is_masking(dir),
+        events::PROMPT => permit.allows(Feature::PromptCheck),
+        _ => is_masking(dir, permit),
     };
     if !is_reported {
         return None;

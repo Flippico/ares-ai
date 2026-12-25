@@ -1,5 +1,6 @@
 use ares_detect::Finding;
-use ares_policy::{Decision, TargetKind};
+use ares_license::Decision;
+use ares_policy::{Decision as RuleDecision, TargetKind};
 
 use crate::alerts::{Action, Alert, SourceKind};
 use crate::apps::AppId;
@@ -61,8 +62,23 @@ pub const DAMAGED_RULES: &str = "Ares AI cannot read your rules for skills and t
 pub const DAMAGED_APPROVALS: &str = "Ares AI cannot read which skills you approved, so no skill \
     counts as approved. Open Ares AI to reset the approvals.";
 
+/// Why Ares AI does nothing.
+pub fn off(decision: Decision) -> String {
+    let reason = match decision {
+        Decision::Ended => "your license has ended",
+        Decision::Suspended => "your license is suspended",
+        Decision::NotStarted => "your license has not started yet",
+        Decision::TooLongOffline => "it could not connect to check your license for too long",
+        Decision::NoLicense => "this Mac has no license",
+        Decision::Damaged | Decision::Allowed | Decision::NotChecked => {
+            "the license on this Mac can't be read"
+        }
+    };
+    format!("Ares AI is off: {reason}. Nothing is checked. Open Ares AI to change that.")
+}
+
 /// Describes what a rule is about. `name` and `service` must be cleaned already.
-pub fn subject(decision: &Decision, service: &str, name: &str) -> String {
+pub fn subject(decision: &RuleDecision, service: &str, name: &str) -> String {
     if decision.unclear {
         return format!("a command that Ares AI could not fully read (your rule for {name})");
     }

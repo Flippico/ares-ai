@@ -1,7 +1,7 @@
 use super::*;
 
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    super::super::evaluate(input, AppId::Kimi, &places(dir))
+    super::super::evaluate(input, AppId::Kimi, &places(dir), &unchecked())
 }
 
 fn answer(input: &[u8], dir: &Path) -> Value {
