@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ares_license::{Permit, PublicKey, Store, device_id, forget, now, save_device_id};
 
-use crate::client::DeviceToken;
+use crate::client::{DeviceToken, Mac};
 use crate::events::Event;
 use crate::settings::SettingsStore;
 use crate::{AppSettings, Client, DeviceKey, Failure, KeyStore, MacInfo, UserToken, keeper};
@@ -54,6 +54,20 @@ impl<K: KeyStore> Session<K> {
 
     pub fn claim(&self, user: &UserToken, key: &str, replace: bool) -> Result<(), Failure> {
         self.client.claim(user, key, replace)
+    }
+
+    /// Enters a key on a Mac that is signed in. Read the license again afterwards.
+    pub fn claim_here(&self, key: &str, replace: bool) -> Result<(), Failure> {
+        let (_, token) = self.sign_in()?;
+        self.client.claim_here(&token, key, replace)
+    }
+
+    pub(crate) fn macs(&self, user: &UserToken) -> Result<Vec<Mac>, Failure> {
+        self.client.macs(user)
+    }
+
+    pub(crate) fn remove_mac(&self, user: &UserToken, mac: &Mac) -> Result<(), Failure> {
+        self.client.remove(user, mac)
     }
 
     /// Reads the license and the settings. A failure leaves the saved ones as they are.
@@ -114,8 +128,12 @@ impl<K: KeyStore> Session<K> {
 
     /// What the saved license allows, also in a build that doesn't check it.
     pub fn permit(&self) -> Permit {
+        self.permit_at(now())
+    }
+
+    pub fn permit_at(&self, now: i64) -> Permit {
         match device_id(&self.dir) {
-            Ok(Some(id)) => self.store(&id).permit(now()),
+            Ok(Some(id)) => self.store(&id).permit(now),
             Ok(None) => ares_license::Decision::NoLicense.into(),
             Err(_) => ares_license::Decision::Damaged.into(),
         }

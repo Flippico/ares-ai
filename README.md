@@ -166,7 +166,13 @@ The service decides whether Ares AI works. It signs a license for each Mac, and 
 - A changed app, or a hook that was removed from Claude Code
 - A license that was suspended while the Mac has no contact, for up to 30 days
 
-This Mac signs in with its own key, which is in the login keychain and never leaves the Mac. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted.
+In the last seven days before that, the app warns.
+
+**Nobody can sign in yet.** Amadeus, our sign-in service, first has to support a safe browser sign-in for apps. A build with the license service says so.
+
+Ares AI can start at login, so that the license is renewed also when you don't open it. It is off until you agree. Without it, the license is renewed only while Ares AI is open.
+
+This Mac signs in with its own key, which is in the login keychain and never leaves the Mac. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
 
 Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
 

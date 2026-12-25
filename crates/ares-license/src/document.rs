@@ -2,13 +2,14 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::PublicKey;
+use crate::{LicenseKey, PublicKey};
 
 const LICENSE_TYPE: &str = "ares-ai/license/v1";
 
-/// A license whose signature is right. It leaves out the license key, which nobody here needs.
+/// A license whose signature is right.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct License {
+    pub key: LicenseKey,
     pub state: State,
     pub plan: String,
     /// Names that this version doesn't know may be among them.
@@ -54,6 +55,7 @@ struct Payload {
     #[serde(rename = "type")]
     document_type: String,
     device_id: String,
+    license_key: String,
     state: String,
     plan: String,
     features: Vec<String>,
@@ -95,6 +97,7 @@ impl Payload {
             None => None,
         };
         Some(License {
+            key: LicenseKey::new(self.license_key),
             state: state(&self.state),
             plan: self.plan,
             features: self.features,

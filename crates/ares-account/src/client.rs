@@ -48,9 +48,11 @@ struct Refusal {
     error: String,
 }
 
+/// One of the user's Macs. The id stays in this crate.
 #[derive(Deserialize)]
-struct Device {
+pub(crate) struct Mac {
     id: String,
+    pub name: String,
 }
 
 #[derive(Deserialize)]
@@ -112,7 +114,35 @@ impl Client {
             "osVersion": mac.os_version,
         });
         let answer = self.post_as_user("/v1/license/devices", user, &body)?;
-        parse::<Device>(&answer).map(|device| device.id)
+        parse::<Mac>(&answer).map(|mac| mac.id)
+    }
+
+    pub(crate) fn macs(&self, user: &UserToken) -> Result<Vec<Mac>, Failure> {
+        let request = self.agent.get(self.url("/v1/license/devices"));
+        let request = request.header("Authorization", bearer(&user.0));
+        parse(&read(request.header("tenant_id", TENANT).call())?)
+    }
+
+    pub(crate) fn remove(&self, user: &UserToken, mac: &Mac) -> Result<(), Failure> {
+        let url = self.url(&format!("/v1/license/devices/{}", mac.id));
+        let request = self.agent.delete(url);
+        let request = request.header("Authorization", bearer(&user.0));
+        read(request.header("tenant_id", TENANT).call())?;
+        Ok(())
+    }
+
+    /// Enters a key for the owner of this Mac's license.
+    pub(crate) fn claim_here(
+        &self,
+        token: &DeviceToken,
+        key: &str,
+        replace: bool,
+    ) -> Result<(), Failure> {
+        let body = json!({ "key": key, "replaceCurrent": replace });
+        let request = self.agent.post(self.url("/v1/device/license/claim"));
+        let request = request.header("Authorization", bearer(&token.0));
+        read(request.send_json(body))?;
+        Ok(())
     }
 
     /// Proves that this Mac has its key. Only a signature leaves the Mac.

@@ -16,6 +16,8 @@ pub struct Answers {
     pub is_down: bool,
     pub is_removed: bool,
     pub needs_key: bool,
+    /// The other Macs of the user. Two fill the license.
+    pub macs: Vec<String>,
     pub license: Value,
     pub settings: Value,
     pub events: String,
@@ -42,8 +44,10 @@ impl Service {
             is_down: false,
             is_removed: false,
             needs_key: false,
+            macs: Vec::new(),
             license: json!({
                 "type": "ares-ai/license/v1", "deviceId": MAC, "state": "active",
+                "licenseKey": "ARES-23456-789AC-DEFGH-JKMNP",
                 "plan": "Testing", "features": ["prompt_check"], "version": 1,
                 "startsAt": seconds_from_now(-60), "endsAt": null,
                 "issuedAt": seconds_from_now(-1), "checkAgainBefore": seconds_from_now(86400)
@@ -90,12 +94,31 @@ impl Answers {
                 (200, b"{}".to_vec())
             }
             "POST /v1/license/claim" if is_user => refusal(422, "invalid_code"),
+            "GET /v1/license/devices" if is_user => {
+                let mac = |name: &String| json!({ "id": name.replace(' ', "-"), "name": name });
+                let macs: Vec<Value> = self.macs.iter().map(mac).collect();
+                (200, json!(macs).to_string().into_bytes())
+            }
+            "DELETE /v1/license/devices/Old-Mac" if is_user => {
+                self.macs.retain(|name| name != "Old Mac");
+                (204, Vec::new())
+            }
+            "POST /v1/license/devices" if is_user && self.macs.len() > 1 => {
+                refusal(429, "limit_reached")
+            }
+            "POST /v1/device/license/claim" if is_mac && body["key"] != "ARES-GOOD" => {
+                refusal(422, "invalid_code")
+            }
+            "POST /v1/device/license/claim" if is_mac && body["replaceCurrent"] != true => {
+                refusal(409, "conflict")
+            }
+            "POST /v1/device/license/claim" if is_mac => (204, Vec::new()),
             "POST /v1/license/devices" if is_user => {
                 let key = STANDARD
                     .decode(body["publicKey"].as_str().unwrap())
                     .unwrap();
                 self.public_key = Some(key.try_into().unwrap());
-                (200, json!({ "id": MAC }).to_string().into_bytes())
+                (200, json!({ "id": MAC, "name": "x" }).to_string().into_bytes())
             }
             "POST /v1/device-auth/challenge" => (200, br#"{"challenge":"c-1"}"#.to_vec()),
             "POST /v1/device-auth/token" if !self.has_signed(&body) => refusal(401, "unauthorized"),

@@ -8,7 +8,8 @@
 - When nothing needs you, an overview shows your rules and what last happened for prompts, files, command output, skills, commands, folders, services and tools. It says so when something is not checked.
 - Commands, Folders, Connected services and Other tools each have a page with their rules, how often they were used and what last happened.
 - Search in activity and rules, and arrow keys to move through the lists.
-- Checks a signed license on the Mac and decides whether Ares AI may run. It is not connected yet, so nothing changes. Builds without the settings of the license service say so in Settings.
+- Checks a signed license on the Mac and decides whether Ares AI may run. It is not connected yet, so nothing changes. Warns seven days before protection would stop because the Mac was offline.
+- Can start at login, when you agree.
 - The app uses the Ares theme of the design system 0.40.0, with the Inter and JetBrains Mono fonts.
 
 ## 0.3.0 (unreleased)

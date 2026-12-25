@@ -21,8 +21,10 @@ mod device;
 mod document;
 mod files;
 mod key;
+mod license_key;
 mod permit;
 mod store;
+mod warning;
 
 pub use built_in::{is_checked, link_host, service_key, service_url};
 pub use decision::{Decision, decide};
@@ -30,5 +32,7 @@ pub use device::{device_id, forget, save_device_id};
 pub use document::{Invalid, License, State, open_document, verify};
 pub use files::{read_file, remove_file, replace_file};
 pub use key::PublicKey;
+pub use license_key::LicenseKey;
 pub use permit::{Feature, Permit, may_run, may_use, now, permit};
 pub use store::{SaveError, Store};
+pub use warning::connect_warning;

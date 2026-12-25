@@ -2,6 +2,8 @@ use std::io;
 use std::path::Path;
 
 use crate::files;
+use crate::store::{LICENSE, SEEN};
+use crate::warning::WARNED;
 
 const FILE: &str = "device-id";
 
@@ -26,7 +28,7 @@ pub fn save_device_id(dir: &Path, id: &str) -> io::Result<()> {
 
 /// Deletes the id and the license, because this Mac was signed out or removed.
 pub fn forget(dir: &Path) -> io::Result<()> {
-    for file in [FILE, crate::store::LICENSE, crate::store::SEEN] {
+    for file in [FILE, LICENSE, SEEN, WARNED] {
         files::remove_file(&dir.join(file))?;
     }
     Ok(())

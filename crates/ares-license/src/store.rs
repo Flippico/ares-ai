@@ -81,10 +81,11 @@ impl Store {
             // Without it, only a clock that is set back later stays unnoticed for longer.
             let _ = self.save_seen(now, false);
         }
-        let decision = decide(&license, now.max(seen).max(license.issued_at));
+        let time = now.max(seen).max(license.issued_at);
         Permit {
-            decision,
+            decision: decide(&license, time),
             license: Some(license),
+            time,
         }
     }
 

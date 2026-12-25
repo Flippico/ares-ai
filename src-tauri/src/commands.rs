@@ -26,8 +26,6 @@ pub struct Status {
     masking: bool,
     claude_found: bool,
     hooks_disabled: bool,
-    /// Whether this build asks for a license at all.
-    license_checked: bool,
 }
 
 #[tauri::command(async)]
@@ -41,7 +39,6 @@ pub fn get_status() -> Result<Status, String> {
         masking: config.masking,
         claude_found: claude_dir.is_dir(),
         hooks_disabled: state.hooks_disabled,
-        license_checked: ares_license::is_checked(),
     })
 }
 

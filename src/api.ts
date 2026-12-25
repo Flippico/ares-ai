@@ -43,8 +43,6 @@ export interface Status {
   masking: boolean;
   claudeFound: boolean;
   hooksDisabled: boolean;
-  // False in a build without the settings of the license service.
-  licenseChecked: boolean;
 }
 
 export type Choice = 'allow' | 'ask' | 'block';

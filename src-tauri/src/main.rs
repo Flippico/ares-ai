@@ -1,3 +1,4 @@
+mod account;
 mod alerts;
 mod app;
 mod claude;

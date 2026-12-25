@@ -1,0 +1,113 @@
+//! The account, the license and start at login, for the interface.
+
+pub mod commands;
+pub mod startup;
+mod system;
+mod view;
+
+use std::path::Path;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
+use std::{io, thread};
+
+use ares_account::{Account, Client, Failure, Keychain, Session};
+use ares_license::{Decision, now, service_key, service_url};
+use tauri::{AppHandle, Emitter, Manager};
+
+const CHANGED_EVENT: &str = "account-changed";
+/// How often the dates of the license are compared with the clock.
+const TICK: Duration = Duration::from_secs(30);
+
+/// Stays empty in a build without the license service.
+#[derive(Default)]
+pub struct Accounts {
+    service: OnceLock<Service>,
+}
+
+pub struct Service {
+    account: Arc<Account<Keychain>>,
+    /// Ends the pause of the keeper.
+    wake: Mutex<Sender<()>>,
+    problem: Arc<Mutex<Option<&'static str>>>,
+}
+
+impl Service {
+    fn wake(&self) {
+        let wake = self.wake.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = wake.send(());
+    }
+
+    fn set_problem(&self, failure: Option<&Failure>) {
+        set(&self.problem, failure);
+    }
+}
+
+fn set(problem: &Mutex<Option<&'static str>>, failure: Option<&Failure>) {
+    let name = failure.and_then(view::problem);
+    *problem.lock().unwrap_or_else(PoisonError::into_inner) = name;
+}
+
+/// Keeps the license fresh from now on, unless this build has no service.
+pub fn start(app: &AppHandle, dir: Option<&Path>) -> io::Result<()> {
+    let (Some(url), Some(key), Some(dir)) = (service_url(), service_key(), dir) else {
+        return Ok(());
+    };
+    let session = Session::new(Client::new(url), Keychain::default(), dir, key);
+    // The browser sign-in goes here as soon as Amadeus supports it.
+    let account = Arc::new(Account::new(session, None, system::mac()));
+    let (wake, woken) = channel();
+    let problem = Arc::default();
+    keep(app.clone(), &account, &problem, woken)?;
+    watch_dates(app.clone(), &account)?;
+    let service = Service {
+        account,
+        wake: Mutex::new(wake),
+        problem,
+    };
+    let _ = app.state::<Accounts>().service.set(service);
+    emit(app);
+    Ok(())
+}
+
+fn keep(
+    app: AppHandle,
+    account: &Arc<Account<Keychain>>,
+    problem: &Arc<Mutex<Option<&'static str>>>,
+    woken: Receiver<()>,
+) -> io::Result<()> {
+    let (account, problem) = (Arc::clone(account), Arc::clone(problem));
+    let keeper = thread::Builder::new().name("license-keeper".to_owned());
+    keeper.spawn(move || {
+        let report = |failure: Option<&Failure>| set(&problem, failure);
+        ares_account::run(account.session(), &woken, &|| emit(&app), &report);
+    })?;
+    Ok(())
+}
+
+/// A license can end while nothing else happens. The interface has to hear about it.
+fn watch_dates(app: AppHandle, account: &Arc<Account<Keychain>>) -> io::Result<()> {
+    let account = Arc::clone(account);
+    let watcher = thread::Builder::new().name("license-dates".to_owned());
+    watcher.spawn(move || {
+        let mut last = standing(&account);
+        loop {
+            thread::sleep(TICK);
+            let next = standing(&account);
+            if next != last {
+                last = next;
+                emit(&app);
+            }
+        }
+    })?;
+    Ok(())
+}
+
+fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
+    let permit = account.session().permit_at(now());
+    (permit.decision, permit.connect_before())
+}
+
+fn emit(app: &AppHandle) {
+    let _ = app.emit(CHANGED_EVENT, ());
+}

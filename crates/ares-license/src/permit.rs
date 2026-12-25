@@ -3,6 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{Decision, License, Store, device, is_checked, service_key};
 
+const WARN_BEFORE: i64 = 7 * 24 * 60 * 60;
+
 /// The parts of Ares AI that a license can leave out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
@@ -16,6 +18,16 @@ pub enum Feature {
 }
 
 impl Feature {
+    pub const ALL: [Self; 7] = [
+        Self::PromptCheck,
+        Self::PromptBlocking,
+        Self::Masking,
+        Self::LocalProxy,
+        Self::SkillScanner,
+        Self::Permits,
+        Self::Receipts,
+    ];
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::PromptCheck => "prompt_check",
@@ -34,6 +46,8 @@ impl Feature {
 pub struct Permit {
     pub decision: Decision,
     pub license: Option<License>,
+    /// The time that counted, which never goes back.
+    pub time: i64,
 }
 
 impl Permit {
@@ -45,6 +59,17 @@ impl Permit {
             _ => false,
         }
     }
+
+    /// The moment when protection stops because Ares AI could not connect, in the last seven days
+    /// before it. `None` when connecting wouldn't help, because the license itself ends earlier.
+    pub fn connect_before(&self) -> Option<i64> {
+        let license = self.license.as_ref()?;
+        let end = license.check_again_before;
+        let ends_earlier = license.ends_at.is_some_and(|own| own <= end);
+        let is_near = end - self.time <= WARN_BEFORE;
+        let is_useful = self.decision == Decision::Allowed && !ends_earlier;
+        (is_useful && is_near).then_some(end)
+    }
 }
 
 impl From<Decision> for Permit {
@@ -52,6 +77,7 @@ impl From<Decision> for Permit {
         Self {
             decision,
             license: None,
+            time: 0,
         }
     }
 }

@@ -29,10 +29,17 @@ pub fn run<K: KeyStore>(
                 failures = 0;
                 RECONNECT
             }
-            Err(Failure::SignedOut) => {
-                failures = 0;
-                Duration::from_secs(DAY)
-            }
+            Err(Failure::SignedOut) => match session.refresh_public_settings() {
+                Ok(()) => {
+                    failures = 0;
+                    changed();
+                    Duration::from_secs(DAY)
+                }
+                Err(_) => {
+                    failures += 1;
+                    wait_after(failures, random())
+                }
+            },
             Err(failure) => {
                 failures += 1;
                 report(Some(failure));
