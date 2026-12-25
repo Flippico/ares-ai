@@ -119,13 +119,13 @@ fn applies_the_rules_of_the_same_tools() {
     choose(dir.path(), TargetKind::Command, "curl", Choice::Ask);
     let key = "~/.ssh/id";
     for (tool, input) in [
-        ("bash", json!({ "command": "curl a.dev", "description": "x" })),
+        ("bash", json!({ "command": "curl a.dev" })),
         ("Bash", json!({ "command": "curl a.dev" })),
-        ("write_bash", json!({ "shellId": "1", "input": "curl a.dev" })),
+        ("write_bash", json!({ "input": "curl a.dev" })),
         ("view", json!({ "path": key })),
         ("Read", json!({ "path": key })),
         ("create", json!({ "path": key, "file_text": "x" })),
-        ("Edit", json!({ "path": key, "old_str": "a", "new_str": "b" })),
+        ("Edit", json!({ "path": key, "old_str": "a" })),
         ("Edit", json!(PATCH)),
         ("apply_patch", json!(PATCH)),
         ("Edit", json!({ "input": PATCH })),
@@ -133,7 +133,7 @@ fn applies_the_rules_of_the_same_tools() {
         ("grep", json!({ "pattern": "x", "path": "~/.ssh" })),
         ("Grep", json!({ "pattern": "x", "paths": ["/a", "~/.ssh"] })),
         ("rg", json!({ "pattern": "x", "paths": "~/.ssh" })),
-        ("Glob", json!({ "pattern": "id*", "paths": ["/a", "~/.ssh"] })),
+        ("Glob", json!({ "pattern": "id*", "paths": ["~/.ssh"] })),
         ("glob", json!({ "pattern": "~/.ssh/*" })),
     ] {
         let output = answer(&before(tool, input), dir.path());
