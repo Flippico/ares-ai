@@ -1,19 +1,22 @@
 import { FlpAlert } from '@flippico/design-system/alert';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { clearAlerts, getStatus, listAlerts, onAlert, setBlocking, setProtection } from './api';
+import {
+  clearAlerts,
+  getStatus,
+  listAlerts,
+  onAlert,
+  setBlocking,
+  setMasking,
+  setProtection,
+} from './api';
 import type { Alert, Status } from './api';
 import { AlertList } from './components/AlertList';
 import { CheckText } from './components/CheckText';
 import { Protection } from './components/Protection';
+import { announcement } from './describe';
 import { settle } from './loaded';
 import type { Loaded } from './loaded';
-
-function announcement({ action, findings, project }: Alert) {
-  const labels = [...new Set(findings.map((finding) => finding.label))].join(', ');
-  const outcome = action === 'blocked' ? 'Prompt blocked' : 'Prompt sent with a warning';
-  return `${outcome}${project && ` in ${project}`}: ${labels}.`;
-}
 
 export function App() {
   const [status, setStatus] = useState<Loaded<Status>>({});
@@ -105,6 +108,7 @@ export function App() {
         onRetry={retry}
         onProtection={(on) => run(async () => setStatus({ value: await setProtection(on) }))}
         onBlocking={(on) => run(async () => setStatus({ value: await setBlocking(on) }))}
+        onMasking={(on) => run(async () => setStatus({ value: await setMasking(on) }))}
       />
       <AlertList
         alerts={alerts}

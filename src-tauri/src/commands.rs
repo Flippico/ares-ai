@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::alerts::{self, Alert};
 use crate::claude::{self, Protection};
-use crate::config::{self, Config};
+use crate::config;
 use crate::paths;
 
 const MAX_LISTED: usize = 200;
@@ -17,6 +17,7 @@ const NO_HOME: &str = "Ares AI could not find your home folder.";
 pub struct Status {
     protection: Protection,
     blocking: bool,
+    masking: bool,
     claude_found: bool,
     hooks_disabled: bool,
 }
@@ -29,6 +30,7 @@ pub fn get_status() -> Result<Status, String> {
     Ok(Status {
         protection: state.protection,
         blocking: config.blocking,
+        masking: config.masking,
         claude_found: claude_dir.is_dir(),
         hooks_disabled: state.hooks_disabled,
     })
@@ -48,7 +50,13 @@ pub fn set_protection(on: bool) -> Result<Status, String> {
 
 #[tauri::command(async)]
 pub fn set_blocking(on: bool) -> Result<Status, String> {
-    config::save(&data_dir()?, Config { blocking: on }).map_err(storage_error)?;
+    config::update(&data_dir()?, |config| config.blocking = on).map_err(storage_error)?;
+    get_status()
+}
+
+#[tauri::command(async)]
+pub fn set_masking(on: bool) -> Result<Status, String> {
+    config::update(&data_dir()?, |config| config.masking = on).map_err(storage_error)?;
     get_status()
 }
 

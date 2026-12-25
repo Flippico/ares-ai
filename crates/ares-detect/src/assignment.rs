@@ -1,4 +1,5 @@
-use crate::finding::{Candidate, Kind};
+use std::ops::Range;
+
 use crate::heuristics::{distinct, entropy, is_placeholder};
 use crate::pattern::Pattern;
 
@@ -19,20 +20,11 @@ pub(crate) struct Value<'t> {
     pub(crate) quoted: bool,
 }
 
-pub(crate) fn detect(text: &str, out: &mut Vec<Candidate>) {
-    for name_end in name_ends(text) {
-        let Some(start) = value_start(text, name_end) else {
-            continue;
-        };
-        let Some(value) = read_value(&text[start..]) else {
-            continue;
-        };
-        if looks_secret(&value) {
-            let from = start + value.offset;
-            let span = from..from + value.text.len();
-            out.push(Candidate::new(Kind::GenericSecret, span));
-        }
-    }
+pub(crate) fn find_value(text: &str, name_end: usize) -> Option<Range<usize>> {
+    let start = value_start(text, name_end)?;
+    let value = read_value(&text[start..])?;
+    let from = start + value.offset;
+    looks_secret(&value).then(|| from..from + value.text.len())
 }
 
 pub(crate) fn name_ends(text: &str) -> impl Iterator<Item = usize> {

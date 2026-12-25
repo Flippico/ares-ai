@@ -7,6 +7,7 @@ mod finding;
 mod heuristics;
 mod iban;
 mod jwt;
+mod locate;
 mod mask;
 mod pattern;
 mod pem;
@@ -17,19 +18,19 @@ mod tokens;
 mod url;
 
 pub use finding::{Finding, Kind, Severity};
+pub use locate::Location;
 
 use finding::Candidate;
 
 type Detector = fn(&str, &mut Vec<Candidate>);
 
-const DETECTORS: [Detector; 11] = [
+const DETECTORS: [Detector; 10] = [
     pem::detect,
     tokens::detect,
     aws::detect,
     jwt::detect,
     url::detect,
-    assignment::detect,
-    prose::detect,
+    detect_named,
     card::detect,
     iban::detect,
     polish::detect_pesel,
@@ -42,9 +43,34 @@ const DETECTORS: [Detector; 11] = [
 /// assert!(ares_detect::scan("nothing to see here").is_empty());
 /// ```
 pub fn scan(text: &str) -> Vec<Finding> {
+    resolve::resolve(text, detect(text))
+}
+
+/// Returns the place of every sensitive value, repeated ones too, in order of appearance.
+/// Places never overlap. For a URL with a password, it is the place of the password.
+///
+/// ```
+/// let text = "https://bob:k9Zt4q@host.dev";
+/// let found = ares_detect::locate(text);
+/// assert_eq!(found[0].value(text), "k9Zt4q");
+/// ```
+pub fn locate(text: &str) -> Vec<Location> {
+    locate::locate(text, detect(text))
+}
+
+fn detect(text: &str) -> Vec<Candidate> {
     let mut found = Vec::new();
     for detect in DETECTORS {
         detect(text, &mut found);
     }
-    resolve::resolve(text, found)
+    found
+}
+
+fn detect_named(text: &str, out: &mut Vec<Candidate>) {
+    for name_end in assignment::name_ends(text) {
+        let assigned = assignment::find_value(text, name_end);
+        let mentioned = prose::find_value(text, name_end);
+        let spans = assigned.into_iter().chain(mentioned);
+        out.extend(spans.map(|span| Candidate::new(Kind::GenericSecret, span)));
+    }
 }

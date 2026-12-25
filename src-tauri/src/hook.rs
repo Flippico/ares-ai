@@ -1,58 +1,129 @@
+mod call;
+mod marker;
+mod masking;
+mod repair;
+mod report;
+
 use std::io::{self, Read, Write};
 use std::panic;
 use std::path::Path;
-use std::process;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use ares_detect::Finding;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::alerts::{self, Action, Alert};
-use crate::{config, notice, paths};
+use crate::alerts::{self, Action};
+use crate::{config, events, notice, paths};
+use call::Call;
+use masking::Secret;
+use report::Reporter;
 
 const MAX_INPUT: u64 = 16 * 1024 * 1024;
 
 #[derive(Deserialize)]
-struct Input {
+struct Prompt {
     prompt: String,
-    session_id: Option<String>,
-    cwd: Option<String>,
 }
 
-/// Fails open: whatever goes wrong, the process exits 0 and the prompt is sent.
+#[derive(Deserialize)]
+struct Request {
+    #[serde(default)]
+    tool_input: Value,
+}
+
+#[derive(Deserialize)]
+struct Response {
+    #[serde(default)]
+    tool_response: Value,
+}
+
+#[derive(Deserialize)]
+struct Failure {
+    #[serde(default)]
+    error: String,
+}
+
+/// Fails open: whatever goes wrong, the process exits 0 and Claude Code continues.
 pub fn run() {
     panic::set_hook(Box::new(|_| {}));
     let _ = panic::catch_unwind(|| {
-        if let Some(output) = respond() {
-            let _ = writeln!(io::stdout(), "{output}");
+        let dir = paths::data_dir();
+        let output = dir.and_then(|dir| respond(io::stdin().lock(), MAX_INPUT, &dir));
+        if let Some(output) = output {
+            let _ = io::stdout().write_all(format!("{output}\n").as_bytes());
         }
     });
 }
 
-fn respond() -> Option<Value> {
-    let mut input = Vec::new();
-    let mut stdin = io::stdin().lock().take(MAX_INPUT + 1);
-    stdin.read_to_end(&mut input).ok()?;
-    if input.len() as u64 > MAX_INPUT {
-        return None;
+fn respond(mut input: impl Read, limit: u64, dir: &Path) -> Option<Value> {
+    let mut start = Vec::new();
+    let mut limited = input.by_ref().take(limit + 1);
+    limited.read_to_end(&mut start).ok()?;
+    if start.len() as u64 <= limit {
+        return evaluate(&start, dir);
     }
-    evaluate(&input, &paths::data_dir()?)
+    let call = serde_json::from_reader(start.as_slice().chain(input));
+    report_unchecked(&call.unwrap_or_default(), dir)
 }
 
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    let input: Input = serde_json::from_slice(input).ok()?;
-    let blocking = config::load(dir).unwrap_or_default().blocking;
-    let findings = ares_detect::scan(&input.prompt);
+    let output = check(input, dir).or_else(|_| {
+        let repaired = repair::replace_lone_surrogates(input);
+        check(&repaired, dir)
+    });
+    output.unwrap_or_else(|_| {
+        let call: Call = serde_json::from_slice(input).ok()?;
+        let is_handled = events::ALL.contains(&call.hook_event_name.as_str());
+        is_handled.then(|| report_unchecked(&call, dir)).flatten()
+    })
+}
+
+/// Returns an error only before it has recorded anything.
+fn check(input: &[u8], dir: &Path) -> serde_json::Result<Option<Value>> {
+    let call: Call = serde_json::from_slice(input)?;
+    let output = match call.hook_event_name.as_str() {
+        events::PROMPT => {
+            let body: Prompt = serde_json::from_slice(input)?;
+            check_prompt(&call, &body.prompt, dir)
+        }
+        events::BEFORE_TOOL => {
+            let body: Request = serde_json::from_slice(input)?;
+            guard(&body.tool_input)
+        }
+        events::AFTER_TOOL if is_masking(dir) => {
+            let body: Response = serde_json::from_slice(input)?;
+            mask(&call, body.tool_response, dir)
+        }
+        events::AFTER_FAILURE if is_masking(dir) => {
+            let body: Failure = serde_json::from_slice(input)?;
+            report_failure(&call, body.error, dir)
+        }
+        _ => None,
+    };
+    Ok(output)
+}
+
+fn is_masking(dir: &Path) -> bool {
+    config::load(dir).unwrap_or_default().masking
+}
+
+fn check_prompt(call: &Call, prompt: &str, dir: &Path) -> Option<Value> {
+    let findings = ares_detect::scan(prompt);
     if findings.is_empty() {
         return None;
     }
-    let output = output(&findings, blocking);
-    let _ = alerts::append(dir, &alert(input, findings, blocking));
+    let blocking = config::load(dir).unwrap_or_default().blocking;
+    let output = prompt_output(&findings, blocking);
+    let action = if blocking {
+        Action::Blocked
+    } else {
+        Action::Warned
+    };
+    let _ = alerts::append(dir, &call.alert(call.source(), action, findings));
     Some(output)
 }
 
-fn output(findings: &[Finding], blocking: bool) -> Value {
+fn prompt_output(findings: &[Finding], blocking: bool) -> Value {
     if !blocking {
         return json!({ "systemMessage": notice::warning(findings) });
     }
@@ -60,117 +131,84 @@ fn output(findings: &[Finding], blocking: bool) -> Value {
         "decision": "block",
         "reason": notice::refusal(findings),
         "hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit",
+            "hookEventName": events::PROMPT,
             "suppressOriginalPrompt": true
         }
     })
 }
 
-fn alert(input: Input, findings: Vec<Finding>, blocking: bool) -> Alert {
-    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
-    let at = since_epoch.map_or(0, |elapsed| elapsed.as_millis() as u64);
-    Alert {
-        id: format!("{at}-{}", process::id()),
-        at,
-        project: project_name(input.cwd.as_deref().unwrap_or_default()),
-        session_id: input.session_id.unwrap_or_default(),
-        action: if blocking {
-            Action::Blocked
-        } else {
-            Action::Warned
-        },
-        findings,
-    }
+fn guard(input: &Value) -> Option<Value> {
+    marker::is_in(input).then(|| {
+        json!({
+            "hookSpecificOutput": {
+                "hookEventName": events::BEFORE_TOOL,
+                "permissionDecision": "deny",
+                "permissionDecisionReason": notice::GUARDED
+            }
+        })
+    })
 }
 
-fn project_name(cwd: &str) -> String {
-    let name = Path::new(cwd).file_name().unwrap_or_default();
-    name.to_string_lossy().into_owned()
+fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
+    let found = masking::find(&mut response);
+    if found.secrets.is_empty() {
+        return None;
+    }
+    let secrets = found.secrets.iter();
+    let (hidden, shown): (Vec<&Secret>, Vec<&Secret>) =
+        secrets.partition(|secret| secret.finding.kind.is_credential());
+
+    let mut reporter = Reporter::new(dir, call);
+    let masks: masking::Masks<'_> = hidden
+        .iter()
+        .map(|secret| (secret.value.as_str(), reporter.mask(secret)))
+        .collect();
+    reporter.report(Action::Masked, &hidden);
+    reporter.report(Action::Exposed, &shown);
+    reporter.finish();
+    if masks.is_empty() {
+        return None;
+    }
+
+    masking::hide(&mut response, &found, &masks);
+    Some(json!({
+        "hookSpecificOutput": {
+            "hookEventName": events::AFTER_TOOL,
+            "updatedToolOutput": response,
+            "additionalContext": notice::MASKED
+        }
+    }))
+}
+
+/// Claude Code does not let a hook replace the output of a failed call.
+fn report_failure(call: &Call, error: String, dir: &Path) -> Option<Value> {
+    let found = masking::find(&mut Value::String(error));
+    if found.secrets.is_empty() {
+        return None;
+    }
+    let secrets: Vec<&Secret> = found.secrets.iter().collect();
+    let mut reporter = Reporter::new(dir, call);
+    let fresh = reporter.report(Action::Exposed, &secrets);
+    reporter.finish();
+    let has_credential = fresh.iter().any(|finding| finding.kind.is_credential());
+    has_credential.then(|| json!({ "systemMessage": notice::exposure(&fresh) }))
+}
+
+/// The write guard never creates an alert, and with masking off only prompts do.
+fn report_unchecked(call: &Call, dir: &Path) -> Option<Value> {
+    let is_reported = match call.hook_event_name.as_str() {
+        events::PROMPT => true,
+        events::BEFORE_TOOL => false,
+        _ => is_masking(dir),
+    };
+    if !is_reported {
+        return None;
+    }
+    let mut reporter = Reporter::new(dir, call);
+    let is_new = reporter.report_unchecked();
+    reporter.finish();
+    is_new.then(|| json!({ "systemMessage": notice::UNCHECKED }))
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use tempfile::tempdir;
-
-    use super::*;
-    use crate::config::Config;
-
-    const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
-
-    fn input(prompt: &str) -> Vec<u8> {
-        let input = json!({
-            "session_id": "abc",
-            "transcript_path": "/tmp/t.jsonl",
-            "cwd": "/Users/dev/work/shop",
-            "permission_mode": "default",
-            "hook_event_name": "UserPromptSubmit",
-            "prompt": prompt
-        });
-        serde_json::to_vec(&input).unwrap()
-    }
-
-    #[test]
-    fn stays_silent_without_findings() {
-        let dir = tempdir().unwrap();
-        assert!(evaluate(&input("fix the tests"), dir.path()).is_none());
-        assert!(!alerts::log_path(dir.path()).exists());
-    }
-
-    #[test]
-    fn warns_and_logs_without_the_secret() {
-        let dir = tempdir().unwrap();
-        let prompt = format!("deploy with ghp_{BODY}");
-        let output = evaluate(&input(&prompt), dir.path()).unwrap();
-        assert_eq!(output.as_object().unwrap().len(), 1);
-        assert!(output["systemMessage"].is_string());
-        assert!(!output.to_string().contains(BODY));
-
-        let log = fs::read_to_string(alerts::log_path(dir.path())).unwrap();
-        assert!(!log.contains(&BODY[..6]));
-        let logged = alerts::list(dir.path(), 10).unwrap();
-        assert_eq!(logged.len(), 1);
-        assert_eq!(logged[0].project, "shop");
-        assert_eq!(logged[0].session_id, "abc");
-        assert_eq!(logged[0].action, Action::Warned);
-    }
-
-    #[test]
-    fn blocks_when_configured() {
-        let dir = tempdir().unwrap();
-        config::save(dir.path(), Config { blocking: true }).unwrap();
-        let output = evaluate(&input("PESEL 44051401359"), dir.path()).unwrap();
-        assert_eq!(output["decision"], "block");
-        assert!(output["reason"].is_string());
-        let specific = &output["hookSpecificOutput"];
-        assert_eq!(specific["hookEventName"], "UserPromptSubmit");
-        assert_eq!(specific["suppressOriginalPrompt"], true);
-        let logged = alerts::list(dir.path(), 10).unwrap();
-        assert_eq!(logged[0].action, Action::Blocked);
-    }
-
-    #[test]
-    fn still_warns_when_logging_fails() {
-        let dir = tempdir().unwrap();
-        fs::create_dir(alerts::log_path(dir.path())).unwrap();
-        assert!(evaluate(&input("PESEL 44051401359"), dir.path()).is_some());
-    }
-
-    #[test]
-    fn fails_open_on_bad_input_or_config() {
-        let dir = tempdir().unwrap();
-        assert!(evaluate(b"{", dir.path()).is_none());
-        assert!(evaluate(b"{\"prompt\": 5}", dir.path()).is_none());
-        fs::write(dir.path().join("config.json"), "{").unwrap();
-        let output = evaluate(&input("PESEL 44051401359"), dir.path()).unwrap();
-        assert!(output["systemMessage"].is_string());
-    }
-
-    #[test]
-    fn project_is_the_last_component() {
-        assert_eq!(project_name("/Users/dev/shop/"), "shop");
-        assert_eq!(project_name("/"), "");
-        assert_eq!(project_name(""), "");
-    }
-}
+mod tests;

@@ -1,30 +1,23 @@
 use std::ops::Range;
 
-use crate::assignment::{is_separator, looks_secret, name_ends, read_value};
-use crate::finding::{Candidate, Kind};
+use crate::assignment::{is_separator, looks_secret, read_value};
 
 const MAX_WORDS: usize = 8;
+const MAX_WORD_LEN: usize = 256;
 const CONNECTORS: [&str; 3] = ["is", "to", "jest"];
 const SYMBOLS: [char; 8] = ['!', '@', '#', '$', '%', '^', '&', '*'];
 const ALGORITHMS: [&str; 7] = ["aes", "bit", "es", "hs", "rs", "sha", "utf"];
 
-pub(crate) fn detect(text: &str, out: &mut Vec<Candidate>) {
-    for name_end in name_ends(text) {
-        if let Some(span) = find_value(text, name_end) {
-            out.push(Candidate::new(Kind::GenericSecret, span));
-        }
-    }
-}
-
 /// Looks a few words ahead for "is", "to" or "jest" followed by something secret-like.
-fn find_value(text: &str, name_end: usize) -> Option<Range<usize>> {
+pub(crate) fn find_value(text: &str, name_end: usize) -> Option<Range<usize>> {
     let mut rest = &text[name_end..];
     for _ in 0..MAX_WORDS {
         let next = rest.trim_start_matches([' ', '\t']);
         if next.len() == rest.len() {
             return None;
         }
-        let len = next.find(char::is_whitespace)?;
+        let mut start = next.char_indices().take(MAX_WORD_LEN);
+        let (len, _) = start.find(|(_, c)| c.is_whitespace())?;
         let word = &next[..len];
         rest = &next[len..];
         if is_connector(word) {
@@ -92,6 +85,7 @@ fn is_word_with_number(part: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assignment::name_ends;
 
     fn value(text: &str) -> Option<&str> {
         let end = name_ends(text).next()?;

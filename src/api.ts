@@ -15,13 +15,21 @@ export interface Alert {
   at: number;
   project: string;
   sessionId: string;
-  action: 'warned' | 'blocked';
+  action: 'warned' | 'blocked' | 'masked' | 'exposed';
+  source: Source;
+  // Empty on an exposed alert when the output was too large to check.
   findings: Finding[];
+}
+
+export interface Source {
+  kind: 'prompt' | 'file' | 'command' | 'tool';
+  name: string;
 }
 
 export interface Status {
   protection: 'on' | 'off' | 'broken';
   blocking: boolean;
+  masking: boolean;
   claudeFound: boolean;
   hooksDisabled: boolean;
 }
@@ -29,6 +37,7 @@ export interface Status {
 export const getStatus = () => invoke<Status>('get_status');
 export const setProtection = (on: boolean) => invoke<Status>('set_protection', { on });
 export const setBlocking = (on: boolean) => invoke<Status>('set_blocking', { on });
+export const setMasking = (on: boolean) => invoke<Status>('set_masking', { on });
 export const listAlerts = () => invoke<Alert[]>('list_alerts');
 export const clearAlerts = () => invoke<void>('clear_alerts');
 export const checkText = (text: string) => invoke<Finding[]>('check_text', { text });

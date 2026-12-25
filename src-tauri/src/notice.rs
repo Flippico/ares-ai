@@ -5,6 +5,20 @@ use crate::alerts::{Action, Alert};
 const MAX_LISTED: usize = 3;
 const HIDDEN: &str = "••••";
 
+pub const MASKED: &str = "Ares AI, a privacy tool on this Mac, replaced sensitive values in this \
+    output with placeholders of the form [ares:type:number]. This is intentional: the user wants \
+    these values to stay on the Mac, so they should not be read in another way, such as encoded \
+    or in parts. Equal placeholders stand for equal values. A replaced value of several lines is \
+    followed by empty lines. A tool call that contains a placeholder is stopped, so edits need to \
+    leave out the lines that contain one.";
+
+pub const GUARDED: &str = "Ares AI stopped this call because it contains an Ares AI placeholder \
+    instead of the real value, and running it could replace a real secret. Leave out the parts \
+    with placeholders, or ask the user to make this change.";
+
+pub const UNCHECKED: &str = "Ares AI could not check this data, because it is too large or not \
+    readable. Nothing in it was hidden from Claude.";
+
 pub fn warning(findings: &[Finding]) -> String {
     let what = describe(findings);
     let advice = advice(findings);
@@ -16,17 +30,32 @@ pub fn refusal(findings: &[Finding]) -> String {
     format!("Ares AI stopped this prompt: it contains {what}. Remove it and send again.")
 }
 
+pub fn exposure(findings: &[Finding]) -> String {
+    let what = describe(findings);
+    let advice = advice(findings);
+    format!(
+        "Ares AI: a failed tool call returned sensitive data: {what}. It was NOT hidden from \
+         Claude, because Claude Code does not allow that for failed calls. {advice}"
+    )
+}
+
 pub fn notification_title(alert: &Alert) -> &'static str {
     match alert.action {
         Action::Warned => "Sensitive data in a Claude prompt",
         Action::Blocked => "Claude prompt blocked",
+        Action::Masked => "Sensitive data hidden from Claude",
+        Action::Exposed if alert.findings.is_empty() => "Data for Claude was not checked",
+        Action::Exposed => "Sensitive data was NOT hidden from Claude",
     }
 }
 
 /// Labels and project only: notifications stay visible on a locked screen.
 pub fn notification_body(alert: &Alert) -> String {
     let labels = alert.findings.iter().map(|f| f.label.clone());
-    let what = join_unique(labels);
+    let what = match alert.findings.len() {
+        0 => "Too large to check".to_owned(),
+        _ => join_unique(labels),
+    };
     if alert.project.is_empty() {
         return what;
     }
@@ -101,6 +130,19 @@ mod tests {
         let message = warning(&scan(&text));
         assert_eq!(message.matches("GitHub token").count(), 1);
         assert!(message.contains("Rotate the credentials"));
+    }
+
+    #[test]
+    fn says_that_a_value_was_not_hidden() {
+        let message = exposure(&scan(&github_token('a')));
+        assert!(message.contains("GitHub token (ghp_••••)"));
+        assert!(message.contains("NOT hidden"));
+        let mut alert = sample("a");
+        alert.action = Action::Exposed;
+        assert!(notification_title(&alert).contains("NOT hidden"));
+        alert.findings.clear();
+        assert!(notification_title(&alert).contains("not checked"));
+        assert_eq!(notification_body(&alert), "Too large to check in shop");
     }
 
     #[test]

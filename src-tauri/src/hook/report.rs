@@ -1,0 +1,76 @@
+use std::path::Path;
+
+use ares_detect::Finding;
+
+use super::call::Call;
+use super::marker;
+use super::masking::Secret;
+use crate::alerts::{self, Action, Source};
+use crate::sessions::Session;
+
+/// Names masks and records alerts for one hook call. It works without a session file too: the
+/// masks are then not numbered, and an alert can be repeated.
+pub struct Reporter<'c> {
+    dir: &'c Path,
+    call: &'c Call,
+    source: Source,
+    session: Option<Session>,
+}
+
+impl<'c> Reporter<'c> {
+    pub fn new(dir: &'c Path, call: &'c Call) -> Self {
+        let id = call.session_id.as_deref().unwrap_or_default();
+        Self {
+            dir,
+            call,
+            source: call.source(),
+            session: Session::open(dir, id).ok(),
+        }
+    }
+
+    pub fn mask(&mut self, secret: &Secret) -> String {
+        let kind = secret.finding.kind;
+        let session = self.session.as_mut();
+        let (kind, number) = session.map_or((kind, 0), |s| s.mask(kind, &secret.value));
+        marker::format(kind, number)
+    }
+
+    /// Records one alert, and returns the findings that this session has not reported yet.
+    pub fn report(&mut self, action: Action, secrets: &[&Secret]) -> Vec<Finding> {
+        let mut fresh = Vec::new();
+        for secret in secrets {
+            if self.is_new(action, &secret.value) {
+                fresh.push(secret.finding.clone());
+            }
+        }
+        if !fresh.is_empty() {
+            self.record(action, fresh.clone());
+        }
+        fresh
+    }
+
+    /// Returns false when this session has already reported it for the same source.
+    pub fn report_unchecked(&mut self) -> bool {
+        let is_new = self.is_new(Action::Exposed, "");
+        if is_new {
+            self.record(Action::Exposed, Vec::new());
+        }
+        is_new
+    }
+
+    pub fn finish(self) {
+        if let Some(session) = self.session {
+            let _ = session.save();
+        }
+    }
+
+    fn is_new(&mut self, action: Action, value: &str) -> bool {
+        let session = self.session.as_mut();
+        session.is_none_or(|s| s.is_first_alert(&self.source, action, value))
+    }
+
+    fn record(&self, action: Action, findings: Vec<Finding>) {
+        let alert = self.call.alert(self.source.clone(), action, findings);
+        let _ = alerts::append(self.dir, &alert);
+    }
+}

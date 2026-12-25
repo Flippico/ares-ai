@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-const FRAGMENTS: [&str; 18] = [
+const FRAGMENTS: [&str; 19] = [
+    "[ares:",
     "example",
     "changeme",
     "change_me",

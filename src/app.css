@@ -188,6 +188,33 @@ flp-badge {
   flex: none;
 }
 
+.alert-head .glyph {
+  display: inline-grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.375rem;
+  vertical-align: middle;
+}
+
+.alert-head .glyph svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.source,
+.alert-note {
+  margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.source code {
+  color: inherit;
+}
+
+.alerts > li > :last-child {
+  margin-bottom: 0;
+}
+
 .project {
   flex: 1;
   min-width: 0;

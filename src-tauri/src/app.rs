@@ -2,7 +2,7 @@ use tauri::menu::MenuBuilder;
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
 
-use crate::{commands, paths, watcher};
+use crate::{commands, paths, sessions, watcher};
 
 const MAIN_WINDOW: &str = "main";
 
@@ -16,6 +16,7 @@ pub fn run() {
             commands::get_status,
             commands::set_protection,
             commands::set_blocking,
+            commands::set_masking,
             commands::list_alerts,
             commands::clear_alerts,
             commands::check_text,
@@ -23,6 +24,7 @@ pub fn run() {
         .setup(|app| {
             create_tray(app.handle())?;
             if let Some(dir) = paths::data_dir() {
+                sessions::clean(&dir);
                 watcher::spawn(app.handle().clone(), dir)?;
             }
             Ok(())

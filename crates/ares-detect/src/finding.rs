@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 const PERSONAL: [Kind; 4] = [Kind::PaymentCard, Kind::Iban, Kind::Pesel, Kind::Nip];
 
@@ -46,6 +47,17 @@ impl Kind {
 
     pub fn severity(self) -> Severity {
         self.profile().1
+    }
+
+    /// The name used in JSON, such as `github-token`.
+    pub fn slug(self) -> String {
+        let name = serde_json::to_value(self).unwrap_or_default();
+        name.as_str().unwrap_or_default().to_owned()
+    }
+
+    /// The opposite of [`Kind::slug`].
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        serde_json::from_value(Value::from(slug)).ok()
     }
 
     /// Credentials can be rotated; personal and payment data cannot.
@@ -103,10 +115,17 @@ pub struct Finding {
 pub(crate) struct Candidate {
     pub(crate) kind: Kind,
     pub(crate) span: Range<usize>,
+    /// The part of `span` that is secret.
+    pub(crate) value: Range<usize>,
 }
 
 impl Candidate {
     pub(crate) fn new(kind: Kind, span: Range<usize>) -> Self {
-        Self { kind, span }
+        let value = span.clone();
+        Self { kind, span, value }
+    }
+
+    pub(crate) fn with_value(kind: Kind, span: Range<usize>, value: Range<usize>) -> Self {
+        Self { kind, span, value }
     }
 }

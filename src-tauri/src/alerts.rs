@@ -20,6 +20,25 @@ const LOCK_PAUSE: Duration = Duration::from_millis(50);
 pub enum Action {
     Warned,
     Blocked,
+    Masked,
+    /// Claude saw it.
+    Exposed,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceKind {
+    #[default]
+    Prompt,
+    File,
+    Command,
+    Tool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Source {
+    pub kind: SourceKind,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +49,10 @@ pub struct Alert {
     pub project: String,
     pub session_id: String,
     pub action: Action,
+    /// Missing in alerts from version 0.1, which only checked prompts.
+    #[serde(default)]
+    pub source: Source,
+    /// Empty when the input was too large to check.
     pub findings: Vec<Finding>,
 }
 
@@ -104,6 +127,7 @@ pub fn sample(id: &str) -> Alert {
         project: "shop".to_owned(),
         session_id: "s1".to_owned(),
         action: Action::Warned,
+        source: Source::default(),
         findings: ares_detect::scan("PESEL 44051401359"),
     }
 }
@@ -145,6 +169,17 @@ mod tests {
     }
 
     #[test]
+    fn loads_alerts_without_a_source() {
+        let mut line = serde_json::to_value(sample("old")).unwrap();
+        line.as_object_mut().unwrap().remove("source").unwrap();
+        let alerts = parse(line.to_string().as_bytes());
+        assert_eq!(alerts, [sample("old")]);
+        let shown = serde_json::to_value(&alerts[0]).unwrap();
+        let expected = serde_json::json!({ "kind": "prompt", "name": "" });
+        assert_eq!(shown["source"], expected);
+    }
+
+    #[test]
     fn log_is_private() {
         let dir = tempdir().unwrap();
         append(dir.path(), &sample("a")).unwrap();
@@ -180,6 +215,10 @@ mod tests {
         let value = serde_json::to_value(sample("a")).unwrap();
         assert_eq!(value["sessionId"], "s1");
         assert_eq!(value["action"], "warned");
+        assert_eq!(value["source"]["kind"], "prompt");
+        assert_eq!(value["source"]["name"], "");
         assert_eq!(value["findings"][0]["kind"], "pesel");
+        let exposed = serde_json::to_value(Action::Exposed).unwrap();
+        assert_eq!(exposed, "exposed");
     }
 }

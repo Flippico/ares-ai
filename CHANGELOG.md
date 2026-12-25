@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Hides credentials in files that Claude reads and in the output of commands and tools, before Claude sees them. Each value becomes a numbered placeholder, such as `[ares:github-token:1]`.
+- Stops tool calls that contain a placeholder, so it never replaces a real secret in your files.
+- Reports what Claude did see: personal data, output of failed commands, and data too large to check.
+- Alerts say where the data came from: a prompt, a file, a program or a tool.
+- Setting to turn masking off, on by default.
+- Protection now needs four hooks. After an update from 0.1, turn it on again to add them.
+
 ## 0.1.0 (unreleased)
 
 First version, for macOS.

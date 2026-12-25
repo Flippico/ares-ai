@@ -1,6 +1,6 @@
 [package]
 name = "ares-ai"
-description = "Warns you when a prompt to Claude Code contains sensitive data"
+description = "Keeps sensitive data out of Claude Code"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,9 +10,12 @@ publish.workspace = true
 tauri-build.workspace = true
 
 [dependencies]
+aho-corasick.workspace = true
 ares-detect.workspace = true
+hmac.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tauri.workspace = true
 tauri-plugin-notification.workspace = true
 tauri-plugin-single-instance.workspace = true

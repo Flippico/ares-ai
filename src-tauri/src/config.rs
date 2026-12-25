@@ -7,10 +7,20 @@ use crate::files;
 
 const FILE: &str = "config.json";
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
-    #[serde(default)]
     pub blocking: bool,
+    pub masking: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            blocking: false,
+            masking: true,
+        }
+    }
 }
 
 pub fn load(dir: &Path) -> io::Result<Config> {
@@ -20,7 +30,7 @@ pub fn load(dir: &Path) -> io::Result<Config> {
     }
 }
 
-/// The hook falls back to warning on an unreadable config; the app repairs the file.
+/// The hook falls back to the defaults on an unreadable config; the app repairs the file.
 pub fn load_or_reset(dir: &Path) -> io::Result<Config> {
     if let Ok(config) = load(dir) {
         return Ok(config);
@@ -28,6 +38,12 @@ pub fn load_or_reset(dir: &Path) -> io::Result<Config> {
     let config = Config::default();
     save(dir, config)?;
     Ok(config)
+}
+
+pub fn update(dir: &Path, change: impl FnOnce(&mut Config)) -> io::Result<()> {
+    let mut config = load_or_reset(dir)?;
+    change(&mut config);
+    save(dir, config)
 }
 
 pub fn save(dir: &Path, config: Config) -> io::Result<()> {
@@ -47,14 +63,37 @@ mod tests {
     #[test]
     fn missing_file_means_defaults() {
         let dir = tempdir().unwrap();
-        assert!(!load(dir.path()).unwrap().blocking);
+        let config = load(dir.path()).unwrap();
+        assert!(!config.blocking);
+        assert!(config.masking);
+    }
+
+    #[test]
+    fn masking_is_on_after_an_upgrade() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(FILE), r#"{"blocking":true}"#).unwrap();
+        let config = load(dir.path()).unwrap();
+        assert!(config.blocking);
+        assert!(config.masking);
+    }
+
+    #[test]
+    fn updates_one_setting_at_a_time() {
+        let dir = tempdir().unwrap();
+        update(dir.path(), |config| config.blocking = true).unwrap();
+        update(dir.path(), |config| config.masking = false).unwrap();
+        let expected = Config {
+            blocking: true,
+            masking: false,
+        };
+        assert_eq!(load(dir.path()).unwrap(), expected);
     }
 
     #[test]
     fn saves_privately_and_loads_back() {
         let root = tempdir().unwrap();
         let dir = root.path().join("ares");
-        save(&dir, Config { blocking: true }).unwrap();
+        update(&dir, |config| config.blocking = true).unwrap();
         assert!(load(&dir).unwrap().blocking);
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&dir), 0o700);

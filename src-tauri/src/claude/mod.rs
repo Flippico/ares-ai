@@ -10,6 +10,8 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+use edit::Installed;
+
 const SETTINGS_FILE: &str = "settings.json";
 
 #[derive(Debug, thiserror::Error)]
@@ -47,7 +49,7 @@ pub fn inspect(dir: &Path, exe: &Path) -> Result<State, Error> {
     let settings = settings::read(&dir.join(SETTINGS_FILE))?;
     let disabled = settings.get("disableAllHooks");
     Ok(State {
-        protection: protection(&edit::own_executables(&settings)?, exe),
+        protection: protection(&edit::installed(&settings)?, exe),
         hooks_disabled: disabled.and_then(Value::as_bool) == Some(true),
     })
 }
@@ -69,12 +71,13 @@ pub fn uninstall(dir: &Path) -> Result<(), Error> {
     settings::update(&dir.join(SETTINGS_FILE), edit::uninstall)
 }
 
-fn protection(installed: &[String], exe: &Path) -> Protection {
-    if installed.is_empty() {
+fn protection(installed: &Installed, exe: &Path) -> Protection {
+    if installed.executables.is_empty() {
         return Protection::Off;
     }
-    let current = installed.iter().all(|path| Path::new(path) == exe);
-    if current && is_executable(exe) {
+    let mut executables = installed.executables.iter();
+    let current = executables.all(|path| Path::new(path) == exe);
+    if installed.complete && current && is_executable(exe) {
         Protection::On
     } else {
         Protection::Broken
@@ -89,6 +92,7 @@ fn is_executable(path: &Path) -> bool {
 mod tests {
     use std::path::PathBuf;
 
+    use serde_json::json;
     use tempfile::{TempDir, tempdir};
 
     use super::*;
@@ -125,6 +129,22 @@ mod tests {
         assert_eq!(state(dir, moved), Protection::Broken);
         fs::remove_file(&exe).unwrap();
         assert_eq!(state(dir, &exe), Protection::Broken);
+    }
+
+    #[test]
+    fn repairs_an_install_from_version_0_1() {
+        let (dir, exe) = setup();
+        let dir = dir.path();
+        let path = dir.join(SETTINGS_FILE);
+        let command = command::build(exe.to_str().unwrap());
+        let hook = json!({ "type": "command", "command": command, "timeout": 10 });
+        let old = json!({ "hooks": { "UserPromptSubmit": [{ "hooks": [hook] }] } });
+        fs::write(&path, old.to_string()).unwrap();
+        assert_eq!(state(dir, &exe), Protection::Broken);
+        install(dir, &exe).unwrap();
+        assert_eq!(state(dir, &exe), Protection::On);
+        uninstall(dir).unwrap();
+        assert_eq!(settings::read(&path).unwrap(), json!({}));
     }
 
     #[test]

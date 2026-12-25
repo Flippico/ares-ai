@@ -25,7 +25,10 @@ pub(crate) fn resolve(text: &str, mut found: Vec<Candidate>) -> Vec<Finding> {
 
     let mut seen = HashSet::new();
     found.retain(|c| seen.insert(identity(c.kind, &text[c.span.clone()])));
-    found.iter().map(|c| finding(text, c)).collect()
+    let findings = found.iter();
+    findings
+        .map(|c| finding(c.kind, &text[c.span.clone()]))
+        .collect()
 }
 
 fn is_free(taken: &BTreeMap<usize, usize>, span: &Range<usize>) -> bool {
@@ -41,12 +44,11 @@ fn identity(kind: Kind, value: &str) -> Cow<'_, str> {
     Cow::Owned(compact.collect())
 }
 
-fn finding(text: &str, candidate: &Candidate) -> Finding {
-    let kind = candidate.kind;
+pub(crate) fn finding(kind: Kind, value: &str) -> Finding {
     Finding {
         kind,
         label: kind.label().to_owned(),
         severity: kind.severity(),
-        preview: mask::preview(kind, &text[candidate.span.clone()]),
+        preview: mask::preview(kind, value),
     }
 }

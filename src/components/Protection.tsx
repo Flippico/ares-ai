@@ -36,7 +36,7 @@ function describe({ value: status, error }: Loaded<Status>): View {
     return {
       state: 'attention',
       title: 'Protection needs repair',
-      text: 'Claude Code can’t reach Ares AI, so prompts aren’t being checked.',
+      text: 'Some or all checks aren’t running in Claude Code.',
       action: { label: 'Repair', on: true },
     };
   }
@@ -44,7 +44,9 @@ function describe({ value: status, error }: Loaded<Status>): View {
     return {
       state: 'off',
       title: 'Protection is off',
-      text: 'Turn it on to check every Claude Code prompt on this Mac before it is sent.',
+      text: status.masking
+        ? 'Turn it on to check your prompts, the files Claude Code reads and command output.'
+        : 'Turn it on to check every Claude Code prompt on this Mac before it is sent.',
       action: { label: 'Turn on', on: true },
     };
   }
@@ -52,7 +54,15 @@ function describe({ value: status, error }: Loaded<Status>): View {
     return {
       state: 'attention',
       title: 'Claude Code has hooks turned off',
-      text: 'Remove disableAllHooks from the Claude Code settings so Ares AI can check prompts.',
+      text: 'Remove disableAllHooks from the Claude Code settings so Ares AI can run its checks.',
+      action: { label: 'Turn off', on: false },
+    };
+  }
+  if (status.masking) {
+    return {
+      state: 'protected',
+      title: 'Watching prompts, files and command output',
+      text: 'Checks run on this Mac. Ares AI never saves or sends the text it checks. Images, files you attach with @ and instruction files such as CLAUDE.md are not checked.',
       action: { label: 'Turn off', on: false },
     };
   }
@@ -64,23 +74,53 @@ function describe({ value: status, error }: Loaded<Status>): View {
   };
 }
 
+interface SettingProps {
+  id: string;
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (on: boolean) => Promise<boolean>;
+}
+
+function Setting({ id, label, help, checked, onChange }: SettingProps) {
+  const [pending, setPending] = useState<boolean>();
+
+  const change = async (control: { checked: boolean }, next: boolean) => {
+    setPending(next);
+    const saved = await onChange(next);
+    setPending(undefined);
+    if (!saved) control.checked = !next;
+  };
+
+  return (
+    <div className="setting">
+      <FlpSwitch
+        checked={pending ?? checked}
+        aria-describedby={`${id}-help`}
+        onFlpChange={(event) => {
+          const control = event.target as HTMLElement & { checked: boolean };
+          void change(control, control.checked);
+        }}
+      >
+        {label}
+      </FlpSwitch>
+      <p className="muted" id={`${id}-help`}>
+        {help}
+      </p>
+    </div>
+  );
+}
+
 interface Props {
   status: Loaded<Status>;
   onRetry: () => Promise<boolean>;
   onProtection: (on: boolean) => Promise<boolean>;
   onBlocking: (on: boolean) => Promise<boolean>;
+  onMasking: (on: boolean) => Promise<boolean>;
 }
 
-export function Protection({ status, onRetry, onProtection, onBlocking }: Props) {
-  const [pending, setPending] = useState<boolean>();
+export function Protection({ status, onRetry, onProtection, onBlocking, onMasking }: Props) {
   const { state, title, text, action } = describe(status);
-
-  const changeBlocking = async (control: { checked: boolean }, next: boolean) => {
-    setPending(next);
-    const saved = await onBlocking(next);
-    setPending(undefined);
-    if (!saved) control.checked = !next;
-  };
 
   return (
     <FlpCard>
@@ -100,21 +140,22 @@ export function Protection({ status, onRetry, onProtection, onBlocking }: Props)
         )}
       </div>
       {status.value && (
-        <div className="setting">
-          <FlpSwitch
-            checked={pending ?? status.value.blocking}
-            aria-describedby="blocking-help"
-            onFlpChange={(event) => {
-              const control = event.target as HTMLElement & { checked: boolean };
-              void changeBlocking(control, control.checked);
-            }}
-          >
-            Block prompts with sensitive data
-          </FlpSwitch>
-          <p className="muted" id="blocking-help">
-            When this is off, Ares AI warns you but the prompt is still sent to Claude.
-          </p>
-        </div>
+        <>
+          <Setting
+            id="blocking"
+            label="Block prompts with sensitive data"
+            help="When this is off, Ares AI warns you but the prompt is still sent to Claude."
+            checked={status.value.blocking}
+            onChange={onBlocking}
+          />
+          <Setting
+            id="masking"
+            label="Hide keys and passwords in files and command output"
+            help="Claude sees a placeholder and not the value. Personal data and the output of failed commands are not hidden."
+            checked={status.value.masking}
+            onChange={onMasking}
+          />
+        </>
       )}
     </FlpCard>
   );

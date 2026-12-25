@@ -3,10 +3,12 @@ mod app;
 mod claude;
 mod commands;
 mod config;
+mod events;
 mod files;
 mod hook;
 mod notice;
 mod paths;
+mod sessions;
 mod tail;
 mod watcher;
 

@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::finding::{Candidate, Kind};
 use crate::heuristics::is_placeholder;
 use crate::pattern::Pattern;
@@ -7,20 +9,23 @@ static WITH_PASSWORD: Pattern =
 
 pub(crate) fn detect(text: &str, out: &mut Vec<Candidate>) {
     for found in WITH_PASSWORD.matches(text) {
-        if let Some((scheme, password)) = split(found.as_str())
+        let url = found.as_str();
+        if let Some((scheme, password)) = split(url)
             && let Some(kind) = kind_of(scheme)
-            && !is_placeholder(password)
+            && !is_placeholder(&url[password.clone()])
         {
-            out.push(Candidate::new(kind, found.range()));
+            let value = found.start() + password.start..found.start() + password.end;
+            out.push(Candidate::with_value(kind, found.range(), value));
         }
     }
 }
 
-fn split(url: &str) -> Option<(&str, &str)> {
-    let (scheme, rest) = url.split_once("://")?;
-    let (_, rest) = rest.split_once(':')?;
-    let (password, _) = rest.split_once('@')?;
-    Some((scheme, password))
+fn split(url: &str) -> Option<(&str, Range<usize>)> {
+    let scheme = url.find("://")?;
+    let user = scheme + "://".len();
+    let start = user + url[user..].find(':')? + 1;
+    let end = start + url[start..].find('@')?;
+    Some((&url[..scheme], start..end))
 }
 
 fn kind_of(scheme: &str) -> Option<Kind> {

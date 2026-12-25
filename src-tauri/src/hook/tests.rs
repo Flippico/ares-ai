@@ -1,0 +1,432 @@
+use std::collections::HashSet;
+use std::fs;
+use std::thread;
+
+use tempfile::tempdir;
+
+use super::*;
+use crate::alerts::{Alert, SourceKind};
+
+const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
+const PESEL: &str = "44051401359";
+const MASK: &str = "[ares:github-token:1]";
+
+fn github_token() -> String {
+    format!("ghp_{BODY}")
+}
+
+fn reversed_token() -> String {
+    let body: String = BODY.chars().rev().collect();
+    format!("ghp_{body}")
+}
+
+fn event(name: &str, fields: Value) -> Vec<u8> {
+    let mut input = json!({
+        "session_id": "abc",
+        "transcript_path": "/tmp/t.jsonl",
+        "cwd": "/Users/dev/work/shop",
+        "permission_mode": "default",
+        "hook_event_name": name
+    });
+    let fields = fields.as_object().unwrap().clone();
+    input.as_object_mut().unwrap().extend(fields);
+    serde_json::to_vec(&input).unwrap()
+}
+
+fn prompt(text: &str) -> Vec<u8> {
+    event("UserPromptSubmit", json!({ "prompt": text }))
+}
+
+fn before(tool: &str, input: Value) -> Vec<u8> {
+    let fields = json!({ "tool_name": tool, "tool_input": input });
+    event("PreToolUse", fields)
+}
+
+fn after(tool: &str, input: Value, response: Value) -> Vec<u8> {
+    let fields = json!({ "tool_name": tool, "tool_input": input, "tool_response": response });
+    event("PostToolUse", fields)
+}
+
+fn after_read(content: &str) -> Vec<u8> {
+    let lines = content.split('\n').count();
+    let file = json!({
+        "filePath": "/a/.env",
+        "content": content,
+        "numLines": lines,
+        "startLine": 1,
+        "totalLines": lines
+    });
+    let input = json!({ "file_path": "/a/.env" });
+    after("Read", input, json!({ "type": "text", "file": file }))
+}
+
+fn failed(command: &str, error: &str) -> Vec<u8> {
+    let input = json!({ "command": command });
+    let fields = json!({ "tool_name": "Bash", "tool_input": input, "error": error });
+    event("PostToolUseFailure", fields)
+}
+
+fn updated(output: &Value) -> &Value {
+    let specific = &output["hookSpecificOutput"];
+    assert_eq!(specific["hookEventName"], "PostToolUse");
+    &specific["updatedToolOutput"]
+}
+
+fn logged(dir: &Path) -> Vec<Alert> {
+    alerts::list(dir, 100).unwrap()
+}
+
+fn assert_nothing_stored(dir: &Path, secret: &str) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            assert_nothing_stored(&path, secret);
+        } else {
+            let text = fs::read_to_string(&path).unwrap();
+            assert!(!text.contains(secret), "{}", path.display());
+        }
+    }
+}
+
+#[test]
+fn stays_silent_without_findings() {
+    let dir = tempdir().unwrap();
+    let bash = json!({ "stdout": "ok", "stderr": "", "interrupted": false, "isImage": false });
+    for input in [
+        prompt("fix the tests"),
+        before("Bash", json!({ "command": "ls" })),
+        after("Bash", json!({ "command": "ls" }), bash),
+        failed("ls", "Exit code 1"),
+    ] {
+        assert!(evaluate(&input, dir.path()).is_none());
+    }
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn warns_and_logs_without_the_secret() {
+    let dir = tempdir().unwrap();
+    let input = prompt(&format!("deploy with {}", github_token()));
+    let output = evaluate(&input, dir.path()).unwrap();
+    assert_eq!(output.as_object().unwrap().len(), 1);
+    assert!(output["systemMessage"].is_string());
+    assert!(!output.to_string().contains(BODY));
+
+    let log = fs::read_to_string(alerts::log_path(dir.path())).unwrap();
+    assert!(!log.contains(&BODY[..6]));
+    let logged = logged(dir.path());
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0].project, "shop");
+    assert_eq!(logged[0].session_id, "abc");
+    assert_eq!(logged[0].action, Action::Warned);
+    assert_eq!(logged[0].source.kind, SourceKind::Prompt);
+    assert_eq!(logged[0].source.name, "");
+}
+
+#[test]
+fn blocks_when_configured() {
+    let dir = tempdir().unwrap();
+    config::update(dir.path(), |config| config.blocking = true).unwrap();
+    let input = prompt("PESEL 44051401359");
+    let output = evaluate(&input, dir.path()).unwrap();
+    assert_eq!(output["decision"], "block");
+    assert!(output["reason"].is_string());
+    let specific = &output["hookSpecificOutput"];
+    assert_eq!(specific["hookEventName"], "UserPromptSubmit");
+    assert_eq!(specific["suppressOriginalPrompt"], true);
+    assert_eq!(logged(dir.path())[0].action, Action::Blocked);
+}
+
+#[test]
+fn still_answers_when_nothing_can_be_stored() {
+    let dir = tempdir().unwrap();
+    fs::create_dir(alerts::log_path(dir.path())).unwrap();
+    fs::write(dir.path().join("sessions"), "").unwrap();
+    assert!(evaluate(&prompt("PESEL 44051401359"), dir.path()).is_some());
+    let output = evaluate(&after_read(&github_token()), dir.path()).unwrap();
+    let content = &updated(&output)["file"]["content"];
+    assert_eq!(*content, "[ares:github-token:0]");
+}
+
+#[test]
+fn fails_open_on_bad_input_or_config() {
+    let dir = tempdir().unwrap();
+    assert!(evaluate(b"{", dir.path()).is_none());
+    assert!(evaluate(b"{\"prompt\": 5}", dir.path()).is_none());
+    assert!(logged(dir.path()).is_empty());
+    fs::write(dir.path().join("config.json"), "{").unwrap();
+    let output = evaluate(&prompt("PESEL 44051401359"), dir.path()).unwrap();
+    assert!(output["systemMessage"].is_string());
+    assert!(evaluate(&after_read(&github_token()), dir.path()).is_some());
+}
+
+#[test]
+fn ignores_unknown_events() {
+    let dir = tempdir().unwrap();
+    let fields = json!({ "prompt": PESEL, "tool_response": github_token() });
+    assert!(evaluate(&event("Stop", fields), dir.path()).is_none());
+    assert!(logged(dir.path()).is_empty());
+}
+
+#[test]
+fn masks_a_file_and_keeps_its_shape() {
+    let dir = tempdir().unwrap();
+    let content = format!("TOKEN={}\nPORT=80\n", github_token());
+    let output = evaluate(&after_read(&content), dir.path()).unwrap();
+    let expected = json!({
+        "type": "text",
+        "file": {
+            "filePath": "/a/.env",
+            "content": format!("TOKEN={MASK}\nPORT=80\n"),
+            "numLines": 3,
+            "startLine": 1,
+            "totalLines": 3
+        }
+    });
+    assert_eq!(*updated(&output), expected);
+
+    let context = &output["hookSpecificOutput"]["additionalContext"];
+    assert_eq!(*context, notice::MASKED);
+    let logged = logged(dir.path());
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0].action, Action::Masked);
+    assert_eq!(logged[0].source.kind, SourceKind::File);
+    assert_eq!(logged[0].source.name, "/a/.env");
+    assert!(!output.to_string().contains(BODY));
+    assert_nothing_stored(dir.path(), BODY);
+}
+
+#[test]
+fn masks_every_known_shape() {
+    let dir = tempdir().unwrap();
+    let token = github_token();
+    let bash = |text: &str| {
+        json!({
+            "stdout": text,
+            "stderr": text,
+            "interrupted": false,
+            "isImage": false,
+            "noOutputExpected": false,
+            "bashEditDiff": { "files": [{ "filePath": "/a", "hunks": [{ "lines": [text] }] }] }
+        })
+    };
+    let edit = |text: &str| {
+        json!({
+            "filePath": "/a",
+            "oldString": text,
+            "newString": "x",
+            "originalFile": text,
+            "structuredPatch": [{ "oldStart": 1, "lines": [format!("-{text}"), "+x"] }],
+            "replaceAll": false
+        })
+    };
+    let write = |text: &str| json!({ "type": "create", "filePath": "/a", "content": text });
+    let blocks = |text: &str| json!([{ "type": "text", "text": text }]);
+    let nested = |text: &str| json!({ "a": [[text]] });
+    for (tool, response, expected) in [
+        ("Bash", bash(&token), bash(MASK)),
+        ("Edit", edit(&token), edit(MASK)),
+        ("Write", write(&token), write(MASK)),
+        ("mcp__a__b", blocks(&token), blocks(MASK)),
+        ("mcp__a__b", json!(token), json!(MASK)),
+        ("Unknown", nested(&token), nested(MASK)),
+    ] {
+        let output = evaluate(&after(tool, json!({}), response), dir.path()).unwrap();
+        assert_eq!(*updated(&output), expected, "{tool}");
+    }
+}
+
+#[test]
+fn a_masked_private_key_keeps_the_line_count() {
+    let dir = tempdir().unwrap();
+    let title = "PRIVATE KEY";
+    let key = format!("-----BEGIN {title}-----\n{BODY}\n{BODY}\n-----END {title}-----");
+    let content = format!("a\n{key}\nb");
+    let output = evaluate(&after_read(&content), dir.path()).unwrap();
+    let file = &updated(&output)["file"];
+    assert_eq!(file["content"], "a\n[ares:private-key:1]\n\n\n\nb");
+    let masked = file["content"].as_str().unwrap();
+    assert_eq!(masked.split('\n').count(), content.split('\n').count());
+}
+
+#[test]
+fn reports_personal_data_without_masking_it() {
+    let dir = tempdir().unwrap();
+    assert!(evaluate(&after_read(PESEL), dir.path()).is_none());
+    assert_eq!(logged(dir.path())[0].action, Action::Exposed);
+    assert_nothing_stored(dir.path(), PESEL);
+
+    let mixed = format!("{PESEL} {}", reversed_token());
+    let output = evaluate(&after_read(&mixed), dir.path()).unwrap();
+    let content = &updated(&output)["file"]["content"];
+    assert_eq!(*content, format!("{PESEL} {MASK}"));
+    assert_eq!(logged(dir.path()).len(), 2);
+}
+
+#[test]
+fn with_masking_off_only_prompts_and_the_guard_work() {
+    let dir = tempdir().unwrap();
+    config::update(dir.path(), |config| config.masking = false).unwrap();
+    let token = github_token();
+    let read = after_read(&format!("{token} {PESEL}"));
+    assert!(evaluate(&read, dir.path()).is_none());
+    assert!(evaluate(&failed("ls", &token), dir.path()).is_none());
+    assert!(respond(read.as_slice(), 300, dir.path()).is_none());
+    assert!(logged(dir.path()).is_empty());
+
+    let write = before("Write", json!({ "content": MASK }));
+    assert!(evaluate(&write, dir.path()).is_some());
+    assert!(logged(dir.path()).is_empty());
+    assert!(evaluate(&prompt(&token), dir.path()).is_some());
+    assert_eq!(logged(dir.path()).len(), 1);
+}
+
+#[test]
+fn alerts_once_for_the_same_value_and_source() {
+    let dir = tempdir().unwrap();
+    let token = github_token();
+    for _ in 0..3 {
+        evaluate(&after_read(&token), dir.path()).unwrap();
+    }
+    assert_eq!(logged(dir.path()).len(), 1);
+
+    let both = format!("{token} {}", reversed_token());
+    evaluate(&after_read(&both), dir.path()).unwrap();
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 2);
+    assert_eq!(alerts[0].findings.len(), 1);
+
+    let command = json!({ "command": "cat .env" });
+    evaluate(&after("Bash", command, json!(token)), dir.path()).unwrap();
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 3);
+    assert_eq!(alerts[0].source.name, "cat");
+    let ids: HashSet<&str> = alerts.iter().map(|alert| alert.id.as_str()).collect();
+    assert_eq!(ids.len(), 3);
+}
+
+#[test]
+fn parallel_hooks_use_the_same_numbers() {
+    let dir = tempdir().unwrap();
+    let tokens = [github_token(), reversed_token()];
+    let run = |first: usize| {
+        let order = [&tokens[first], &tokens[1 - first]];
+        let masks = order.map(|token| {
+            let output = evaluate(&after_read(token), dir.path()).unwrap();
+            updated(&output)["file"]["content"].clone()
+        });
+        let [a, b] = masks;
+        match first {
+            0 => (a, b),
+            _ => (b, a),
+        }
+    };
+    let results: Vec<(Value, Value)> = thread::scope(|scope| {
+        let run = &run;
+        let hooks: Vec<_> = (0..8).map(|n| scope.spawn(move || run(n % 2))).collect();
+        let results = hooks.into_iter().map(|hook| hook.join().unwrap());
+        results.collect()
+    });
+    assert!(results.iter().all(|pair| *pair == results[0]));
+    assert_ne!(results[0].0, results[0].1);
+    assert_eq!(logged(dir.path()).len(), 2);
+}
+
+#[test]
+fn stops_calls_that_contain_a_mask() {
+    let dir = tempdir().unwrap();
+    let content = format!("a\nTOKEN={MASK}\n");
+    let command = format!("echo '{MASK}' > .env");
+    let write = json!({ "file_path": "/a", "content": content });
+    let edit = json!({ "file_path": "/a", "old_string": "x", "new_string": MASK });
+    let notebook = json!({ "notebook_path": "/a", "new_source": MASK });
+    for (tool, input) in [
+        ("Write", write),
+        ("Edit", edit),
+        ("NotebookEdit", notebook),
+        ("Bash", json!({ "command": command })),
+        ("mcp__fs__write", json!({ "files": [{ "data": MASK }] })),
+    ] {
+        let output = evaluate(&before(tool, input), dir.path()).unwrap();
+        let specific = &output["hookSpecificOutput"];
+        assert_eq!(specific["hookEventName"], "PreToolUse");
+        assert_eq!(specific["permissionDecision"], "deny");
+        assert_eq!(specific["permissionDecisionReason"], notice::GUARDED);
+    }
+    let large = before("Write", json!({ "content": "x".repeat(400) }));
+    assert!(respond(large.as_slice(), 300, dir.path()).is_none());
+    assert!(logged(dir.path()).is_empty());
+}
+
+#[test]
+fn notices_do_not_look_like_masks() {
+    for text in [notice::MASKED, notice::GUARDED, notice::UNCHECKED] {
+        assert!(!marker::is_in(&json!(text)));
+    }
+}
+
+#[test]
+fn reports_a_failed_command_as_exposed() {
+    let dir = tempdir().unwrap();
+    let token = github_token();
+    let command = format!("TOKEN={token} deploy --key {token}");
+    let input = failed(&command, &format!("Exit code 1\nbad token {token}"));
+    let output = evaluate(&input, dir.path()).unwrap();
+    let message = output["systemMessage"].as_str().unwrap();
+    assert!(message.contains("NOT hidden"));
+    assert!(!message.contains(BODY));
+    let alerts = logged(dir.path());
+    assert_eq!(alerts[0].action, Action::Exposed);
+    assert_eq!(alerts[0].source.kind, SourceKind::Command);
+    assert_eq!(alerts[0].source.name, "deploy");
+    assert_nothing_stored(dir.path(), BODY);
+    assert!(evaluate(&input, dir.path()).is_none());
+}
+
+#[test]
+fn reports_input_that_is_too_large() {
+    let dir = tempdir().unwrap();
+    let input = after_read(&github_token().repeat(20));
+    let limit = 300;
+    assert!(input.len() as u64 > limit);
+    let output = respond(input.as_slice(), limit, dir.path()).unwrap();
+    assert_eq!(output, json!({ "systemMessage": notice::UNCHECKED }));
+    assert!(respond(input.as_slice(), limit, dir.path()).is_none());
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].action, Action::Exposed);
+    assert!(alerts[0].findings.is_empty());
+    assert_eq!(alerts[0].source.name, "/a/.env");
+    assert_eq!(alerts[0].session_id, "abc");
+}
+
+#[test]
+fn accepts_input_at_the_limit() {
+    let dir = tempdir().unwrap();
+    let input = after_read(&github_token());
+    let output = respond(input.as_slice(), input.len() as u64, dir.path());
+    assert!(output.unwrap()["hookSpecificOutput"].is_object());
+}
+
+#[test]
+fn masks_next_to_half_an_emoji() {
+    let dir = tempdir().unwrap();
+    let input = after_read(&format!("{} HALF", github_token()));
+    let input = String::from_utf8(input).unwrap();
+    let input = input.replace("HALF", "\\ud83d");
+    let output = evaluate(input.as_bytes(), dir.path()).unwrap();
+    let content = &updated(&output)["file"]["content"];
+    assert_eq!(*content, format!("{MASK} \u{fffd}"));
+}
+
+#[test]
+fn reports_a_result_that_cannot_be_read() {
+    let dir = tempdir().unwrap();
+    let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    let input = String::from_utf8(after("mcp__a__b", json!({}), json!("DEEP"))).unwrap();
+    let input = input.replace("\"DEEP\"", &deep);
+    assert!(evaluate(input.as_bytes(), dir.path()).is_some());
+    let alerts = logged(dir.path());
+    assert_eq!(alerts[0].action, Action::Exposed);
+    assert!(alerts[0].findings.is_empty());
+}
