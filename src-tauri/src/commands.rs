@@ -13,6 +13,7 @@ use crate::files;
 use crate::paths;
 use crate::policy::{self, Places, Policy};
 use crate::skills::{self, Detail, Item, Library, Mode, Skills};
+use crate::tokens;
 
 const MAX_LISTED: usize = 200;
 const NO_HOME: &str = "Ares AI could not find your home folder.";
@@ -162,6 +163,24 @@ pub fn list_alerts() -> Result<Vec<Alert>, String> {
 #[tauri::command(async)]
 pub fn clear_alerts() -> Result<(), String> {
     alerts::clear(&data_dir()?).map_err(storage_error)
+}
+
+#[tauri::command(async)]
+pub fn mark_alerts_done(ids: Vec<String>) -> Result<(), String> {
+    alerts::mark_done(&data_dir()?, ids).map_err(storage_error)
+}
+
+/// The kinds of tokens that `open_token_page` knows.
+#[tauri::command(async)]
+pub fn token_pages() -> Vec<String> {
+    tokens::kinds()
+}
+
+#[tauri::command(async)]
+pub fn open_token_page(kind: String) -> Result<(), String> {
+    let url = tokens::page(&kind);
+    let url = url.ok_or("Ares AI knows no page for this kind of token.")?;
+    tokens::open(url).map_err(|e| format!("Ares AI could not open {url}: {e}"))
 }
 
 #[tauri::command(async)]

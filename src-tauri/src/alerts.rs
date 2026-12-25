@@ -9,6 +9,7 @@ use std::{process, thread};
 use ares_detect::Finding;
 use serde::{Deserialize, Serialize};
 
+use crate::done::{self, Done};
 use crate::files;
 
 const LOG_FILE: &str = "alerts.jsonl";
@@ -63,6 +64,9 @@ pub struct Alert {
     /// Why a skill was blocked: `new`, `changed`, `new-finding`, `unchecked` or a rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_reason: Option<String>,
+    /// The user has dealt with it. The log never decides this, see [`done`].
+    #[serde(skip_deserializing)]
+    pub done: bool,
 }
 
 static SEQUENCE: AtomicU32 = AtomicU32::new(0);
@@ -80,6 +84,7 @@ impl Alert {
             source,
             findings,
             skill_reason: None,
+            done: false,
         }
     }
 
@@ -92,6 +97,11 @@ impl Alert {
         let mut alert = Self::new(source, Action::SkillWarned, Vec::new());
         alert.skill_reason = Some(reason);
         alert
+    }
+
+    /// Claude saw something that the user should replace or check.
+    fn needs_user(&self) -> bool {
+        self.action == Action::Exposed && !self.findings.is_empty() && !self.done
     }
 }
 
@@ -118,19 +128,64 @@ pub fn append(dir: &Path, alert: &Alert) -> io::Result<()> {
     log.write_all(&line)
 }
 
+/// The newest alerts, and all older ones that still need the user.
 pub fn list(dir: &Path, limit: usize) -> io::Result<Vec<Alert>> {
-    let bytes = files::read_if_exists(&log_path(dir))?.unwrap_or_default();
-    let mut alerts = parse(&bytes);
+    let done = done::load(dir);
+    let mut alerts = parse(&read_log(dir)?);
     alerts.reverse();
-    alerts.truncate(limit);
+    let mut count = 0;
+    alerts.retain_mut(|alert| {
+        alert.done = done.contains(&alert.id);
+        count += 1;
+        count <= limit || alert.needs_user()
+    });
     Ok(alerts)
 }
 
-/// Replaces the file rather than truncating it, so that the watcher sees a new inode.
+/// Leaves the log alone, because a hook can write to it at any moment.
+pub fn mark_done(dir: &Path, ids: Vec<String>) -> io::Result<()> {
+    done::update(dir, |done| {
+        done.extend(ids);
+        keep_known(done, &read_log(dir)?);
+        Ok(())
+    })
+}
+
+/// Removes the history, but not what still needs the user. It replaces the file rather than
+/// truncating it, so that the watcher sees a new inode.
 pub fn clear(dir: &Path) -> io::Result<()> {
     files::ensure_private_dir(dir)?;
-    let _lock = lock_exclusive(dir)?;
-    files::replace(&log_path(dir), b"")
+    done::update(dir, |done| {
+        let _lock = lock_exclusive(dir)?;
+        let kept = without_history(&read_log(dir)?, 0, done);
+        files::replace(&log_path(dir), &kept)?;
+        keep_known(done, &kept);
+        Ok(())
+    })
+}
+
+/// Keeps the newest lines, and older ones that still need the user.
+pub fn without_history(log: &[u8], newest: usize, done: &Done) -> Vec<u8> {
+    let lines = log.split_inclusive(|b| *b == b'\n');
+    let lines: Vec<&[u8]> = lines.filter(|line| line.ends_with(b"\n")).collect();
+    let first_new = lines.len().saturating_sub(newest);
+    let lines = lines.into_iter().enumerate();
+    let kept = lines.filter(|(index, line)| *index >= first_new || is_open(line, done));
+    kept.flat_map(|(_, line)| line.iter().copied()).collect()
+}
+
+fn is_open(line: &[u8], done: &Done) -> bool {
+    let alert = serde_json::from_slice::<Alert>(line);
+    alert.is_ok_and(|alert| alert.needs_user() && !done.contains(&alert.id))
+}
+
+fn keep_known(done: &mut Done, log: &[u8]) {
+    let known: Done = parse(log).into_iter().map(|alert| alert.id).collect();
+    done.retain(|id| known.contains(id));
+}
+
+fn read_log(dir: &Path) -> io::Result<Vec<u8>> {
+    Ok(files::read_if_exists(&log_path(dir))?.unwrap_or_default())
 }
 
 pub fn parse(bytes: &[u8]) -> Vec<Alert> {
@@ -174,7 +229,15 @@ pub fn sample(id: &str) -> Alert {
         source: Source::default(),
         findings: ares_detect::scan("PESEL 44051401359"),
         skill_reason: None,
+        done: false,
     }
+}
+
+#[cfg(test)]
+pub fn exposed(id: &str) -> Alert {
+    let mut alert = sample(id);
+    alert.action = Action::Exposed;
+    alert
 }
 
 #[cfg(test)]
@@ -240,6 +303,106 @@ mod tests {
         assert!(list(dir.path(), 10).unwrap().is_empty());
     }
 
+    fn mark(dir: &Path, ids: &[&str]) {
+        let ids = ids.iter().map(|id| (*id).to_owned()).collect();
+        mark_done(dir, ids).unwrap();
+    }
+
+    fn done_ids(dir: &Path) -> Vec<String> {
+        done::load(dir).into_iter().collect()
+    }
+
+    #[test]
+    fn remembers_what_is_done_without_changing_the_log() {
+        let dir = tempdir().unwrap();
+        for id in ["a", "b"] {
+            append(dir.path(), &exposed(id)).unwrap();
+        }
+        let log = fs::read(log_path(dir.path())).unwrap();
+        mark(dir.path(), &["a", "never existed"]);
+        mark(dir.path(), &["a"]);
+        assert_eq!(fs::read(log_path(dir.path())).unwrap(), log);
+        let alerts = list(dir.path(), 10).unwrap();
+        let states = alerts.iter().map(|alert| (alert.id.as_str(), alert.done));
+        assert_eq!(states.collect::<Vec<_>>(), [("b", false), ("a", true)]);
+        assert_eq!(done_ids(dir.path()), ["a"]);
+    }
+
+    #[test]
+    fn the_log_cannot_say_that_an_alert_is_done() {
+        let mut line = serde_json::to_value(exposed("a")).unwrap();
+        assert_eq!(line["done"], false);
+        line["done"] = serde_json::json!(true);
+        assert!(!parse(line.to_string().as_bytes())[0].done);
+        line.as_object_mut().unwrap().remove("done").unwrap();
+        assert_eq!(parse(line.to_string().as_bytes()), [exposed("a")]);
+    }
+
+    #[test]
+    fn a_damaged_done_file_means_not_done() {
+        let dir = tempdir().unwrap();
+        append(dir.path(), &exposed("a")).unwrap();
+        mark(dir.path(), &["a"]);
+        fs::write(dir.path().join("alerts-done.json"), "[\"a").unwrap();
+        assert!(!list(dir.path(), 10).unwrap()[0].done);
+        mark(dir.path(), &["a"]);
+        assert!(list(dir.path(), 10).unwrap()[0].done);
+    }
+
+    #[test]
+    fn open_alerts_are_listed_beyond_the_limit() {
+        let dir = tempdir().unwrap();
+        let mut too_large = exposed("too large");
+        too_large.findings.clear();
+        for alert in [exposed("open"), exposed("done"), too_large] {
+            append(dir.path(), &alert).unwrap();
+        }
+        for id in ["x", "y", "z"] {
+            append(dir.path(), &sample(id)).unwrap();
+        }
+        mark(dir.path(), &["done"]);
+        let alerts = list(dir.path(), 2).unwrap();
+        assert_eq!(ids(&alerts), ["z", "y", "open"]);
+    }
+
+    #[test]
+    fn clearing_keeps_what_needs_the_user() {
+        let dir = tempdir().unwrap();
+        clear(dir.path()).unwrap();
+        for alert in [exposed("open"), exposed("done"), sample("old")] {
+            append(dir.path(), &alert).unwrap();
+        }
+        mark(dir.path(), &["done", "old"]);
+        clear(dir.path()).unwrap();
+        assert_eq!(ids(&list(dir.path(), 10).unwrap()), ["open"]);
+        assert!(done_ids(dir.path()).is_empty());
+        mark(dir.path(), &["open"]);
+        clear(dir.path()).unwrap();
+        assert!(list(dir.path(), 10).unwrap().is_empty());
+        assert!(done_ids(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn marking_works_while_hooks_write() {
+        let dir = tempdir().unwrap();
+        append(dir.path(), &exposed("first")).unwrap();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                for n in 0..100 {
+                    append(dir.path(), &exposed(&n.to_string())).unwrap();
+                }
+            });
+            for _ in 0..20 {
+                mark(dir.path(), &["first"]);
+            }
+        });
+        mark(dir.path(), &["99"]);
+        let alerts = list(dir.path(), 1000).unwrap();
+        assert_eq!(alerts.len(), 101);
+        let done = alerts.iter().filter(|alert| alert.done).count();
+        assert_eq!(done, 2);
+    }
+
     #[test]
     fn concurrent_appends_do_not_interleave() {
         let dir = tempdir().unwrap();
@@ -260,6 +423,7 @@ mod tests {
         let value = serde_json::to_value(sample("a")).unwrap();
         assert_eq!(value["sessionId"], "s1");
         assert_eq!(value["action"], "warned");
+        assert_eq!(value["done"], false);
         assert_eq!(value["source"]["kind"], "prompt");
         assert_eq!(value["source"]["name"], "");
         assert_eq!(value["findings"][0]["kind"], "pesel");

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Alerts about something that Claude saw stay open until you mark them as done. They are never pushed out of the list by newer alerts, and clearing the list keeps them.
+- For known tokens, the app opens the page of the provider where you can replace them.
+- A larger window, with the window buttons inside the sidebar.
+
 ## 0.3.0 (unreleased)
 
 - Allow, ask about or block skills, programs, folders, tools and connected services (MCP) before Claude Code uses them. Ares AI never approves a call by itself.

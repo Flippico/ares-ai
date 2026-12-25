@@ -3,6 +3,7 @@ mod app;
 mod claude;
 mod commands;
 mod config;
+mod done;
 mod events;
 mod files;
 mod hook;
@@ -12,6 +13,7 @@ mod policy;
 mod sessions;
 mod skills;
 mod tail;
+mod tokens;
 mod usage;
 mod watcher;
 

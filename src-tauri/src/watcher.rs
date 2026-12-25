@@ -11,7 +11,7 @@ use crate::tail::Tail;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const KEEP: usize = 1000;
-const TRIM_ABOVE: usize = 1200;
+const MAX_EXCESS: usize = 200;
 
 pub fn spawn(app: AppHandle, dir: PathBuf) -> io::Result<()> {
     let watcher = thread::Builder::new().name("alert-watcher".to_owned());
@@ -31,7 +31,7 @@ fn watch(app: &AppHandle, mut tail: Tail) {
 
 fn new_alerts(tail: &mut Tail) -> Vec<Alert> {
     let mut alerts = tail.poll().unwrap_or_default();
-    if tail.lines() > TRIM_ABOVE {
+    if tail.excess(KEEP) > MAX_EXCESS {
         alerts.extend(tail.trim(KEEP).unwrap_or_default());
     }
     alerts

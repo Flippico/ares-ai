@@ -34,6 +34,9 @@ pub fn run() {
             commands::turn_off_skill,
             commands::list_alerts,
             commands::clear_alerts,
+            commands::mark_alerts_done,
+            commands::token_pages,
+            commands::open_token_page,
             commands::check_text,
         ])
         .setup(|app| {
