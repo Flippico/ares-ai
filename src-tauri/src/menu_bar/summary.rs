@@ -150,7 +150,9 @@ impl Summary {
                 false => "Nothing is checked".to_owned(),
             }
         } else if let Some(day) = connect_by {
-            hints.push(format!("Ares AI needs to connect by {day}, or protection stops."));
+            hints.push(format!(
+                "Ares AI needs to connect by {day}, or protection stops."
+            ));
             actions.push(Action::Connect);
             format!("Protection is on until {day}")
         } else if working == found {

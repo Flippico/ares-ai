@@ -258,12 +258,7 @@ mod tests {
 
     #[test]
     fn the_icons_differ_in_shape() {
-        let icons = [
-            Icon::On,
-            Icon::NeedsYou,
-            Icon::Off,
-            Icon::NotProtected,
-        ];
+        let icons = [Icon::On, Icon::NeedsYou, Icon::Off, Icon::NotProtected];
         let icons = icons.map(image);
         let shape = |icon: &Image<'_>| -> Vec<bool> {
             let pixels = icon.rgba().chunks(4);
