@@ -48,7 +48,7 @@ function promptRule({ blocking }: Status, apps: App[]): [string, string] {
 function messageRule({ messages }: Status, apps: App[]): [string, string] {
   const where = coverage(apps, 'checkMessages');
   if (!messages || where === 'none') return ['Not checked', 'Not checked'];
-  return where === 'some' ? PARTLY : ['Secrets and tricks are blocked', 'Secrets and tricks are blocked'];
+  return where === 'some' ? PARTLY : ['Keys, passwords and known tricks', 'Secrets and known tricks'];
 }
 
 function maskRule({ masking }: Status, apps: App[]): [string, string] {
@@ -132,6 +132,8 @@ export function overviewRows({ status, policy, skills, alerts, apps, leftOut }: 
     const about = { id, title, rule: long, shortRule: short, opens };
     if (!active) return { ...about, ...now };
     const alert = newestFirst.find(matches);
+    // Without an entry, a row that isn't checked must not look quiet.
+    if (!alert && long === 'Not checked') return { ...about, icon: 'none', last: 'Not checked' };
     const text = alert && alertText(alert, nameOf);
     return {
       ...about,

@@ -30,8 +30,14 @@ function WhatWorks({ id: app, name, can, leftOut, limits, account }: App & { acc
     <section className="detail-section">
       <h3>What works in {name}</h3>
       <ul className="found-rows abilities" role="list">
-        {abilities.map(({ id, title, no, partly }) => {
+        {abilities.map(({ id, title, no, yes, partly }) => {
           const answer = can[id];
+          const note =
+            answer === 'yes'
+              ? yes?.[app]
+              : answer === 'partly'
+                ? (partly?.[app] ?? 'Not in every case.')
+                : no(name, isScanned);
           const isMissing = leftOut?.includes(id) ?? false;
           const { label, icon } = isMissing ? NOT_IN_PLAN : answers[answer];
           return (
@@ -39,11 +45,7 @@ function WhatWorks({ id: app, name, can, leftOut, limits, account }: App & { acc
               <Icon name={icon} />
               <div className="grow">
                 {title}
-                {answer !== 'yes' && !isMissing && (
-                  <p className="muted small">
-                    {answer === 'partly' ? (partly?.[app] ?? 'Not in every case.') : no(name, isScanned)}
-                  </p>
-                )}
+                {note && !isMissing && <p className="muted small">{note}</p>}
               </div>
               <span className="row-choice">{label}</span>
             </li>

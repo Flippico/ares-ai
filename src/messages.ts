@@ -1,4 +1,5 @@
-import { isCredential, whatWasFound } from './alertText';
+import { stepsFor } from './advice';
+import { whatWasFound } from './alertText';
 import type { IconName } from './alertText';
 import type { Alert, Message } from './api';
 import { ruleText } from './rules';
@@ -9,9 +10,13 @@ export const isMessage = (alert: Alert): alert is MessageAlert => alert.message 
 const data = new Set(['secret', 'personal-data', 'unreadable']);
 const isRisk = ({ reason }: Message) => !data.has(reason);
 
-// Someone may be steering an agent. When the user was asked, they know already.
-export const needsUser = ({ action, message, done }: MessageAlert) =>
-  isRisk(message) && (message.step !== 'sent' || action === 'blocked') && !done;
+// Someone may be steering an agent, or an agent has seen a secret. When the user was asked, they
+// know already. The same rule as in alerts.rs.
+export const needsUser = ({ action, message, done }: MessageAlert) => {
+  if (done) return false;
+  if (message.reason === 'secret') return message.step === 'arrived' && action !== 'blocked';
+  return isRisk(message) && (message.step !== 'sent' || action === 'blocked');
+};
 
 interface Order {
   found: string;
@@ -69,15 +74,16 @@ export function foundInMessage({ message, findings }: MessageAlert) {
   return [...new Set(findings.map(({ label }) => label))].join(', ');
 }
 
-type Outcome = 'blocked' | 'asked' | 'unreadable' | 'risky' | 'let-through';
+type Outcome = 'blocked' | 'asked' | 'unreadable' | 'risky' | 'seen' | 'let-through';
 function outcomeOf({ action, message }: MessageAlert): Outcome {
   if (message.reason === 'unreadable') return 'unreadable';
   if (action === 'blocked') return 'blocked';
+  if (message.reason === 'secret') return 'seen';
   if (!isRisk(message)) return 'let-through';
   return message.step === 'sent' ? 'asked' : 'risky';
 }
 
-const titles: Record<Outcome, { long: string; short: string; icon: IconName }> = {
+const titles: Record<Exclude<Outcome, 'seen'>, { long: string; short: string; icon: IconName }> = {
   blocked: { long: 'Blocked a message between agents', short: 'Blocked an agent message', icon: 'cross' },
   asked: { long: 'Asked you about a message', short: 'Asked about a message', icon: 'info' },
   unreadable: { long: 'Messages between agents weren’t checked', short: 'Messages not checked', icon: 'info' },
@@ -85,12 +91,29 @@ const titles: Record<Outcome, { long: string; short: string; icon: IconName }> =
   'let-through': { long: 'Let a message between agents through', short: 'Let an agent message through', icon: 'info' },
 };
 
-export const messageTitle = (alert: MessageAlert) => titles[outcomeOf(alert)].long;
+const seenTitle = ({ findings }: MessageAlert, app: string) => `${app} saw ${whatWasFound(findings)}`;
+
+export function messageTitle(alert: MessageAlert, app: string) {
+  const outcome = outcomeOf(alert);
+  return outcome === 'seen' ? seenTitle(alert, app) : titles[outcome].long;
+}
+
+// An agent has seen a secret, so the user has to replace it.
+export const isSeen = (alert: MessageAlert) => outcomeOf(alert) === 'seen';
 
 // For the list and the overview.
 export function messageText(alert: MessageAlert, app: string) {
   const { message, project } = alert;
   const outcome = outcomeOf(alert);
+  if (outcome === 'seen') {
+    const where = project ? `Agent message in ${project}` : 'Agent message';
+    return {
+      icon: alert.done ? ('warning-outline' as const) : ('warning' as const),
+      title: seenTitle(alert, app),
+      detail: where,
+      lineDetail: where,
+    };
+  }
   const { short, icon } = titles[outcome];
   const isOpen = needsUser(alert);
   const kind =
@@ -151,6 +174,10 @@ export function explainMessage(alert: MessageAlert, app: string) {
       const note = alert.app === 'kimi' ? '' : ' The agent was told not to follow that part.';
       return finish(`${contentOf(alert, app)} ${arrived}${note}`);
     }
+    case 'seen': {
+      const [be, it] = findings.length === 1 ? ['It was', 'it'] : ['They were', 'they'];
+      return finish(`${be} in a message between agents. Ares AI didn’t stop it, so ${it} arrived.`);
+    }
     case 'let-through':
       return `${ABOUT} ${contentOf(alert, app)} ${step === 'sent' ? 'It went through.' : 'It arrived.'}`;
   }
@@ -173,9 +200,9 @@ export function messageAdvice(alert: MessageAlert, app: string): Advice {
     case 'asked':
       return say(`If you allowed it, look at what ${place}. If you didn’t, there is nothing to do.`);
     case 'let-through':
-      return findings.some(isCredential)
-        ? say('If it’s real, replace it where it is used. The agent has seen it.')
-        : say('Nothing, if you want these agents to have it.');
+      return say('Nothing, if you want these agents to have it.');
+    case 'seen':
+      return { steps: stepsFor(findings), isList: true };
     case 'blocked':
       if (reason === 'secret' || reason === 'personal-data') {
         const [first] = findings;

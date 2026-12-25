@@ -52,7 +52,7 @@ const Box = ({ title, children }: { title: string; children: ReactNode }) => (
 
 const checks = [
   {
-    title: 'Blocked',
+    title: 'Blocked when found',
     text: 'Keys and passwords, hidden text, messages that pretend to come from you, and orders to send secrets away.',
   },
   {
@@ -65,21 +65,29 @@ const checks = [
   },
 ];
 
-const MessageChecks = ({ apps }: { apps?: App[] }) => (
-  <>
-    {checks.map(({ title, text }) => (
-      <div className="setting-text" key={title}>
-        <strong>{title}</strong>
-        <p className="muted">{text}</p>
-      </div>
-    ))}
-    <Box title="Not found every time">
-      Dangerous instructions in friendly words, and messages that an agent leaves in a file.
-      {apps?.some(({ id, found }) => id === 'codex' && found) &&
-        ' With most models, Ares AI can’t read messages in Codex.'}
-    </Box>
-  </>
-);
+const MessageChecks = ({ apps }: { apps?: App[] }) => {
+  const codex = apps?.some(({ id, found }) => id === 'codex' && found)
+    ? ', and messages in Codex with most models'
+    : '';
+  const last = {
+    title: 'Not checked',
+    text: `Messages that an agent leaves in a file${codex}. AI tools shows what works in each tool.`,
+  };
+  return (
+    <>
+      <Box title="Ares AI can miss an order in normal words">
+        It finds known patterns only. Your rules for commands, folders and connected services limit what a
+        tricked agent can do.
+      </Box>
+      {[...checks, last].map(({ title, text }) => (
+        <div className="setting-text" key={title}>
+          <strong>{title}</strong>
+          <p className="muted">{text}</p>
+        </div>
+      ))}
+    </>
+  );
+};
 
 function shown<T>({ value, error }: Loaded<T>, problem: ReactNode, content: (value: T) => ReactNode) {
   if (value !== undefined) return content(value);
@@ -219,15 +227,18 @@ const featuresOf: Partial<Record<(typeof sections)[number]['id'], Feature[]>> = 
   skills: ['skill_scanner'],
 };
 
+const FINDS = 'Ares AI finds keys and passwords in these messages, and some known tricks.';
+
 // Says that something is checked only while it is.
 function leadOf({ id, text }: (typeof sections)[number], status?: Status, apps?: App[], account?: Account) {
   const missing = featuresOf[id]?.find((feature) => isLeftOut(account, feature));
   if (id === 'messages') {
     if (missing) return `${text} Your plan doesn’t include checking these messages.`;
-    if (!isActive(apps)) return `${text} When protection is on, Ares AI checks these messages where the tool allows it.`;
-    return status?.messages && coverage(apps ?? [], 'checkMessages') !== 'none'
-      ? `${text} Ares AI checks these messages where the tool allows it.`
-      : `${text} These messages aren’t checked right now.`;
+    if (!isActive(apps)) return `${text} When protection is on, ${FINDS}`;
+    if (!status?.messages) return `${text} When this check is on, ${FINDS}`;
+    return coverage(apps ?? [], 'checkMessages') === 'none'
+      ? `${text} In the tools that you protect, Ares AI can’t read most of these messages.`
+      : `${text} ${FINDS}`;
   }
   if (missing) return leftOutTexts[missing];
   if (id !== 'prompts' && id !== 'files') return text;

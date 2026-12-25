@@ -4,6 +4,8 @@ interface AbilityText {
   id: keyof Abilities;
   title: string;
   no: (name: string, isScanned: boolean) => string;
+  // What to know where it works.
+  yes?: Partial<Record<AppId, string>>;
   // What is missing where it works only partly.
   partly?: Partial<Record<AppId, string>>;
 }
@@ -56,6 +58,7 @@ export const abilities: AbilityText[] = [
     id: 'checkMessages',
     title: 'Checks messages between agents',
     no: (name) => `${name} encrypts these messages with most models, so Ares AI can’t read them.`,
+    yes: { gemini: 'Ares AI looks at every message, but can miss an order in normal words.' },
     partly: {
       claude: 'Messages that an agent sends, and answers of helpers. Not every message that arrives by itself.',
       kimi: 'Messages that an agent sends, and the first 2,000 characters of an answer. Not reports from the background.',

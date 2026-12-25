@@ -1,17 +1,19 @@
 import { FlpButton } from '@flippico/design-system/button';
 
+import { tokenLinks } from '../advice';
 import { namesOf } from '../apps';
-import { explainMessage, foundInMessage, hasClaimedSender, messageAdvice } from '../messages';
+import { explainMessage, foundInMessage, hasClaimedSender, isSeen, messageAdvice } from '../messages';
 import type { MessageAlert } from '../messages';
 import { visible } from '../skills';
 import type { Ares } from '../useAres';
 import { longTime } from '../when';
 import { Facts } from './Facts';
 import type { Fact } from './Facts';
+import { LongName } from './LongName';
 
 // The names come from outside.
 const Name = ({ name }: { name: string | null }) =>
-  name === null ? 'Not known' : <bdi className="one-line">{visible(name)}</bdi>;
+  name === null ? 'Not known' : <LongName name={visible(name)} />;
 
 interface Props {
   alert: MessageAlert;
@@ -24,6 +26,7 @@ export function MessageBody({ alert, needsUser, ares, onDone }: Props) {
   const { message, project, at } = alert;
   const app = namesOf(ares.apps.value)(alert.app);
   const { steps, isList } = messageAdvice(alert, app);
+  const links = isSeen(alert) ? tokenLinks(alert.findings, ares.tokenPages) : [];
   const isUnreadable = message.reason === 'unreadable';
   const facts: Fact[] = isUnreadable
     ? []
@@ -47,18 +50,26 @@ export function MessageBody({ alert, needsUser, ares, onDone }: Props) {
             {steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
+            {needsUser && isSeen(alert) && <li>Mark this as done. It moves to History.</li>}
           </ol>
         ) : (
           <p>{steps}</p>
         )}
-        {needsUser && (
+        {(needsUser || links.length > 0) && (
           <div className="step-actions">
-            <FlpButton
-              variant="primary"
-              onClick={() => void ares.markDone([alert.id]).then((saved) => saved && onDone())}
-            >
-              Mark as done
-            </FlpButton>
+            {needsUser && (
+              <FlpButton
+                variant="primary"
+                onClick={() => void ares.markDone([alert.id]).then((saved) => saved && onDone())}
+              >
+                Mark as done
+              </FlpButton>
+            )}
+            {links.map(({ site, kind }) => (
+              <FlpButton key={kind} onClick={() => void ares.openTokenPage(kind)}>
+                Open {site}
+              </FlpButton>
+            ))}
           </div>
         )}
       </section>

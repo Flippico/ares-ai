@@ -220,7 +220,7 @@ export function ItemDetail(props: Props) {
         </FlpBadge>
       )}
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
-        <bdi>{item.alert && isMessage(item.alert) ? messageTitle(item.alert) : item.title}</bdi>
+        <bdi>{item.alert && isMessage(item.alert) ? messageTitle(item.alert, namesOf(ares.apps.value)(item.alert.app)) : item.title}</bdi>
       </h2>
       {item.connectBefore ? (
         <ConnectBody before={item.connectBefore} ares={ares} />

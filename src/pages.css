@@ -255,6 +255,18 @@ h3 + div > .list-note {
   white-space: nowrap;
 }
 
+.one-line:focus {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.one-line:focus-visible {
+  border-radius: 0.125rem;
+  outline: 3px solid var(--flp-focus-ring-color);
+  outline-offset: 1px;
+}
+
 .setting-row + :is(.quiet-box, .detail-section) {
   margin-top: 1.5rem;
 }

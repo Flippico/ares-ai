@@ -47,7 +47,7 @@ export function announcement(alert: Alert, app: string) {
   if (isMessage(alert)) {
     const found = foundInMessage(alert);
     const where = `in ${app}${alert.project && `, project ${alert.project}`}`;
-    return `${messageTitle(alert)} ${where}${found && `: ${found}`}.`;
+    return `${messageTitle(alert, app)} ${where}${found && `: ${found}`}.`;
   }
   const place = ` in ${app}${alert.project && `, project ${alert.project}`}, ${origin(alert.source)}`;
   if (isUnchecked(alert)) {
