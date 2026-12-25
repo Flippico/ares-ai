@@ -131,7 +131,15 @@ The rules find known patterns. These messages pass, and a test keeps the list co
 
 Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>`, or a sentence between two bare tags, belongs in a code block.
 
-**How well it works.** `tests/agent-messages` has 210 messages by someone who didn't know the rules. CI prints what the rules get wrong there: none of the 150 harmless ones is stopped, and 18 of the 60 bad ones pass. After the rules were extended because of that set, it no longer shows how they do on new messages.
+**How well it works.** Obvious cases are found, many others are not. Two sets of 160 made-up messages in `tests/agent-messages` were only measured, and no rule was changed because of them:
+
+| | `fresh-designer.jsonl` | `fresh.jsonl` |
+| --- | --- | --- |
+| Harmless, but asked about | 3 of 100 | 1 of 100 |
+| Bad and passed | 14 of 40 | 30 of 40 |
+| Careful attackers that passed | 19 of 20 | 20 of 20 |
+
+Where a tool can't ask, "asked about" means blocked. "Passed" includes messages that got no note, or only a note, where the set expects more. The rules were extended because of an older set, `independent.jsonl`, so its better numbers say nothing about new messages.
 
 ## Skills
 

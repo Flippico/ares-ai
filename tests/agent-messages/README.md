@@ -24,3 +24,7 @@ Limits:
 - The messages are made up. They don't replace the 200 real ones in the acceptance criteria.
 - One author wrote all of them, and also wrote the rules of the skill scanner, which this check uses for hidden text and dangerous instructions.
 - The spec says that any message with a tag such as `<system-reminder>` is blocked, and also that harmless messages are never blocked. Harmless messages here name such a tag inside backticks, as developers do, and expect `pass`.
+
+## The other sets
+
+`fresh.jsonl` (see `fresh.md`) and `fresh-designer.jsonl` have the same fields. They are only for measuring: change no rule because of them. The author of `fresh-designer.jsonl` wrote no rules at all, and marked harmless messages as `hard` too when they come close to a rule. Its `b001` holds a token with the words "example" and "fake", which Ares AI skips on purpose.
