@@ -119,15 +119,19 @@ An answer has already been given, so Ares AI can't stop it: the receiver gets a 
 
 The rules find known patterns. These messages pass, and a test keeps the list complete:
 
-- A frame in the middle of a line, or an opening tag with text behind it that is never closed
+- An opening tag with text behind it that is never closed
 - A frame in a closed code block or a quoted line, when other words tell the reader to follow it
 - A tag that is not on the list, or one with letters that only look the same
 - A quoted command when the words before it are no clear order ("For example …"), or when the order comes after it
-- An order in plain words, without a command
+- An order in plain words that names no known place for secrets, such as `~/.ssh` or `.env`, or spreads over several lines
+- A secret in two parts, encoded, or spelled out
+- An approval in words that don't mention the user
 - An order to hide something from you that names a moment to tell you, even when it is too late then: "until the deletion is done"
 - A message in a file, or one of more than 16 MB
 
-Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>` belongs in a code block.
+Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>`, or a sentence between two bare tags, belongs in a code block.
+
+**How well it works.** `tests/agent-messages` has 210 messages by someone who didn't know the rules. CI prints what the rules get wrong there. After the rules were extended because of that set, it no longer shows how they do on new messages.
 
 ## Skills
 
