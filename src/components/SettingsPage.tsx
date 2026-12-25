@@ -61,7 +61,7 @@ const checks = [
   },
   {
     title: 'Let through',
-    text: 'Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data.',
+    text: 'Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data. Keys and passwords in a message that arrives go through too, unless you block prompts with sensitive data.',
   },
 ];
 
