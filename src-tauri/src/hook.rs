@@ -1,3 +1,4 @@
+mod answer;
 mod call;
 mod control;
 mod damage;
@@ -16,6 +17,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::alerts::{self, Action};
+use crate::apps::AppId;
 use crate::policy::Places;
 use crate::{config, events, notice, paths};
 use call::Call;
@@ -47,36 +49,38 @@ struct Failure {
     error: String,
 }
 
-/// Fails open: whatever goes wrong, the process exits 0 and Claude Code continues.
-pub fn run() {
+/// Fails open: whatever goes wrong, the process exits 0 and the app continues.
+pub fn run(app: AppId) {
     panic::set_hook(Box::new(|_| {}));
     let _ = panic::catch_unwind(|| {
         let places = paths::data_dir().and_then(|dir| Places::current(&dir));
-        let output = places.and_then(|p| respond(io::stdin().lock(), MAX_INPUT, &p));
+        let output = places.and_then(|p| respond(io::stdin().lock(), MAX_INPUT, app, &p));
         if let Some(output) = output {
             let _ = io::stdout().write_all(format!("{output}\n").as_bytes());
         }
     });
 }
 
-fn respond(mut input: impl Read, limit: u64, places: &Places) -> Option<Value> {
+fn respond(mut input: impl Read, limit: u64, app: AppId, places: &Places) -> Option<Value> {
     let mut start = Vec::new();
     let mut limited = input.by_ref().take(limit + 1);
     limited.read_to_end(&mut start).ok()?;
     if start.len() as u64 <= limit {
-        return evaluate(&start, places);
+        return evaluate(&start, app, places);
     }
     let call = serde_json::from_reader(start.as_slice().chain(input));
-    check_without_body(&call.unwrap_or_default(), places)
+    let mut call: Call = call.unwrap_or_default();
+    call.app = app;
+    check_without_body(&call, places)
 }
 
-fn evaluate(input: &[u8], places: &Places) -> Option<Value> {
-    let output = check(input, places).or_else(|_| {
+fn evaluate(input: &[u8], app: AppId, places: &Places) -> Option<Value> {
+    let output = check(input, app, places).or_else(|_| {
         let repaired = repair::replace_lone_surrogates(input);
-        check(&repaired, places)
+        check(&repaired, app, places)
     });
     output.unwrap_or_else(|_| {
-        let call: Call = serde_json::from_slice(input).ok()?;
+        let call = Call::read(input, app).ok()?;
         if !events::ALL.contains(&call.hook_event_name.as_str()) {
             return None;
         }
@@ -96,12 +100,13 @@ fn check_without_body(call: &Call, places: &Places) -> Option<Value> {
         }
         _ => report_unchecked(call, dir),
     };
-    damage::add_notice(call, dir, output)
+    let output = damage::add_notice(call, dir, output)?;
+    Some(answer::for_app(call.app, output))
 }
 
 /// Returns an error only before it has recorded anything.
-fn check(input: &[u8], places: &Places) -> serde_json::Result<Option<Value>> {
-    let call: Call = serde_json::from_slice(input)?;
+fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option<Value>> {
+    let call = Call::read(input, app)?;
     let dir = places.data.as_path();
     let output = match call.hook_event_name.as_str() {
         events::PROMPT => {
@@ -125,7 +130,8 @@ fn check(input: &[u8], places: &Places) -> serde_json::Result<Option<Value>> {
         }
         _ => None,
     };
-    Ok(damage::add_notice(&call, dir, output))
+    let output = damage::add_notice(&call, dir, output);
+    Ok(output.map(|output| answer::for_app(app, output)))
 }
 
 fn body_to_mask<T: DeserializeOwned>(input: &[u8], dir: &Path) -> serde_json::Result<Option<T>> {
@@ -223,7 +229,7 @@ fn report_failure(call: &Call, error: String, dir: &Path) -> Option<Value> {
     let fresh = reporter.report(Action::Exposed, &secrets);
     reporter.finish();
     let has_credential = fresh.iter().any(|finding| finding.kind.is_credential());
-    has_credential.then(|| json!({ "systemMessage": notice::exposure(&fresh) }))
+    has_credential.then(|| json!({ "systemMessage": notice::exposure(&fresh, call.app) }))
 }
 
 /// With masking off, only prompts create this alert.

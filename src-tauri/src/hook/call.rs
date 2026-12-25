@@ -5,15 +5,25 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::alerts::{Action, Alert, Source, SourceKind};
+use crate::apps::AppId;
 use crate::events;
 
+/// The lines of a patch that name a file.
+const PATCH_LINES: [&str; 4] = [
+    "*** Add File: ",
+    "*** Update File: ",
+    "*** Delete File: ",
+    "*** Move to: ",
+];
 const HIDDEN: &str = "••••";
 const MAX_PROGRAM_LEN: usize = 64;
 
-/// What a hook input is about, without the data that Claude receives.
+/// What a hook input is about, without the data that the AI receives.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Call {
+    #[serde(skip)]
+    pub app: AppId,
     pub hook_event_name: String,
     pub session_id: Option<String>,
     cwd: Option<String>,
@@ -49,8 +59,14 @@ pub enum Subject<'c> {
 }
 
 impl Call {
+    pub fn read(input: &[u8], app: AppId) -> serde_json::Result<Self> {
+        let call = serde_json::from_slice::<Self>(input)?;
+        Ok(Self { app, ..call })
+    }
+
     pub fn alert(&self, source: Source, action: Action, findings: Vec<Finding>) -> Alert {
         let mut alert = Alert::new(source, action, findings);
+        alert.app = self.app;
         alert.project = project_name(self.cwd.as_deref().unwrap_or_default());
         alert.session_id = self.session_id.clone().unwrap_or_default();
         alert
@@ -72,6 +88,7 @@ impl Call {
             "Read" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
                 (SourceKind::File, self.path())
             }
+            "apply_patch" => (SourceKind::File, self.patched().next()),
             _ => (SourceKind::Tool, None),
         };
         let kind = match (kind, name) {
@@ -122,6 +139,11 @@ impl Call {
             "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
                 (self.path().into_iter().collect(), true)
             }
+            "apply_patch" => {
+                let paths = self.patched();
+                let paths = paths.flat_map(|path| from_folder(self.cwd(), &[path]));
+                return Subject::Writes(paths.collect());
+            }
             "Grep" => (vec![input(|input| &input.path).unwrap_or(".")], false),
             "Glob" => {
                 let folder = input(|input| &input.path).unwrap_or(".");
@@ -160,7 +182,21 @@ impl Call {
     }
 
     fn program(&self) -> Option<&str> {
-        program(self.tool_input.as_ref()?.command.as_ref()?.as_str()?)
+        program(self.command()?)
+    }
+
+    fn command(&self) -> Option<&str> {
+        self.tool_input.as_ref()?.command.as_ref()?.as_str()
+    }
+
+    /// The files that a patch of Codex changes.
+    fn patched(&self) -> impl Iterator<Item = &str> {
+        let lines = self.command().unwrap_or_default().lines();
+        lines.filter_map(|line| {
+            let mut starts = PATCH_LINES.iter();
+            let path = starts.find_map(|start| line.trim_start().strip_prefix(start))?;
+            Some(path.trim_end())
+        })
     }
 }
 
@@ -332,6 +368,27 @@ mod tests {
         ] {
             assert_eq!(server_in(tool, name), expected, "{tool}");
         }
+    }
+
+    #[test]
+    fn finds_every_file_of_a_patch() {
+        let patch = "*** Begin Patch\n*** Add File: a b.txt\n+*** Add File: text\n\
+                     *** Update File: /x/old.rs\n*** Move to: new.rs\n@@\n-a\n+b\n\
+                     *** Delete File: gone\n*** End Patch";
+        let call = json!({
+            "cwd": "/work",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "apply_patch",
+            "tool_input": { "command": patch }
+        });
+        let call = Call::read(call.to_string().as_bytes(), AppId::Codex).unwrap();
+        let Subject::Writes(found) = call.subject() else {
+            panic!("not a change");
+        };
+        let expected = ["/work/a b.txt", "/x/old.rs", "/work/new.rs", "/work/gone"];
+        assert_eq!(found, paths(&expected));
+        assert_eq!(call.source().kind, SourceKind::File);
+        assert_eq!(call.source().name, "a b.txt");
     }
 
     fn paths(names: &[&str]) -> Vec<PathBuf> {

@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use super::Error;
 use crate::files;
 
-const BACKUP_FILE: &str = "settings.json.ares-backup";
+const BACKUP_SUFFIX: &str = ".ares-backup";
 const NEW_FILE_MODE: u32 = 0o600;
 
 pub fn read(path: &Path) -> Result<Value, Error> {
@@ -56,7 +56,7 @@ fn overwrite(path: &Path, target: &Path, original: &[u8], after: &Value) -> Resu
         return Err(Error::ReadOnly);
     }
     let mode = permissions.mode() & 0o7777;
-    back_up(&path.with_file_name(BACKUP_FILE), original, mode)?;
+    back_up(&backup_of(path), original, mode)?;
     let staged = files::staged(target, &render(after, original)?, mode)?;
     if files::read_if_exists(target)?.as_deref() != Some(original) {
         return Err(Error::Changed);
@@ -72,6 +72,12 @@ fn create(target: &Path, after: &Value) -> Result<(), Error> {
         Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Err(Error::Changed),
         Err(error) => Err(Error::Io(error.error)),
     }
+}
+
+fn backup_of(path: &Path) -> PathBuf {
+    let mut backup = path.as_os_str().to_owned();
+    backup.push(BACKUP_SUFFIX);
+    PathBuf::from(backup)
 }
 
 fn back_up(backup: &Path, original: &[u8], mode: u32) -> io::Result<()> {
@@ -114,6 +120,8 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    const BACKUP_FILE: &str = "settings.json.ares-backup";
 
     fn add_key(settings: &mut Value) -> Result<(), Error> {
         settings["added"] = json!(1);

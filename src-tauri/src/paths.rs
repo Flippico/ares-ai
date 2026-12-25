@@ -16,6 +16,13 @@ pub fn claude_dir() -> Option<PathBuf> {
     }
 }
 
+pub fn codex_dir() -> Option<PathBuf> {
+    match std::env::var_os("CODEX_HOME") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => Some(std::env::home_dir()?.join(".codex")),
+    }
+}
+
 /// The path as it is written, and the place that its links lead to.
 pub fn spellings(path: &Path) -> Vec<String> {
     let written = without_dots(path);

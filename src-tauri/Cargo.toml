@@ -1,6 +1,6 @@
 [package]
 name = "ares-ai"
-description = "Keeps sensitive data out of Claude Code"
+description = "Keeps sensitive data out of AI coding tools"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,6 +23,7 @@ tauri-plugin-notification.workspace = true
 tauri-plugin-single-instance.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+toml_edit.workspace = true
 
 [lints]
 workspace = true

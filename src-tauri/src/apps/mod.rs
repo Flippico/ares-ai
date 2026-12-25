@@ -1,0 +1,275 @@
+pub mod codex;
+mod command;
+mod edit;
+mod settings;
+
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::events;
+use crate::policy::Places;
+use edit::Installed;
+pub use settings::{read, update};
+
+/// A coding tool that Ares AI protects. In the interface it is an app, because a tool is what
+/// the AI calls.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppId {
+    /// Everything that was saved before the other apps belongs to Claude Code.
+    #[default]
+    Claude,
+    Codex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ability {
+    Yes,
+    Partly,
+    No,
+}
+
+/// What the hooks of an app allow.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Abilities {
+    pub ask: Ability,
+    pub hide_output: Ability,
+    pub hide_failed_output: Ability,
+    pub subagents: Ability,
+    pub check_skills: Ability,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("Claude Code was not found on this Mac. Run it once, then try again.")]
+    NotFound,
+    #[error("Move Ares AI to the Applications folder first.")]
+    Location,
+    #[error("Claude Code's settings.json is not valid JSON, so Ares AI left it unchanged.")]
+    Invalid,
+    #[error("Claude Code's settings.json has an unexpected format, so Ares AI left it unchanged.")]
+    Shape,
+    #[error("Claude Code's settings.json is read-only, so Ares AI left it unchanged.")]
+    ReadOnly,
+    #[error("Claude Code's settings.json changed at the same moment. Try again.")]
+    Changed,
+    #[error("Ares AI could not access Claude Code's settings.json: {0}")]
+    Io(#[from] io::Error),
+}
+
+impl Error {
+    /// The same message about the settings of another app.
+    pub fn about(&self, app: AppId) -> String {
+        let text = self.to_string().replace("Claude Code", app.name());
+        text.replace("settings.json", app.settings_file())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Protection {
+    On,
+    Off,
+    Broken,
+    /// Installed, but the user still has to approve it in the app.
+    NeedsApproval,
+}
+
+pub struct State {
+    pub protection: Protection,
+    pub hooks_disabled: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct App {
+    id: AppId,
+    name: &'static str,
+    found: bool,
+    protection: Protection,
+    hooks_disabled: bool,
+    error: Option<String>,
+    can: Abilities,
+}
+
+impl AppId {
+    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|app| app.id() == id)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
+
+    /// Who receives the data, in messages for the user.
+    pub fn model(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Codex => "Codex",
+        }
+    }
+
+    pub fn abilities(self) -> Abilities {
+        match self {
+            Self::Claude => Abilities {
+                ask: Ability::Yes,
+                hide_output: Ability::Yes,
+                hide_failed_output: Ability::No,
+                subagents: Ability::Yes,
+                check_skills: Ability::Yes,
+            },
+            Self::Codex => Abilities {
+                ask: Ability::No,
+                hide_output: Ability::Yes,
+                // Only for commands. Other failed calls do not reach the hook.
+                hide_failed_output: Ability::Partly,
+                subagents: Ability::Yes,
+                check_skills: Ability::No,
+            },
+        }
+    }
+
+    pub fn can_ask(self) -> bool {
+        self.abilities().ask == Ability::Yes
+    }
+
+    /// The events that need a hook, by the names that the app uses.
+    fn events(self) -> &'static [&'static str] {
+        match self {
+            Self::Claude => &events::ALL,
+            Self::Codex => &[events::PROMPT, events::BEFORE_TOOL, events::AFTER_TOOL],
+        }
+    }
+
+    /// In seconds.
+    fn timeout(self) -> u64 {
+        10
+    }
+
+    pub fn folder(self, places: &Places) -> &Path {
+        match self {
+            Self::Claude => &places.claude,
+            Self::Codex => &places.codex,
+        }
+    }
+
+    fn settings_file(self) -> &'static str {
+        match self {
+            Self::Claude => "settings.json",
+            Self::Codex => "hooks.json",
+        }
+    }
+
+    /// The files that could turn protection off, inside the folder of the app.
+    pub fn protected_files(self) -> &'static [&'static str] {
+        match self {
+            Self::Claude => &["settings.json"],
+            Self::Codex => &["hooks.json", "config.toml"],
+        }
+    }
+
+    fn settings_path(self, places: &Places) -> PathBuf {
+        self.folder(places).join(self.settings_file())
+    }
+}
+
+/// One app with damaged settings does not affect the others.
+pub fn list(places: &Places, exe: &Path) -> Vec<App> {
+    let apps = AppId::ALL.into_iter().map(|app| {
+        let state = inspect(app, places, exe);
+        let error = state.as_ref().err().map(|error| error.about(app));
+        let state = state.unwrap_or(State {
+            protection: Protection::Broken,
+            hooks_disabled: false,
+        });
+        App {
+            id: app,
+            name: app.name(),
+            found: app.folder(places).is_dir(),
+            protection: state.protection,
+            hooks_disabled: state.hooks_disabled,
+            error,
+            can: app.abilities(),
+        }
+    });
+    apps.collect()
+}
+
+pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> {
+    let settings = settings::read(&app.settings_path(places))?;
+    let protection = protection(&edit::installed(&settings, app)?, exe);
+    Ok(match app {
+        AppId::Claude => State {
+            protection,
+            hooks_disabled: settings["disableAllHooks"] == true,
+        },
+        AppId::Codex => {
+            let config = codex::Config::load(&places.codex);
+            let is_waiting = protection == Protection::On && !config.approves(&settings, exe);
+            State {
+                protection: match is_waiting {
+                    true => Protection::NeedsApproval,
+                    false => protection,
+                },
+                hooks_disabled: config.disables_hooks(),
+            }
+        }
+    })
+}
+
+pub fn install(app: AppId, places: &Places, exe: &Path) -> Result<(), Error> {
+    if !app.folder(places).is_dir() {
+        return Err(Error::NotFound);
+    }
+    let exe = exe.to_str().ok_or(Error::Location)?;
+    if exe.starts_with("/Volumes/") || exe.contains("/AppTranslocation/") {
+        return Err(Error::Location);
+    }
+    let command = command::build(exe, app);
+    let path = app.settings_path(places);
+    settings::update(&path, |settings| edit::install(settings, app, &command))
+}
+
+pub fn uninstall(app: AppId, places: &Places) -> Result<(), Error> {
+    let path = app.settings_path(places);
+    settings::update(&path, |settings| edit::uninstall(settings, app))
+}
+
+fn protection(installed: &Installed, exe: &Path) -> Protection {
+    if installed.executables.is_empty() {
+        return Protection::Off;
+    }
+    let mut executables = installed.executables.iter();
+    let current = executables.all(|path| Path::new(path) == exe);
+    if installed.complete && current && is_executable(exe) {
+        Protection::On
+    } else {
+        Protection::Broken
+    }
+}
+
+fn is_executable(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(test)]
+mod tests;

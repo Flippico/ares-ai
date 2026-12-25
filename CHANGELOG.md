@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Protects Codex too: prompts, the output of commands and connected services, and your rules. Codex asks you to approve the hooks once, with `/hooks`, and Ares AI shows when that is missing.
+- Codex can't ask you about a call. Where your rules say to ask, the call is blocked, and the message says that you can allow it in Ares AI.
+- Alerts and usage say which coding tool they came from.
+- The settings files of Codex are protected by a rule that asks, when Codex is on this Mac.
+- Finds and scans the skills of Codex, in your home folder and in projects.
+
 ## 0.4.0 (unreleased)
 
 - A new, larger window: a sidebar with protection, activity and what Claude may use, a list, and the details beside it. In a small window, a toolbar with a view menu replaces the sidebar.

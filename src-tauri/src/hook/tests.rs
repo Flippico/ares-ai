@@ -9,27 +9,25 @@ use super::*;
 use crate::alerts::{Alert, SourceKind};
 use crate::policy;
 
+mod codex;
+
 const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 const PESEL: &str = "44051401359";
 const MASK: &str = "[ares:github-token:1]";
 
 /// A Mac whose home folder is in the test folder, so that nothing real is read.
 fn places(dir: &Path) -> Places {
-    let home = dir.join("home");
-    Places {
-        claude: home.join(".claude"),
-        data: dir.to_owned(),
-        managed: home.join("managed"),
-        home,
-    }
+    let mut places = Places::in_home(&dir.join("home"));
+    places.data = dir.to_owned();
+    places
 }
 
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    super::evaluate(input, &places(dir))
+    super::evaluate(input, AppId::Claude, &places(dir))
 }
 
 fn respond(input: &[u8], limit: u64, dir: &Path) -> Option<Value> {
-    super::respond(input, limit, &places(dir))
+    super::respond(input, limit, AppId::Claude, &places(dir))
 }
 
 fn github_token() -> String {

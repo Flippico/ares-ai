@@ -1,6 +1,6 @@
 # Ares AI
 
-A desktop antivirus for developers, macOS first. It checks what you send to Claude Code, warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers in prompts, and hides credentials in files and command output.
+A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers in prompts, and hides credentials in files and command output.
 
 ## How it works
 
@@ -20,11 +20,28 @@ Ares AI makes no network requests. Everything it saves is in `~/Library/Applicat
 - **Sessions** keep a random key and keyed hashes of the values, so that they can be numbered. Files unused for 30 days are deleted.
 - **Rules** keep your choices for tools and skills.
 - **Skills** keep your approvals, and for each skill the file names, checksums and findings, but no text from it.
-- **Usage** keeps which tools, programs, services and skills Claude Code used, how often and when. No arguments and no paths, and at most 200 names of each type.
+- **Usage** keeps which tools, programs, services and skills your coding tools used, how often and when. No arguments and no paths, and at most 200 names of each type.
 
 If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
 
 Prompts, file contents, command arguments and secrets are never saved by Ares AI. Claude Code may still keep a blocked prompt, or the original output of a tool, in its own local files.
+
+## Other coding tools
+
+Ares AI can also protect the tools below. You turn protection on for each one, and rules, masking and alerts are shared. Each alert says which tool it came from. Damaged settings of one tool don't affect the others.
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Prompts | Warning, or blocked | Warning, or blocked |
+| Credentials in output | Hidden | Hidden |
+| Output of a failed call | Reported only | Hidden for commands. Other failed calls are not checked |
+| **Ask** in your rules | Asks you | **Blocked**, with a message that you can allow it in Ares AI |
+| Subagents | Covered | Covered |
+| Skills | Scanned, and checked when they start | Only scanned |
+
+**Codex.** Three hooks go into `~/.codex/hooks.json`. Codex runs them only after you approve them there with `/hooks`, and Ares AI shows when an approval is missing. It reads `config.toml` for that and never changes it. Codex has no way to change an output, so Ares AI blocks the result and sends the output without the credentials instead. The call has already run, but Codex can show it as failed. Text that is sent to a running command, and searches by OpenAI's own web tool, pass no hook.
+
+A tool that can't ask also blocks the **first use of a connected service**. Allow the service in Ares AI, or allow new services in your rules.
 
 ## Control over tools and skills
 
@@ -46,7 +63,7 @@ For each skill, program, folder, tool and connected service (MCP), you choose **
 - **Folders** cover reading, changing and searching with Claude Code's file tools. Links and `..` are followed first.
 - **Skills that you type** can be blocked, but Claude Code can't ask about them. You get a warning instead.
 
-It starts with a few rules that ask and block nothing. You can change each of them: the key folders `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.kube`, changes to the Claude Code settings files and to the folder of Ares AI, and the first use of a connected service. A service with the same name from a different place counts as new.
+It starts with a few rules that ask and block nothing. You can change each of them: the key folders `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.kube`, changes to the Claude Code settings files and to the folder of Ares AI, and the first use of a connected service. A service with the same name from a different place or in another coding tool counts as new. The settings files of your other coding tools are protected in the same way.
 
 ### Ways around the rules
 
@@ -63,7 +80,7 @@ Rules help against mistakes and simple attacks. They are not a sandbox:
 
 ## Skills
 
-A skill is a folder of instructions, and sometimes scripts, that Claude Code follows. Ares AI finds the skills on this Mac: your own, those of your projects, plugins and claude.ai, and command files. It does three things:
+A skill is a folder of instructions, and sometimes scripts, that Claude Code follows. Ares AI finds the skills on this Mac: your own, those of your projects, plugins and claude.ai, and command files. It also finds the ones of Codex, in `~/.agents/skills`, `~/.codex/skills` and the same folders of your projects. It does three things:
 
 1. **Scans** them for hidden text, risky commands and suspicious instructions.
 2. **Remembers** what you approve, as a SHA-256 checksum of the whole folder. An approval belongs to one skill in one place, and also accepts what was found in it. If a new critical or high finding appears later, for example after an update of Ares AI, the skill counts as changed.

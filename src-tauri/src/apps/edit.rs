@@ -2,10 +2,7 @@ use std::mem;
 
 use serde_json::{Value, json};
 
-use super::{Error, command};
-use crate::events;
-
-const TIMEOUT_SECONDS: u64 = 10;
+use super::{AppId, Error, command};
 
 pub struct Installed {
     pub executables: Vec<String>,
@@ -13,14 +10,14 @@ pub struct Installed {
     pub complete: bool,
 }
 
-pub fn installed(settings: &Value) -> Result<Installed, Error> {
+pub fn installed(settings: &Value, app: AppId) -> Result<Installed, Error> {
     let mut executables = Vec::new();
     let mut complete = true;
-    for event in events::ALL {
+    for event in app.events() {
         let mut covered = false;
         for group in groups(settings, event)? {
             for hook in group["hooks"].as_array().into_iter().flatten() {
-                if let Some(executable) = own_executable(hook) {
+                if let Some(executable) = own_executable(hook, app) {
                     covered |= runs_always(group) && runs_always(hook);
                     executables.push(executable);
                 }
@@ -34,19 +31,19 @@ pub fn installed(settings: &Value) -> Result<Installed, Error> {
     })
 }
 
-pub fn install(settings: &mut Value, command: &str) -> Result<(), Error> {
-    check(settings)?;
-    for event in events::ALL {
-        install_event(settings, event, command)?;
+pub fn install(settings: &mut Value, app: AppId, command: &str) -> Result<(), Error> {
+    check(settings, app)?;
+    for event in app.events() {
+        install_event(settings, app, event, command)?;
     }
     Ok(())
 }
 
-pub fn uninstall(settings: &mut Value) -> Result<(), Error> {
-    check(settings)?;
-    for event in events::ALL {
+pub fn uninstall(settings: &mut Value, app: AppId) -> Result<(), Error> {
+    check(settings, app)?;
+    for event in app.events() {
         let mut removed = false;
-        retain_own(settings, event, |_, _| {
+        retain_own(settings, app, event, |_, _| {
             removed = true;
             false
         });
@@ -57,9 +54,14 @@ pub fn uninstall(settings: &mut Value) -> Result<(), Error> {
     Ok(())
 }
 
-fn install_event(settings: &mut Value, event: &str, command: &str) -> Result<(), Error> {
+fn install_event(
+    settings: &mut Value,
+    app: AppId,
+    event: &str,
+    command: &str,
+) -> Result<(), Error> {
     let mut found = false;
-    retain_own(settings, event, |hook, runs_always| {
+    retain_own(settings, app, event, |hook, runs_always| {
         hook["command"] = Value::from(command);
         runs_always && !mem::replace(&mut found, true)
     });
@@ -70,15 +72,15 @@ fn install_event(settings: &mut Value, event: &str, command: &str) -> Result<(),
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     let hooks = hooks.as_object_mut().ok_or(Error::Shape)?;
     let groups = hooks.entry(event).or_insert_with(|| json!([]));
-    let hook = json!({ "type": "command", "command": command, "timeout": TIMEOUT_SECONDS });
+    let hook = json!({ "type": "command", "command": command, "timeout": app.timeout() });
     let group = json!({ "hooks": [hook] });
     groups.as_array_mut().ok_or(Error::Shape)?.push(group);
     Ok(())
 }
 
 /// Looks at every event first, so that an unexpected shape is refused before any change.
-fn check(settings: &Value) -> Result<(), Error> {
-    for event in events::ALL {
+fn check(settings: &Value, app: AppId) -> Result<(), Error> {
+    for event in app.events() {
         groups(settings, event)?;
     }
     Ok(())
@@ -101,11 +103,11 @@ fn groups<'s>(settings: &'s Value, event: &str) -> Result<&'s [Value], Error> {
     }
 }
 
-fn own_executable(hook: &Value) -> Option<String> {
+fn own_executable(hook: &Value, app: AppId) -> Option<String> {
     if hook["type"] != "command" {
         return None;
     }
-    command::executable(hook["command"].as_str()?)
+    command::executable(hook["command"].as_str()?, app)
 }
 
 /// False when a group or a hook is limited to some calls, or cannot change their result.
@@ -117,7 +119,12 @@ fn runs_always(entry: &Value) -> bool {
 
 /// Drops our hooks that `keep` rejects, and the groups that this leaves empty. `keep` also
 /// learns whether the hook runs on every call.
-fn retain_own(settings: &mut Value, event: &str, mut keep: impl FnMut(&mut Value, bool) -> bool) {
+fn retain_own(
+    settings: &mut Value,
+    app: AppId,
+    event: &str,
+    mut keep: impl FnMut(&mut Value, bool) -> bool,
+) {
     let groups = settings
         .get_mut("hooks")
         .and_then(|hooks| hooks.get_mut(event))
@@ -133,7 +140,7 @@ fn retain_own(settings: &mut Value, event: &str, mut keep: impl FnMut(&mut Value
         let before = hooks.len();
         hooks.retain_mut(|hook| {
             let runs = group_runs && runs_always(hook);
-            own_executable(hook).is_none() || keep(hook, runs)
+            own_executable(hook, app).is_none() || keep(hook, runs)
         });
         hooks.len() == before || !hooks.is_empty()
     });
@@ -158,13 +165,15 @@ fn remove_empty_containers(settings: &mut Value, event: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events;
 
+    const APP: AppId = AppId::Claude;
     const EVENT: &str = events::PROMPT;
     const OLD: &str = "/Users/dev/Downloads/Ares AI.app/Contents/MacOS/ares-ai";
     const NEW: &str = "/Applications/Ares AI.app/Contents/MacOS/ares-ai";
 
     fn own(exe: &str) -> Value {
-        json!({ "type": "command", "command": command::build(exe), "timeout": 10 })
+        json!({ "type": "command", "command": command::build(exe, APP), "timeout": 10 })
     }
 
     fn other() -> Value {
@@ -176,17 +185,17 @@ mod tests {
     }
 
     fn installed_in(mut settings: Value) -> Value {
-        install(&mut settings, &command::build(NEW)).unwrap();
+        install(&mut settings, APP, &command::build(NEW, APP)).unwrap();
         settings
     }
 
     fn uninstalled(mut settings: Value) -> Value {
-        uninstall(&mut settings).unwrap();
+        uninstall(&mut settings, APP).unwrap();
         settings
     }
 
     fn is_complete(settings: &Value) -> bool {
-        installed(settings).unwrap().complete
+        installed(settings, APP).unwrap().complete
     }
 
     fn keys(value: &Value) -> Vec<&str> {
@@ -239,7 +248,7 @@ mod tests {
     #[test]
     fn adds_the_events_that_version_0_1_did_not_have() {
         let old = with_groups(json!([{ "hooks": [own(NEW)] }]));
-        assert_eq!(installed(&old).unwrap().executables, [NEW]);
+        assert_eq!(installed(&old, APP).unwrap().executables, [NEW]);
         assert!(!is_complete(&old));
         let repaired = installed_in(old.clone());
         assert!(is_complete(&repaired));
@@ -283,8 +292,8 @@ mod tests {
     #[test]
     fn finds_only_our_executables() {
         let settings = with_groups(json!([{ "hooks": [other(), own(OLD)] }]));
-        assert_eq!(installed(&settings).unwrap().executables, [OLD]);
-        assert!(installed(&json!({})).unwrap().executables.is_empty());
+        assert_eq!(installed(&settings, APP).unwrap().executables, [OLD]);
+        assert!(installed(&json!({}), APP).unwrap().executables.is_empty());
     }
 
     #[test]
@@ -299,8 +308,8 @@ mod tests {
             json!({ "hooks": { EVENT: [], "PreToolUse": {} } }),
         ] {
             let mut edited = settings.clone();
-            assert!(install(&mut edited, "x").is_err());
-            assert!(uninstall(&mut edited).is_err());
+            assert!(install(&mut edited, APP, "x").is_err());
+            assert!(uninstall(&mut edited, APP).is_err());
             assert_eq!(edited, settings);
         }
     }

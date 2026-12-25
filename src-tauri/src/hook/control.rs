@@ -19,7 +19,7 @@ struct Answer {
 }
 
 /// Applies the rules to a tool call, and checks a skill. Without a reason it says nothing, so
-/// that Claude Code's own permissions decide.
+/// that the app's own permissions decide.
 pub fn check(call: &Call, places: &Places) -> Option<Value> {
     let skill = match call.subject() {
         Subject::Skill(name) => check_skill(call, places, name, false),
@@ -28,8 +28,8 @@ pub fn check(call: &Call, places: &Places) -> Option<Value> {
     let answer = strictest(answer_from_rules(call, places), skill)?;
     let choice = match answer.level {
         Level::Warn => return Some(json!({ "systemMessage": answer.text })),
-        Level::Ask => "ask",
-        Level::Block => "deny",
+        Level::Ask if call.app.can_ask() => "ask",
+        Level::Ask | Level::Block => "deny",
     };
     Some(json!({
         "hookSpecificOutput": {
@@ -50,7 +50,7 @@ pub fn check_typed_skill(call: &Call, places: &Places) -> Option<Value> {
     let answer = strictest(answer_for_typed(call, places, name), skill);
     let is_blocked = answer.as_ref().is_some_and(|a| a.level == Level::Block);
     if !is_blocked && is_enabled(&places.data) {
-        save(&places.data, vec![used(TargetKind::Skill, name)]);
+        save(&places.data, vec![used(call, TargetKind::Skill, name)]);
     }
     let text = answer?.text;
     Some(match is_blocked {
@@ -82,11 +82,13 @@ fn answer_from_rules(call: &Call, places: &Places) -> Option<Answer> {
         _ => String::new(),
     };
     let subject = notice::subject(&decision, &clean(&service), &clean(&decision.target.name));
+    let blocked = |text: String| denied(call, &places.data, &decision, text);
     Some(match decision.choice {
-        Choice::Block => denied(call, &places.data, &decision, &subject),
+        Choice::Block => blocked(notice::denial(&subject)),
+        _ if !call.app.can_ask() => blocked(notice::cannot_ask(&subject, call.app)),
         _ => Answer {
             level: Level::Ask,
-            text: notice::question(&subject),
+            text: notice::question(&subject, call.app),
         },
     })
 }
@@ -98,7 +100,7 @@ fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> 
     let decision = policy::active(places).typed_skill(name)?;
     let subject = notice::subject(&decision, "", &clean(name));
     Some(match decision.choice {
-        Choice::Block => denied(call, &places.data, &decision, &subject),
+        Choice::Block => denied(call, &places.data, &decision, notice::denial(&subject)),
         _ => Answer {
             level: Level::Warn,
             text: notice::reminder(&subject),
@@ -106,13 +108,13 @@ fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> 
     })
 }
 
-fn denied(call: &Call, dir: &Path, decision: &Decision, subject: &str) -> Answer {
+fn denied(call: &Call, dir: &Path, decision: &Decision, text: String) -> Answer {
     let mut reporter = Reporter::new(dir, call);
     reporter.report_denied(decision);
     reporter.finish();
     Answer {
         level: Level::Block,
-        text: notice::denial(subject),
+        text,
     }
 }
 
@@ -137,14 +139,14 @@ pub fn record(call: &Call, dir: &Path) {
     if !is_enabled(dir) {
         return;
     }
-    let mut uses = vec![used(TargetKind::Tool, call.tool())];
+    let mut uses = vec![used(call, TargetKind::Tool, call.tool())];
     match call.subject() {
-        Subject::Skill(name) => uses.push(used(TargetKind::Skill, name)),
+        Subject::Skill(name) => uses.push(used(call, TargetKind::Skill, name)),
         Subject::Shell(command) => {
             let programs = Commands::read(command).programs.into_iter();
-            uses.extend(programs.map(|program| used(TargetKind::Command, &program.name)));
+            uses.extend(programs.map(|program| used(call, TargetKind::Command, &program.name)));
         }
-        Subject::Service(server, origin) => uses.push(service(server, origin)),
+        Subject::Service(server, origin) => uses.push(service(call, server, origin)),
         Subject::Reads(_) | Subject::Writes(_) | Subject::Other => {}
     }
     save(dir, uses);
@@ -171,7 +173,7 @@ fn decide(call: &Call, places: &Places) -> Option<Decision> {
         Subject::Reads(paths) => files(&paths, false),
         Subject::Writes(paths) => files(&paths, true),
         Subject::Service(server, origin) => {
-            let is_new = || !usage::is_known(&places.data, &service(server, origin));
+            let is_new = || !usage::is_known(&places.data, &service(call, server, origin));
             rules.service(tool, server, is_new)
         }
         Subject::Other => rules.tool(tool),
@@ -182,17 +184,18 @@ fn is_enabled(dir: &Path) -> bool {
     config::load(dir).unwrap_or_default().policy
 }
 
-fn used(kind: TargetKind, name: &str) -> Use {
+fn used(call: &Call, kind: TargetKind, name: &str) -> Use {
     Use {
+        app: call.app,
         target: Target::new(kind, name),
         origin: String::new(),
     }
 }
 
-fn service(name: &str, origin: &str) -> Use {
+fn service(call: &Call, name: &str, origin: &str) -> Use {
     Use {
         origin: origin.to_owned(),
-        ..used(TargetKind::Server, name)
+        ..used(call, TargetKind::Server, name)
     }
 }
 

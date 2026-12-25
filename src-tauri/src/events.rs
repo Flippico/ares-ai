@@ -1,4 +1,4 @@
-//! The Claude Code hook events that Ares AI handles.
+//! The hook events that Ares AI handles, by their names in Claude Code.
 
 pub const PROMPT: &str = "UserPromptSubmit";
 pub const TYPED_SKILL: &str = "UserPromptExpansion";

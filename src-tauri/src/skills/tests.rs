@@ -9,6 +9,7 @@ use tempfile::{TempDir, tempdir};
 use super::library::{News, State, Summary};
 use super::resolve::{Resolved, resolve};
 use super::*;
+use crate::apps::AppId;
 use crate::config;
 use crate::policy::Places;
 
@@ -23,12 +24,7 @@ impl Mac {
     fn new() -> Self {
         let dir = tempdir().unwrap();
         let home = fs::canonicalize(dir.path()).unwrap();
-        let places = Places {
-            claude: home.join(".claude"),
-            data: home.join("ares"),
-            managed: home.join("managed"),
-            home,
-        };
+        let places = Places::in_home(&home);
         let mac = Self {
             _dir: dir,
             places,
@@ -211,6 +207,40 @@ fn a_worktree_uses_the_skills_of_the_repository() {
 }
 
 #[test]
+fn finds_the_skills_of_codex() {
+    let mac = Mac::new();
+    mac.skill(".agents/skills/shared");
+    mac.skill(".agents/skills/only-codex");
+    mac.skill(".codex/skills/old");
+    mac.skill("shop/.agents/skills/in-shop");
+    mac.skill("other/.agents/skills/in-other");
+    mac.write("other/.git/HEAD", "");
+    let other = mac.path("other").display().to_string();
+    let config = format!("[projects.\"{other}\"]\ntrust_level = \"trusted\"\n");
+    mac.write(".codex/config.toml", &config);
+    fs::create_dir_all(mac.path(".claude/skills")).unwrap();
+    let shared = mac.path(".agents/skills/shared");
+    symlink(shared, mac.path(".claude/skills/shared")).unwrap();
+    mac.scan();
+
+    let listed = mac.list();
+    assert_eq!(listed.len(), 5);
+    for (name, apps, can_turn_off) in [
+        ("shared", json!(["claude", "codex"]), true),
+        ("only-codex", json!(["codex"]), false),
+        ("old", json!(["codex"]), false),
+        ("in-shop", json!(["codex"]), false),
+        ("in-other", json!(["codex"]), false),
+    ] {
+        let skill = listed.iter().find(|skill| skill.name == name).unwrap();
+        let skill = serde_json::to_value(skill).unwrap();
+        assert_eq!(skill["source"]["apps"], apps, "{name}");
+        assert_eq!(skill["canTurnOff"], can_turn_off, "{name}");
+    }
+    assert_eq!(mac.resolve("shop", "only-codex"), None);
+}
+
+#[test]
 fn a_change_ends_an_approval() {
     let mac = Mac::new();
     mac.skill(".claude/skills/mine");
@@ -222,6 +252,7 @@ fn a_change_ends_an_approval() {
     let expected = News {
         name: "mine".to_owned(),
         reason: "changed".to_owned(),
+        app: AppId::Claude,
     };
     assert_eq!(news, [expected]);
     assert_eq!(mac.scan(), None);

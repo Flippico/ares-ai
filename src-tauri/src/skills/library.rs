@@ -12,6 +12,7 @@ use super::find::{self, Found, Source, SourceKind};
 use super::problem::{has_checksum, problem};
 use super::record::{self, Record};
 use super::{Error, Ratings, findings_of, turned_off};
+use crate::apps::AppId;
 use crate::claude::{self, Overrides};
 use crate::config;
 use crate::policy::Places;
@@ -95,6 +96,7 @@ pub struct Item {
 pub struct News {
     pub name: String,
     pub reason: String,
+    pub app: AppId,
 }
 
 #[derive(Clone, PartialEq)]
@@ -314,9 +316,11 @@ fn news(places: &Places, before: &[Known], after: &[Known]) -> Vec<News> {
                 serious.rule.slug()
             }
         };
+        let app = known.skill.source.apps.first();
         Some(News {
             name: known.skill.name.clone(),
             reason: reason.to_owned(),
+            app: app.copied().unwrap_or_default(),
         })
     });
     news.collect()
@@ -348,14 +352,19 @@ fn summary(known: &Known, has_twin: bool, context: &Context) -> (Summary, Vec<Fi
         checksum,
         finding_count: findings.len(),
         can_turn_off: can_turn_off(skill),
-        turned_off: turned_off::is_off(&context.overrides, &skill.names),
+        turned_off: is_for_claude(skill) && turned_off::is_off(&context.overrides, &skill.names),
     };
     (summary, findings)
 }
 
 fn can_turn_off(skill: &Found) -> bool {
     let is_own = !matches!(skill.source.kind, SourceKind::Plugin | SourceKind::Synced);
-    is_own && !skill.is_managed
+    is_own && !skill.is_managed && is_for_claude(skill)
+}
+
+/// Only Claude Code has a list of skills that are turned off.
+fn is_for_claude(skill: &Found) -> bool {
+    skill.source.apps.contains(&AppId::Claude)
 }
 
 /// Adds the text of each finding, read from disk at this moment.
