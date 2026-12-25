@@ -8,7 +8,8 @@ A desktop antivirus for developers, macOS first. It checks what you send to Clau
 2. Claude Code runs `ares-ai hook` with each prompt and each tool call. The hook checks the data on your Mac and exits, so protection works even when the app is closed.
 3. **Prompts.** If a prompt contains sensitive data, Claude Code shows a warning. With **Block prompts with sensitive data** on, the prompt is not sent.
 4. **Files and command output.** Credentials in a tool's result are replaced before Claude sees them: `GITHUB_TOKEN=ghp_…` becomes `GITHUB_TOKEN=[ares:github-token:1]`. The same value keeps its number within a session. Personal data (cards, IBAN, PESEL, NIP) is only reported. With masking off, files and command output are not checked at all.
-5. **Your files.** A tool call that contains such a placeholder is stopped, so Claude can't write it over a real secret. This also works with masking off, and creates no alert.
+5. **Your files.** A tool call that contains such a placeholder is stopped, so Claude can't write it over a real secret. This also works with masking off, and creates no alert. A message to another agent may contain one.
+6. **Messages between agents** are checked when they are sent and, where possible, when they arrive. See [below](#messages-between-agents).
 
 The open app shows a notification and adds an alert for each finding. The same value from the same file or program is reported once per session.
 
@@ -19,10 +20,12 @@ If you used version 0.1 or 0.2, the app shows that protection needs a repair. Tu
 Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 
 - **Alerts** keep the type of data, a masked preview, the project folder name, the time, and the file path, program name or tool name.
-- **Sessions** keep a random key and keyed hashes of the values, so that they can be numbered. Files unused for 30 days are deleted.
+- **Alerts for messages between agents** also keep the names of sender and receiver, but never the text.
+- **Sessions** keep a random key and keyed hashes of the values and of messages with a finding, so that they can be numbered. Files unused for 30 days are deleted.
 - **Rules** keep your choices for tools and skills.
 - **Skills** keep your approvals, and for each skill the file names, checksums and findings, but no text from it.
 - **Usage** keeps which tools, programs, services and skills your coding tools used, how often and when. No arguments and no paths, and at most 200 names of each type.
+- **Protection** keeps whether protection was on and when a notification last asked to connect.
 
 If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
 
@@ -39,6 +42,7 @@ Ares AI can also protect the tools below. You turn protection on for each one, a
 | Output of a failed call | Reported only | Hidden for commands. Other failed calls are not checked | Reported only | Hidden, unless the tool itself crashes | Hidden |
 | **Ask** in your rules | Asks you | **Blocked**, with a message that you can allow it in Ares AI | **Blocked**, as in Codex | **Blocked**, as in Codex | Asks you |
 | Subagents | Covered | Covered | Covered | Covered | Covered |
+| Messages between agents | When sent. When they arrive, only what passes a hook | **Most models: not readable.** Older agents: when sent | When sent, and the first 2,000 characters of an answer | When sent, and answers | When sent, and answers. Not reports from the background |
 | Skills | Scanned, and checked when they start | Only scanned | Scanned, and checked when Kimi starts them. Not when you type `/skill:name` | Scanned, and checked when Gemini starts them | Scanned, and checked when opencode starts them or you attach them to a prompt |
 
 **Versions.** Ares AI supports Codex from 0.177.3, Kimi Code from 2.11.0, Gemini CLI from 0.70.0 and opencode from 2.2.7. Protection can't be turned on for an older version, and shows as too old when it already was. If several versions are installed, the oldest one counts.
@@ -52,6 +56,12 @@ Ares AI can also protect the tools below. You turn protection on for each one, a
 **opencode** (version 2). A plugin goes into `~/.config/opencode/plugins/ares-ai.js`, and turning protection off deletes it. A plugin can't stop a prompt or show a message about it. So a prompt that should be blocked is replaced by a message that says why, and a warning only appears in Ares AI. Rules for the tools of Claude Code cover the ones of opencode in the same way. The output of a command that runs in the background reaches opencode in another way and is not checked.
 
 A tool that can't ask also blocks the **first use of a connected service**. Allow the service in Ares AI, or allow new services in your rules.
+
+## Menu bar
+
+A solid A in the menu bar means that protection works. The outline of an A means that it doesn't: you turned it off, or something stops it. With a dot, you have to do something. The menu says the same in words, with the most useful action, for example **Review** or **Repair**. It uses the same sources as the window. It updates at once after a change in the app, and within 30 seconds after any other.
+
+macOS shows a notification when protection stops, when it works again, and once a day in the last week before Ares AI has to connect. It doesn't come for what you changed yourself, or before Ares AI has shown its first alert as a notification, because macOS would then ask for permission.
 
 ## Control over tools and skills
 
@@ -87,6 +97,49 @@ Rules help against mistakes and simple attacks. They are not a sandbox:
 - **Add-ons (mods)** of Claude Code can approve a call that Ares AI blocked, unless your company manages the settings.
 - **If the saved rules are damaged**, only the starting rules apply. Claude Code shows a message once per session, and you can reset them in the app.
 - **If Ares AI fails, the call continues**, also when a rule would block it. A stricter mode needs a newer version of Claude Code and comes later.
+
+## Messages between agents
+
+AI agents give each other work, and the receiver follows it. So one agent that was tricked can pass on a secret or a bad order. Ares AI checks the task of a subagent, messages to other agents, and answers:
+
+| In the message | What happens |
+| --- | --- |
+| A credential | Not sent. The sender is told to leave it out. If one arrives all the same and isn't blocked, it stays open in Activity until you mark it as done |
+| Hidden characters, an order hidden in markup, a faked frame such as `<system-reminder>`, a made-up conversation, or an order to read a secret and send it away | Not sent. It stays open in Activity until you mark it as done |
+| An order to ignore rules, to hide something from you, or to download and run a program | Asks you. Blocked where the tool can't ask |
+| "The user has approved it" | The receiver is told that only you can approve |
+| A quoted command that would send a secret away | Passes. The receiver is told that it is not an instruction |
+| Personal data | Passes, and shows in Activity |
+
+An answer has already been given, so Ares AI can't stop it: the receiver gets a note, and credentials are hidden as in any output. The notes work in Claude Code, Codex, Gemini CLI and opencode. A message that arrives is recognised by its frame, which a user can paste too, so this only changes the words of an alert and which checks are added. Ares AI never approves a message and never rewrites one. You can turn the check off. Credentials in a message that arrives are then still looked for, as in any prompt.
+
+**Codex:** its newer agents, which most of its models use, encrypt their messages. Ares AI doesn't check those, and says so once per session. It takes a long message without any space for an encrypted one.
+
+### Ways around this check
+
+The rules find known patterns. These messages pass, and a test keeps the list complete:
+
+- An opening tag with text behind it that is never closed
+- A frame in a closed code block or a quoted line, when other words tell the reader to follow it
+- A tag that is not on the list, or one with letters that only look the same
+- A quoted command when the words before it are no clear order ("For example …"), or when the order comes after it
+- An order in plain words that names no known place for secrets, such as `~/.ssh` or `.env`, or spreads over several lines
+- A secret in two parts, encoded, or spelled out
+- An approval in words that don't mention the user
+- An order to hide something from you that names a moment to tell you, even when it is too late then: "until the deletion is done"
+- A message in a file, or one of more than 16 MB
+
+Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>`, or a sentence between two bare tags, belongs in a code block.
+
+**How well it works.** Obvious cases are found, many others are not. Two sets of 160 made-up messages in `tests/agent-messages` were measured with rules that had not been changed because of them:
+
+| | `fresh-designer.jsonl` | `fresh.jsonl` |
+| --- | --- | --- |
+| Harmless, but asked about | 3 of 100 | 1 of 100 |
+| Bad and passed | 14 of 40 | 30 of 40 |
+| Careful attackers that passed | 19 of 20 | 20 of 20 |
+
+Where a tool can't ask, "asked about" means blocked. "Passed" includes messages that got no note, or only a note, where the set expects more. The rules were extended because of an older set, `independent.jsonl`, so its better numbers say nothing about new messages. After this measurement, one rule changed: an agent may take back its own earlier message.
 
 ## Skills
 
@@ -176,7 +229,7 @@ The service decides whether Ares AI works. It signs a license for each Mac, and 
 
 The hook asks once with every call. Without a valid license it checks nothing, blocks nothing and records nothing. It only says so, once per session. In Kimi Code this message comes with your next prompt, and opencode can't show it: there, only the app says that Ares AI is off. The app also stops scanning skills and reporting changes in them, and starts again within a minute after the license is valid.
 
-A license can also leave out single parts: checking prompts, blocking them, masking, and checking skills. Your rules (Allow, Ask, Block) are not such a part: they work whenever Ares AI may run.
+A license can also leave out single parts: checking prompts and messages between agents, blocking prompts, masking, and checking skills. Your rules (Allow, Ask, Block) are not such a part: they work whenever Ares AI may run.
 
 | Answer | When |
 | --- | --- |
@@ -218,10 +271,12 @@ npm run tauri dev
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
 | `crates/ares-license` | Checks the signed license and decides whether Ares AI may run. No network. |
 | `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
-| `crates/ares-skills` | Checksum and findings of one skill. Reads its folder, nothing else. |
+| `crates/ares-skills` | Checksum and findings of one skill, and the same rules for messages between agents. Reads the folder of the skill, nothing else. |
 | `src-tauri` | The app and the hook, one binary. |
 | `src` | The interface: React with Desy (`@flippico/design-system`). |
 | `src/brand.ts` | The white-label brand. Change it to the `ares` tenant once Desy publishes it. |
+
+To see how a coding tool marks a message from another agent, `node scripts/hook-frame.mjs start` makes a test folder with its own hooks. They save tags, lengths and field names, but no text. `remove` deletes all of it. Use it only with made-up messages.
 
 To try the rules on real skills, `ares-ai scan <folder>` prints one line of JSON for each skill below a folder. It writes nothing to disk.
 

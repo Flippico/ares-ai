@@ -41,12 +41,51 @@ pub enum SourceKind {
     Command,
     Tool,
     Skill,
+    /// A message from one agent to another.
+    Message,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
     pub kind: SourceKind,
     pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    Sent,
+    /// The result of an agent that the caller waited for.
+    Answered,
+    Arrived,
+}
+
+/// The reasons that are no rule.
+pub const SECRET: &str = "secret";
+pub const PERSONAL_DATA: &str = "personal-data";
+pub const UNREADABLE: &str = "unreadable";
+
+/// Who wrote to whom, and what was found. Never the text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Message {
+    pub step: Step,
+    /// Unknown for the main agent of a session.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// `secret`, `personal-data`, `unreadable` or a rule such as `hidden-text`.
+    pub reason: String,
+}
+
+impl Message {
+    /// Someone may be steering an agent, or an agent has seen a credential. When the user was
+    /// asked, they know already.
+    fn needs_user(&self, action: Action) -> bool {
+        if self.reason == SECRET {
+            return self.step == Step::Arrived && action != Action::Blocked;
+        }
+        let is_rule = ![SECRET, PERSONAL_DATA, UNREADABLE].contains(&self.reason.as_str());
+        is_rule && (self.step != Step::Sent || action == Action::Blocked)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +107,8 @@ pub struct Alert {
     /// Why a skill was blocked: `new`, `changed`, `new-finding`, `unchecked` or a rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
     /// The user has dealt with it. The log never decides this, see [`done`].
     #[serde(skip_deserializing)]
     pub done: bool,
@@ -89,6 +130,7 @@ impl Alert {
             source,
             findings,
             skill_reason: None,
+            message: None,
             done: false,
         }
     }
@@ -106,8 +148,21 @@ impl Alert {
     }
 
     /// The AI saw something that the user should replace or check.
-    fn needs_user(&self) -> bool {
-        self.action == Action::Exposed && !self.findings.is_empty() && !self.done
+    pub fn needs_user(&self) -> bool {
+        let is_seen = self.action == Action::Exposed && !self.findings.is_empty();
+        let message = self.message.as_ref();
+        let is_risk = message.is_some_and(|message| message.needs_user(self.action));
+        (is_seen || is_risk) && !self.done
+    }
+
+    /// The same finding from the same agent in one session.
+    fn repeats(&self, other: &Self) -> bool {
+        let (Some(own), Some(others)) = (&self.message, &other.message) else {
+            return false;
+        };
+        let is_same =
+            (&own.reason, &own.from, own.step) == (&others.reason, &others.from, others.step);
+        is_same && self.app == other.app && self.session_id == other.session_id
     }
 }
 
@@ -146,6 +201,13 @@ pub fn list(dir: &Path, limit: usize) -> io::Result<Vec<Alert>> {
         count <= limit || alert.needs_user()
     });
     Ok(alerts)
+}
+
+/// True when the user still has to deal with the same finding, so that an agent that tries again
+/// and again can't flood the list.
+pub fn is_open_already(dir: &Path, alert: &Alert) -> bool {
+    let open = list(dir, 0).unwrap_or_default();
+    open.iter().any(|other| alert.repeats(other))
 }
 
 /// Leaves the log alone, because a hook can write to it at any moment.
@@ -236,6 +298,7 @@ pub fn sample(id: &str) -> Alert {
         source: Source::default(),
         findings: ares_detect::scan("PESEL 44051401359"),
         skill_reason: None,
+        message: None,
         done: false,
     }
 }
@@ -440,6 +503,7 @@ mod tests {
         let exposed = serde_json::to_value(Action::Exposed).unwrap();
         assert_eq!(exposed, "exposed");
         assert!(value.get("skillReason").is_none());
+        assert!(value.get("message").is_none());
         let mut alert = sample("b");
         alert.action = Action::SkillBlocked;
         alert.skill_reason = Some("new".to_owned());

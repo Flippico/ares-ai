@@ -16,10 +16,17 @@
 - Several AI tools: a page shows which ones are on this Mac, which are protected, and what works in each. You turn protection on or off for each of them, or for all at once.
 - Tools that need your approval, an update or a repair, or whose settings can't be read, show up in Activity with what to do.
 - Alerts, rules and skills name the AI tool, and Activity can show one tool only. Where a tool can't ask you or can't stop a skill, the app says so.
+- The menu bar shows whether Ares AI protects you: the icon has another shape when something needs you or protection is off, and the menu says it in words, with the most useful action.
+- Notifications when protection stops, for example because the license has ended, when it works again, and once a day in the last week before Ares AI has to connect. They come only if macOS has already asked you about notifications, and not for what you changed yourself.
 - Can start at login, when you agree: at the first start, or in Settings.
 - Account in Settings: your plan, license and Mac, signing out, and taking Ares AI out of your AI tools. The license key shows only its end, and can be copied. A version without a license service shows none of this.
 - When the license doesn't allow checks, the app says that protection is off, why, and what to do. In the last seven days before protection would stop, it asks you to connect.
-- Messages between agents have their own alerts, a row in the overview and a switch in Settings. A dangerous message stays open until you mark it as done. The app says where a tool doesn't let Ares AI check them.
+- Finds keys and passwords in messages between agents, and some known tricks. It looks at the task of a subagent, messages to other agents, and reports. A message in which it finds a credential, hidden characters, a faked origin or an order to send secrets away is stopped, and the sender is told why. Less serious orders ask you first, where the tool can ask. Ares AI never approves or changes a message.
+- When another agent says that you approved something, the agent that reads it is told that only you can approve.
+- A stopped message with a dangerous order, hidden characters or a faked origin stays in Activity until you mark it as done. An agent that tries again adds no second entry. A credential in a message that arrived stays there too, because an agent has seen it.
+- Alerts for these messages say who wrote to whom and what was found, never the text. A message from another agent is no longer called your prompt. The check has its own setting, on by default.
+- Codex encrypts most messages between its agents, so Ares AI often can't read them there. Reports from the background don't reach Ares AI in Kimi Code and opencode.
+- Messages between agents have their own alerts, a row in the overview and a switch in Settings. The app says where a tool doesn't let Ares AI check them.
 - The first start lets you choose the tools to protect. Turning protection on again brings back the tools that were protected before.
 
 ## 0.4.0 (unreleased)

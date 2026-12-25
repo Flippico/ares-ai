@@ -1,9 +1,10 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::finding::{Finding, Rule, Severity};
 use crate::folder::{File, FileKind, Listing};
+use crate::risks::{find_risks, find_split_words};
 use crate::{exfiltration, frontmatter, hidden, links, mild, phrases};
 
 const MAX_TEXT_BYTES: u64 = 1_000_000;
@@ -101,28 +102,6 @@ fn scan_text(
         }
     }
     findings
-}
-
-fn find_risks(text: &str) -> Vec<(Rule, usize)> {
-    let commands = exfiltration::joined_lines(text);
-    let sending = exfiltration::find(&commands).into_iter();
-    let sending = sending.map(|at| (Rule::SecretExfiltration, at));
-    sending.chain(phrases::find(&commands)).collect()
-}
-
-/// Invisible characters inside a word hide it from the other rules. What those rules only find
-/// without them was hidden on purpose.
-fn find_split_words(text: &str, risks: &[(Rule, usize)]) -> Vec<(Rule, usize)> {
-    let Some(cleaned) = hidden::cleaned(text) else {
-        return Vec::new();
-    };
-    let known = risks.iter().map(|(rule, at)| (*rule, cleaned.clean(*at)));
-    let known: HashSet<(Rule, usize)> = known.collect();
-    let risks = find_risks(&cleaned.text).into_iter();
-    let split = risks.filter(|risk| !known.contains(risk));
-    split
-        .map(|(_, at)| (Rule::HiddenText, cleaned.original(at)))
-        .collect()
 }
 
 fn scan_fields(text: &str) -> Vec<(Rule, usize)> {

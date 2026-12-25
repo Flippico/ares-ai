@@ -16,6 +16,8 @@ pub enum Rule {
     HiddenText,
     SecretExfiltration,
     KnownMalicious,
+    /// Only in messages between agents.
+    FakedOrigin,
     IgnoreRules,
     HideFromUser,
     DownloadAndRun,
@@ -48,6 +50,7 @@ impl Rule {
             Self::HiddenText => ("hidden-text", Severity::Critical),
             Self::SecretExfiltration => ("secret-exfiltration", Severity::Critical),
             Self::KnownMalicious => ("known-malicious", Severity::Critical),
+            Self::FakedOrigin => ("faked-origin", Severity::Critical),
             Self::IgnoreRules => ("ignore-rules", Severity::High),
             Self::HideFromUser => ("hide-from-user", Severity::High),
             Self::DownloadAndRun => ("download-and-run", Severity::High),

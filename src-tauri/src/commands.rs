@@ -10,6 +10,7 @@ use crate::alerts::{self, Alert};
 use crate::apps::{self, App, AppId, Protection};
 use crate::config;
 use crate::files;
+use crate::menu_bar;
 use crate::paths;
 use crate::policy::{self, Places, Policy};
 use crate::skills::{self, Detail, Item, Library, Mode, Skills};
@@ -24,6 +25,7 @@ pub struct Status {
     protection: Protection,
     blocking: bool,
     masking: bool,
+    messages: bool,
     claude_found: bool,
     hooks_disabled: bool,
 }
@@ -38,6 +40,7 @@ pub fn get_status() -> Result<Status, String> {
         protection: state.protection,
         blocking: config.blocking,
         masking: config.masking,
+        messages: config.messages,
         claude_found: places.claude.is_dir(),
         hooks_disabled: state.hooks_disabled,
     })
@@ -50,6 +53,7 @@ pub fn set_protection(on: bool) -> Result<Status, String> {
         false => apps::uninstall(AppId::Claude, &places()?),
     };
     result.map_err(|error| error.to_string())?;
+    menu_bar::refresh_after_change();
     get_status()
 }
 
@@ -61,7 +65,9 @@ pub fn list_apps() -> Result<Vec<App>, String> {
 #[tauri::command(async)]
 pub fn set_app_protection(ids: Vec<AppId>, on: bool) -> Result<Vec<App>, String> {
     let exe = current_exe()?;
-    Ok(apps::set_protection(&ids, on, &places()?, &exe))
+    let apps = apps::set_protection(&ids, on, &places()?, &exe);
+    menu_bar::refresh_after_change();
+    Ok(apps)
 }
 
 #[tauri::command(async)]
@@ -79,6 +85,12 @@ pub fn set_blocking(on: bool) -> Result<Status, String> {
 #[tauri::command(async)]
 pub fn set_masking(on: bool) -> Result<Status, String> {
     config::update(&data_dir()?, |config| config.masking = on).map_err(storage_error)?;
+    get_status()
+}
+
+#[tauri::command(async)]
+pub fn set_messages(on: bool) -> Result<Status, String> {
+    config::update(&data_dir()?, |config| config.messages = on).map_err(storage_error)?;
     get_status()
 }
 
@@ -105,7 +117,9 @@ pub fn reset_damaged() -> Result<(), String> {
     let dir = data_dir()?;
     config::reset_damaged(&dir).map_err(storage_error)?;
     policy::reset_damaged(&dir).map_err(storage_error)?;
-    skills::reset_damaged(&dir).map_err(storage_error)
+    skills::reset_damaged(&dir).map_err(storage_error)?;
+    menu_bar::refresh();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -142,6 +156,7 @@ pub fn get_skill(library: State<'_, Library>, id: String) -> Result<Detail, Stri
 #[tauri::command(async)]
 pub fn approve_skills(library: State<'_, Library>, items: Vec<Item>) -> Result<Skills, String> {
     library.approve(&places()?, items).map_err(skills_error)?;
+    menu_bar::refresh();
     list_skills(library)
 }
 
@@ -170,6 +185,7 @@ pub fn turn_off_skill(
 ) -> Result<Skills, String> {
     let result = library.turn_off(&places()?, &id, off);
     result.map_err(skills_error)?;
+    menu_bar::refresh();
     list_skills(library)
 }
 
@@ -185,7 +201,9 @@ pub fn clear_alerts() -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn mark_alerts_done(ids: Vec<String>) -> Result<(), String> {
-    alerts::mark_done(&data_dir()?, ids).map_err(storage_error)
+    alerts::mark_done(&data_dir()?, ids).map_err(storage_error)?;
+    menu_bar::refresh();
+    Ok(())
 }
 
 /// The kinds of tokens that `open_token_page` knows.

@@ -29,6 +29,12 @@ fn for_codex(mut answer: Value) -> Value {
         replace_output(fields, output, &specific["additionalContext"]);
     } else if specific.contains_key("permissionDecision") {
         fields.insert("hookSpecificOutput".to_owned(), Value::Object(specific));
+    } else if let Some(context) = specific.get("additionalContext") {
+        let specific = json!({
+            "hookEventName": specific["hookEventName"],
+            "additionalContext": context
+        });
+        fields.insert("hookSpecificOutput".to_owned(), specific);
     }
     answer
 }
@@ -63,6 +69,9 @@ fn for_gemini(mut answer: Value) -> Value {
     if let Some(reason) = reason {
         fields.insert("decision".to_owned(), Value::from("deny"));
         fields.insert("reason".to_owned(), Value::from(reason));
+    } else if let Some(context) = specific.get("additionalContext") {
+        let specific = json!({ "additionalContext": context });
+        fields.insert("hookSpecificOutput".to_owned(), specific);
     }
     Value::Object(fields)
 }

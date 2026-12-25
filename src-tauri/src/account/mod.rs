@@ -11,9 +11,11 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 use std::{io, thread};
 
-use ares_account::{Account, Client, Failure, Keychain, Session, SignIn};
-use ares_license::{Decision, now, service_key, service_url};
+use ares_account::{Account, Client, Failure, Keychain, Phase, Session, SignIn};
+use ares_license::{Decision, link_host, now, service_key, service_url};
 use tauri::{AppHandle, Emitter, Manager};
+
+use crate::menu_bar;
 
 /// Change this together with [`sign_in`].
 const CAN_SIGN_IN: bool = false;
@@ -125,8 +127,32 @@ fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
     (permit.decision, permit.connect_before())
 }
 
-fn emit(app: &AppHandle) {
+/// What the menu bar can offer when the license stops protection.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Offers {
+    pub can_renew: bool,
+    pub can_get_support: bool,
+    pub can_sign_in: bool,
+    pub is_signed_in: bool,
+}
+
+pub fn offers(app: &AppHandle) -> Offers {
+    let accounts = app.state::<Accounts>();
+    let (Some(service), Some(host)) = (accounts.service.get(), link_host()) else {
+        return Offers::default();
+    };
+    let settings = service.account.session().settings();
+    Offers {
+        can_renew: settings.renew_address(host).is_some(),
+        can_get_support: settings.support_address(host).is_some(),
+        can_sign_in: service.account.can_sign_in(),
+        is_signed_in: service.account.phase() == Phase::SignedIn,
+    }
+}
+
+pub fn emit(app: &AppHandle) {
     let _ = app.emit(CHANGED_EVENT, ());
+    menu_bar::refresh();
 }
 
 #[cfg(test)]

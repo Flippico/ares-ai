@@ -111,6 +111,19 @@ pub enum Protection {
     TooOld,
 }
 
+/// What an app on this Mac means for protection as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    Off,
+    Working,
+    NeedsApproval,
+    HooksOff,
+    Repair,
+    TooOld,
+    Damaged,
+    Unreadable,
+}
+
 pub struct State {
     pub protection: Protection,
     pub hooks_disabled: bool,
@@ -166,6 +179,34 @@ impl App {
             app.set_error(&error);
         }
         app
+    }
+
+    pub fn id(&self) -> AppId {
+        self.id
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    pub fn has_error(&self) -> bool {
+        self.error.is_some()
+    }
+
+    /// `None` for an app that is not on this Mac. The window decides in the same order.
+    pub fn standing(&self) -> Option<Standing> {
+        self.found.then_some(match self.protection {
+            Protection::Off => Standing::Off,
+            Protection::Broken => match self.error_kind {
+                None => Standing::Repair,
+                Some(ErrorKind::Damaged) => Standing::Damaged,
+                Some(_) => Standing::Unreadable,
+            },
+            Protection::TooOld => Standing::TooOld,
+            _ if self.hooks_disabled => Standing::HooksOff,
+            Protection::NeedsApproval => Standing::NeedsApproval,
+            Protection::On => Standing::Working,
+        })
     }
 
     fn set_error(&mut self, error: &Error) {
