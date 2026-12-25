@@ -22,7 +22,8 @@ import { SkillFindings } from './SkillFindings';
 const order = Object.keys(severities);
 const changes = { added: 'Added', changed: 'Changed', removed: 'Removed' } as const;
 
-function stateText({ state, approvedAt, uncheckedReason, changes: files }: Skill, isBlocked: boolean) {
+function stateText(skill: Skill, isBlocked: boolean, isLicensed: boolean) {
+  const { state, approvedAt, uncheckedReason, changes: files } = skill;
   const date = approvedAt === null ? '' : ` on ${dateAndTime(approvedAt)}`;
   const blocked = isBlocked ? ' It stays blocked until you do.' : '';
   switch (state) {
@@ -35,7 +36,11 @@ function stateText({ state, approvedAt, uncheckedReason, changes: files }: Skill
           : `Something new was found since you approved it${date}. Its files haven’t changed.`
       }${isBlocked ? ' It is blocked until you approve it again.' : ''}`;
     case 'approved':
-      return `You approved this skill${date}. Its files haven’t changed since then.`;
+      return `You approved this skill${date}. ${
+        isLicensed
+          ? 'Its files haven’t changed since then.'
+          : 'Ares AI isn’t checking right now if its files change.'
+      }`;
     case 'unchecked':
       return `Ares AI can’t check this skill. ${uncheckedReason ?? ''}`.trim();
   }
@@ -177,7 +182,13 @@ function Details({ skill, ares }: { skill: Skill; ares: Ares }) {
           title={visible(whenUsed(entry))}
           entry={entry}
           apps={ofSkill(ares.apps.value, skill)}
-          note={policy.enabled ? undefined : 'Your rules are off, so this doesn’t count right now.'}
+          note={
+            ares.protection.isLocked
+              ? 'Protection is off, so this doesn’t count right now.'
+              : policy.enabled
+                ? undefined
+                : 'Your rules are off, so this doesn’t count right now.'
+          }
           onChoice={ares.choose}
         />
       )}
@@ -222,7 +233,7 @@ export function SkillDetail({ summary, list, ares }: Props) {
       ) : (
         <>
           <p className="muted lead">
-            {stateText(skill, isBlocked)}
+            {stateText(skill, isBlocked, list.licensed)}
             {isBlocked &&
               blind.length > 0 &&
               ` It can still start in ${inWords(blind.map(({ name }) => name))}.`}

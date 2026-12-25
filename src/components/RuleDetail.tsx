@@ -54,7 +54,15 @@ export function RuleDetail({ entry, tools, ares, nav }: Props) {
         {label}
       </h2>
       <p className="muted lead">{about(entry)}</p>
-      <ChoiceControl title={whenUsed(entry)} entry={entry} apps={ares.apps.value} onChoice={ares.choose} />
+      <ChoiceControl
+        title={whenUsed(entry)}
+        entry={entry}
+        apps={ares.apps.value}
+        note={
+          ares.protection.isLocked ? 'Protection is off, so this doesn’t count right now.' : undefined
+        }
+        onChoice={ares.choose}
+      />
       <ServiceTools service={entry} tools={tools} onChoice={ares.choose} />
       {alerts && target.kind !== 'new-server' && (
         <section className="detail-section">
