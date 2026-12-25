@@ -164,6 +164,10 @@ h3 + div > .list-note {
   margin-top: 0.5rem;
 }
 
+[data-narrow='true'] .scanned .notice-card:has(> .icon[data-icon='info']) {
+  margin-top: 0.75rem;
+}
+
 /* Rows with a line between them */
 .found-rows {
   box-sizing: border-box;

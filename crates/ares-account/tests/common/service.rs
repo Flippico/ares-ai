@@ -104,7 +104,10 @@ impl Answers {
             }
             "POST /v1/license/claim" if is_user => refusal(422, "invalid_code"),
             "GET /v1/license/devices" if is_user => {
-                let mac = |name: &String| json!({ "id": name.replace(' ', "-"), "name": name });
+                let mac = |name: &String| {
+                    let id = name.replace(' ', "-");
+                    json!({ "id": id, "name": name, "lastSeenAt": "2026-12-25T10:00:00.5Z" })
+                };
                 let macs: Vec<Value> = self.macs.iter().map(mac).collect();
                 (200, json!(macs).to_string().into_bytes())
             }

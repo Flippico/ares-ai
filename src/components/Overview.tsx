@@ -59,9 +59,11 @@ function Line({ row, nav, isNarrow }: { row: OverviewRow; nav: Nav; isNarrow: bo
   );
 }
 
+const PLAN_LIMIT = 'Your plan doesn’t include every check.';
+
 // What is checked right now, in which apps.
 function whatIsChecked({ apps: { value: apps = [] }, status, account }: Ares, isNarrow: boolean) {
-  const limit = leftOutOf(account.value).length > 0 ? 'Your plan doesn’t include every check.' : '';
+  const limit = leftOutOf(account.value).length > 0 ? PLAN_LIMIT : '';
   const off = apps.filter(isOff).map(({ name }) => name);
   if (off.length > 0) {
     const on = apps.filter(isWorking).map(({ name }) => name);
@@ -77,6 +79,7 @@ function whatIsChecked({ apps: { value: apps = [] }, status, account }: Ares, is
 export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
   const view = ares.protection;
   const isProtected = view.state === 'protected';
+  const checked = whatIsChecked(ares, isNarrow);
   const section = (title: string, rows: OverviewRow[]) => (
     <>
       <h2 className="line-heading">{title}</h2>
@@ -110,7 +113,7 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             </h1>
             <p className="muted">
               {isProtected
-                ? `${whatIsChecked(ares, isNarrow)} ${trustedNote(ares.apps.value)}`.trim()
+                ? `${checked} ${trustedNote(ares.apps.value, checked === PLAN_LIMIT)}`.trim()
                 : view.text}
             </p>
             {!isProtected && view.note && <p className="muted">{view.note}</p>}

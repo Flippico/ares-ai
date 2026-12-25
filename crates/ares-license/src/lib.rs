@@ -29,7 +29,7 @@ mod warning;
 pub use built_in::{is_checked, link_host, service_key, service_url};
 pub use decision::{Decision, decide};
 pub use device::{device_id, forget, save_device_id};
-pub use document::{Invalid, License, State, open_document, verify};
+pub use document::{Invalid, License, State, open_document, seconds, verify};
 pub use files::{read_file, remove_file, replace_file};
 pub use key::PublicKey;
 pub use license_key::LicenseKey;

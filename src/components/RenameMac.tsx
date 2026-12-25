@@ -18,10 +18,12 @@ function Dialog({ ares, name, onClosed }: { ares: Ares; name: string; onClosed: 
   const [open, setOpen] = useState(true);
   const [value, setValue] = useState(name);
   const [error, setError] = useState('');
+  const input = useRef<HTMLElementTagNameMap['flp-input']>(null);
   const save = async () => {
     const name = value.trim();
     const problem = problemOf(name) || (await ares.account.rename(name));
-    if (problem) setError(problem);
+    setError(problem);
+    if (problem) input.current?.focus();
     else setOpen(false);
   };
   return (
@@ -38,6 +40,7 @@ function Dialog({ ares, name, onClosed }: { ares: Ares; name: string; onClosed: 
         onFlpAfterHide={onClosed}
       >
         <FlpInput
+          ref={input}
           data-autofocus=""
           label="Name"
           invalid={error !== ''}

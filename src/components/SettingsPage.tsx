@@ -94,14 +94,22 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
         <>
           <SettingRow
             title="Block prompts with sensitive data"
-            help="When this is off, Ares AI warns you, but the prompt is still sent."
+            help={
+              isMissing('prompt_check') || isMissing('prompt_blocking')
+                ? 'Such a prompt is not sent.'
+                : 'When this is off, Ares AI warns you, but the prompt is still sent.'
+            }
             checked={blocking}
             isLeftOut={isMissing('prompt_check') || isMissing('prompt_blocking')}
             onChange={ares.setBlocking}
           />
-          <Box title="Not checked">Images, and files you attach with @.</Box>
-          {promptNote(ares.apps.value) && (
-            <Box title="Different in opencode">{promptNote(ares.apps.value)}</Box>
+          {!isMissing('prompt_check') && (
+            <>
+              <Box title="Not checked">Images, and files you attach with @.</Box>
+              {promptNote(ares.apps.value) && (
+                <Box title="Different in opencode">{promptNote(ares.apps.value)}</Box>
+              )}
+            </>
           )}
         </>
       ));
@@ -128,7 +136,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
         <>
           <SettingRow
             title="Check skills when they start"
-            help="When this is off, skills start without a check. You still see what was found."
+            help={`${isMissing('skill_scanner') ? '' : 'When this is off, skills start without a check. '}You still see what was found.`}
             checked={value.enabled}
             isLeftOut={isMissing('skill_scanner')}
             onChange={ares.setSkillChecks}

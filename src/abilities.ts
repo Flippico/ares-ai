@@ -3,7 +3,7 @@ import type { Abilities, AppId } from './api';
 interface AbilityText {
   id: keyof Abilities;
   title: string;
-  no: (name: string) => string;
+  no: (name: string, isScanned: boolean) => string;
   // What is missing where it works only partly.
   partly?: Partial<Record<AppId, string>>;
 }
@@ -55,7 +55,8 @@ export const abilities: AbilityText[] = [
   {
     id: 'checkSkills',
     title: 'Stops skills you haven’t approved',
-    no: (name) => `${name} doesn’t tell Ares AI when a skill starts. Ares AI scans the skills, but can’t stop one.`,
+    no: (name, isScanned) =>
+      `${name} doesn’t tell Ares AI when a skill starts.${isScanned ? ' Ares AI scans the skills, but can’t stop one.' : ''}`,
     partly: {
       kimi: 'Only when Kimi Code starts the skill, not when you type its name.',
       gemini: 'Only when Gemini CLI starts the skill.',

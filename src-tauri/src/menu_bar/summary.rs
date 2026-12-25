@@ -1,7 +1,7 @@
 use ares_license::Decision;
 
 use crate::account::Offers;
-use crate::apps::Standing;
+use crate::apps::{AppId, Standing};
 
 const NOTHING_CHECKED: &str = "Nothing is checked. Your AI tools keep working.";
 
@@ -145,16 +145,9 @@ impl Summary {
             actions.push(Action::Repair);
             "Protection needs repair".to_owned()
         } else if working == 0 {
-            let waiting = named(Standing::NeedsApproval).len() + named(Standing::HooksOff).len();
-            let (state, hint) = match waiting == wanted {
-                true => (
-                    "Protection needs you",
-                    "Nothing is checked. Open Ares AI to see why.",
-                ),
-                false => ("Protection may not work", "Open Ares AI to see why."),
-            };
-            hints.push(hint.to_owned());
-            state.to_owned()
+            let tools = facts.tools.iter();
+            let mut problems = tools.filter_map(|(name, own)| problem(name, *own));
+            problems.next().unwrap_or_default()
         } else if let Some(day) = connect_by {
             hints.push(format!(
                 "Ares AI needs to connect by {day}, or protection stops."
@@ -272,6 +265,22 @@ pub fn off_text(decision: Decision) -> &'static str {
     }
 }
 
+/// What is wrong with a tool, in the words of the window.
+fn problem(name: &str, standing: Standing) -> Option<String> {
+    Some(match standing {
+        Standing::Off | Standing::Working => return None,
+        Standing::NeedsApproval => format!("{name} needs your approval"),
+        Standing::HooksOff if name == AppId::Opencode.name() => {
+            format!("The Ares AI plugin is switched off in {name}")
+        }
+        Standing::HooksOff => format!("Hooks are switched off in {name}"),
+        Standing::Repair => format!("{name} needs repair"),
+        Standing::TooOld => format!("{name} is too old"),
+        Standing::Damaged => format!("The settings file of {name} is damaged"),
+        Standing::Unreadable => format!("Can’t read the settings of {name}"),
+    })
+}
+
 fn in_words(names: &[&str]) -> String {
     match names {
         [] => String::new(),
@@ -341,25 +350,25 @@ mod tests {
     }
 
     #[test]
-    fn sends_the_user_to_the_window_when_no_tool_works() {
-        let waiting = "Protection needs you";
-        let nothing = "Nothing is checked. Open Ares AI to see why.";
-        let unsure = "Protection may not work";
-        let open = "Open Ares AI to see why.";
-        for (standing, state, hint) in [
-            (Standing::NeedsApproval, waiting, nothing),
-            (Standing::HooksOff, waiting, nothing),
-            (Standing::TooOld, unsure, open),
-            (Standing::Damaged, unsure, open),
-            (Standing::Unreadable, unsure, open),
+    fn names_the_problem_when_no_tool_works() {
+        for (standing, problem) in [
+            (Standing::NeedsApproval, "Codex needs your approval"),
+            (Standing::HooksOff, "Hooks are switched off in Codex"),
+            (Standing::TooOld, "Codex is too old"),
+            (Standing::Damaged, "The settings file of Codex is damaged"),
+            (Standing::Unreadable, "Can’t read the settings of Codex"),
         ] {
             let facts = facts(&[Standing::Off, standing]);
-            let lines = [state, hint, "1 thing needs you"];
+            let lines = [problem, "1 thing needs you"];
             check(&facts, Icon::NotProtected, &lines, &[Action::Review]);
         }
-        let mixed = facts(&[Standing::HooksOff, Standing::Repair]);
-        let lines = [unsure, open, "2 things need you"];
+        let mixed = facts(&[Standing::Repair, Standing::TooOld]);
+        let lines = ["Claude Code needs repair", "2 things need you"];
         check(&mixed, Icon::NotProtected, &lines, &[Action::Review]);
+        let mut plugin = facts(&[]);
+        plugin.tools = vec![("opencode", Standing::HooksOff)];
+        let state = Summary::new(&plugin).state;
+        assert_eq!(state, "The Ares AI plugin is switched off in opencode");
     }
 
     #[test]
