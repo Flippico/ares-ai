@@ -1,8 +1,8 @@
 import { FlpButton } from '@flippico/design-system/button';
 
 import { abilities } from '../abilities';
-import { hasAccount } from '../account';
-import type { Ability, App } from '../api';
+import { hasAccount, isLeftOut } from '../account';
+import type { Ability, Account, App } from '../api';
 import { isOnlyInTrusted, isTooOld, problemOf, problemText, updateText } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
@@ -24,23 +24,24 @@ const answers = {
 
 const NOT_IN_PLAN = { label: 'Not in your plan', icon: 'none' } as const;
 
-function WhatWorks({ id: app, name, can, leftOut, limits, hasLicense }: App & { hasLicense: boolean }) {
+function WhatWorks({ id: app, name, can, leftOut, limits, account }: App & { account?: Account }) {
+  const isScanned = !isLeftOut(account, 'skill_scanner');
   return (
     <section className="detail-section">
       <h3>What works in {name}</h3>
       <ul className="found-rows abilities" role="list">
         {abilities.map(({ id, title, no, partly }) => {
           const answer = can[id];
-          const isLeftOut = leftOut?.includes(id) ?? false;
-          const { label, icon } = isLeftOut ? NOT_IN_PLAN : answers[answer];
+          const isMissing = leftOut?.includes(id) ?? false;
+          const { label, icon } = isMissing ? NOT_IN_PLAN : answers[answer];
           return (
             <li key={id} data-answer={answer}>
               <Icon name={icon} />
               <div className="grow">
                 {title}
-                {answer !== 'yes' && !isLeftOut && (
+                {answer !== 'yes' && !isMissing && (
                   <p className="muted small">
-                    {answer === 'partly' ? (partly?.[app] ?? 'Not in every case.') : no(name)}
+                    {answer === 'partly' ? (partly?.[app] ?? 'Not in every case.') : no(name, isScanned)}
                   </p>
                 )}
               </div>
@@ -48,7 +49,7 @@ function WhatWorks({ id: app, name, can, leftOut, limits, hasLicense }: App & { 
             </li>
           );
         })}
-        {hasLicense && limits.includes('stops-silently-without-license') && (
+        {hasAccount(account) && limits.includes('stops-silently-without-license') && (
           <li data-answer="no">
             <Icon name="none" />
             <div className="grow">
@@ -109,7 +110,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
       </div>
       <p className="muted lead">{isOn ? lead : `Off. Nothing is checked in ${name}.`}</p>
       {isOn ? (
-        <WhatWorks {...app} hasLicense={hasAccount(ares.account.value)} />
+        <WhatWorks {...app} account={ares.account.value} />
       ) : (
         <p className="muted kept-note">
           {isPaused
