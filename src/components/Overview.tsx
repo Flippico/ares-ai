@@ -82,9 +82,11 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             <p className="muted">
               {!isProtected
                 ? view.text
-                : isNarrow
-                  ? 'Checks run on this Mac.'
-                  : 'Ares AI checks what passes between this Mac and Claude Code.'}
+                : !ares.status.value?.masking
+                  ? 'Your prompts are checked. Files and command output are not.'
+                  : isNarrow
+                    ? 'Checks run on this Mac.'
+                    : 'Ares AI checks what passes between this Mac and Claude Code.'}
             </p>
           </div>
           {view.action?.on === true && (

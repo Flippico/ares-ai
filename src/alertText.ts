@@ -64,8 +64,6 @@ function originOf(source: Alert['source']) {
   return name || 'A file';
 }
 
-const UNREADABLE = 'Too large or unreadable';
-
 interface Text {
   icon: IconName;
   title: string;
@@ -83,17 +81,17 @@ export function alertText(alert: Alert): Text {
   const name = sourceName(source);
   const origin = originOf(source);
   const what = whatWasFound(findings);
-  const text = (icon: IconName, title: string, detail: string, line = title, lineDetail = place) => ({
+  const text = (icon: IconName, title: string, detail: string, lineTitle = title) => ({
     icon,
     title,
     detail,
-    lineTitle: line,
-    lineDetail,
+    lineTitle,
+    lineDetail: place,
   });
 
   if (isUnchecked(alert)) {
     const title = `${origin} was not checked`;
-    return text('info', title, comma(UNREADABLE), title, `${comma(UNREADABLE)}, ${shortTime(at)}`);
+    return text('info', title, comma('Too large or unreadable'));
   }
   switch (action) {
     case 'exposed':

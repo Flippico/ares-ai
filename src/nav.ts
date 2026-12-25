@@ -46,8 +46,16 @@ const isSameList = (a: Place, b: Place) =>
 const find = (attribute: string, value: string) =>
   document.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(value)}"]`);
 
-export const focusHeading = () =>
-  (find('data-heading', 'item') ?? find('data-heading', 'page'))?.focus({ preventScroll: true });
+// A component of the design system can take focus only after it has rendered.
+function focusOn(element: HTMLElement & { updateComplete?: Promise<unknown> }, options?: FocusOptions) {
+  if (element.updateComplete) void element.updateComplete.then(() => element.focus(options));
+  else element.focus(options);
+}
+
+export function focusHeading() {
+  const heading = find('data-heading', 'item') ?? find('data-heading', 'page');
+  if (heading) focusOn(heading, { preventScroll: true });
+}
 
 export function useNav(isNarrow: boolean) {
   const [stack, setStack] = useState<Place[]>([ROOT]);
@@ -76,6 +84,15 @@ export function useNav(isNarrow: boolean) {
     setStack((current) => [...current.slice(0, -1), { ...(current.at(-1) ?? ROOT), item, isPicked }]);
   }, []);
 
+  // Selects an item from inside another one, so focus goes along.
+  const reveal = useCallback(
+    (item: string) => {
+      focus.current = {};
+      select(item);
+    },
+    [select],
+  );
+
   const back = useCallback(() => {
     if (previous < 0) return;
     focus.current = { key: stack[previous + 1]?.opener };
@@ -93,8 +110,10 @@ export function useNav(isNarrow: boolean) {
     const request = focus.current;
     if (!request) return;
     focus.current = undefined;
+    // The page moves focus to the section itself.
+    if (stack.at(-1)?.section) return;
     const opener = request.key === undefined ? null : find('data-key', request.key);
-    if (opener) opener.focus();
+    if (opener) focusOn(opener);
     else focusHeading();
   }, [stack]);
 
@@ -107,10 +126,11 @@ export function useNav(isNarrow: boolean) {
       go,
       open,
       select,
+      reveal,
       back,
       home,
     }),
-    [place, previous, stack, search, go, open, select, back, home],
+    [place, previous, stack, search, go, open, select, reveal, back, home],
   );
 }
 

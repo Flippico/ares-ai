@@ -12,7 +12,9 @@ import { Icon } from './Icon';
 
 const RECENT = 5;
 
-export function usage({ seen }: Entry, last: (at: number) => string) {
+export function usage({ seen, target }: Entry, last: (at: number) => string) {
+  // Ares AI doesn't record which paths are used.
+  if (target.kind === 'path' || target.kind === 'new-server') return '';
   if (!seen) return 'Not used yet';
   return `Used ${seen.count === 1 ? 'once' : count(seen.count, '', 'times')}, ${last(seen.lastUsed)}`;
 }
@@ -26,7 +28,7 @@ export function RuleDetail({ entry, ares, nav }: { entry: Entry; ares: Ares; nav
   const facts = [detail, usage(entry, (at) => `last ${longTimeInText(at)}`), builtIn && 'Set by Ares AI'];
 
   return (
-    <article>
+    <article className="rule-detail">
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         {label}
       </h2>

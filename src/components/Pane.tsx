@@ -97,7 +97,7 @@ export function ListPane(props: Props) {
   );
 
   return (
-    <section className="pane list-pane" aria-label={title} onKeyDown={moveInList}>
+    <section className={`pane list-pane ${hasTitle ? 'titled' : ''}`} aria-label={title} onKeyDown={moveInList}>
       {!isNarrow && (
         <header className="pane-head" data-tauri-drag-region>
           {isBeside ? heading('grow') : <BackButton label={backLabel ?? ''} onClick={back} />}

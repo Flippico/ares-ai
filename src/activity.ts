@@ -22,6 +22,9 @@ const needsUser = ({ action, findings, done }: Alert) =>
 
 const isAboutSkill = ({ action }: Alert) => action === 'skill-blocked' || action === 'skill-warned';
 
+// The worst first, among those without a time.
+const rank = ({ icon }: Item) => (icon === 'stop' ? 0 : icon === 'stop-outline' ? 1 : 2);
+
 function skillText(skill: SkillSummary, isBlocked: boolean) {
   const { state, worst, onlyNewFindings } = skill;
   const name = visible(skill.name);
@@ -57,7 +60,7 @@ export function activityOf(alerts: Alert[], skills: Skills | undefined, isChecki
     (needsUser(alert) ? needs : history).push(item);
   }
   for (const skill of looks) {
-    const isBlocked = isChecking && (skill.worst === 'critical' || skills?.mode === 'block');
+    const isBlocked = isChecking && (skill.worst === 'critical' || (skills?.mode === 'block' && !skills.quiet));
     needs.push({
       id: skillKey(skill.id),
       icon: skill.worst === 'critical' ? 'stop' : isSerious(skill) ? 'stop-outline' : 'warning-outline',
@@ -67,6 +70,6 @@ export function activityOf(alerts: Alert[], skills: Skills | undefined, isChecki
       skill,
     });
   }
-  const newestFirst = (a: Item, b: Item) => (b.at ?? 0) - (a.at ?? 0) || a.title.localeCompare(b.title);
+  const newestFirst = (a: Item, b: Item) => (b.at ?? 0) - (a.at ?? 0) || rank(a) - rank(b) || a.title.localeCompare(b.title);
   return { needs: needs.sort(newestFirst), history: history.sort(newestFirst) };
 }

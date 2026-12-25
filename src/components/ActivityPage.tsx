@@ -112,7 +112,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
             <h2 className="list-label">
               <span className="grow">History</span>
               {isNarrow && history.length > 0 && (
-                <FlpButton size="s" onClick={() => setAsking(true)}>
+                <FlpButton size="s" variant="text" onClick={() => setAsking(true)}>
                   Clear
                 </FlpButton>
               )}
@@ -138,7 +138,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
       {!isNarrow &&
         (detail ?? (
           <DetailPane label="Details">
-            {!isLoading && <p className="muted">There is nothing to show yet.</p>}
+            {!isLoading && ares.alerts.value && <p className="muted">Nothing has happened yet.</p>}
           </DetailPane>
         ))}
     </>

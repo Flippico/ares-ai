@@ -30,8 +30,8 @@ export function Sidebar({ ares, nav, needs = 0, reviews = 0 }: Props) {
         <span className="grow">{pageTitles[page]}</span>
         {page === 'activity' && needs > 0 && (
           <span className="nav-badge">
-            {needs}
-            <span className="sr-only"> {count(needs, 'item needs you', 'items need you').replace(/^\S+ /, '')}</span>
+            <span aria-hidden="true">{needs}</span>
+            <span className="sr-only">, {count(needs, 'item needs you', 'items need you')}</span>
           </span>
         )}
         {page === 'skills' && reviews > 0 && <span className="muted small">{reviews} to review</span>}

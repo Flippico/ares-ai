@@ -28,7 +28,7 @@ function detailOf(entry: Entry) {
     entry.builtIn ? 'Set by Ares AI' : '',
     usage(entry, lastTime),
   ];
-  return parts.filter(Boolean).join(' · ');
+  return parts.filter(Boolean).join(' · ') || 'Set by you';
 }
 
 interface Props {
@@ -40,7 +40,7 @@ interface Props {
 }
 
 export function RulesPage({ ares, nav, group, isNarrow, backLabel }: Props) {
-  const { place, search, select, open, back } = nav;
+  const { place, search, select, reveal, open, back } = nav;
   const policy = ares.policy.value;
   const title = pageTitles[place.page];
   const entries = useMemo(
@@ -66,7 +66,7 @@ export function RulesPage({ ares, nav, group, isNarrow, backLabel }: Props) {
   const openItem = (item: string) =>
     isNarrow ? open({ ...place, item, isPicked: false }) : select(item);
   const add = (target: Target, choice: Choice) => ares.addChoice(target, choice);
-  const onAdded = (target: Target) => (isNarrow ? back() : select(keyOf(target)));
+  const onAdded = (target: Target) => (isNarrow ? back() : reveal(keyOf(target)));
 
   const detail =
     isAdding && kind ? (

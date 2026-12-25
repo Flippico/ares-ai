@@ -130,7 +130,15 @@ export function App() {
 
   const counts = { needs: needs.length, reviews: skills?.skills.filter(needsLook).length };
   return (
-    <div className="app" data-narrow={isNarrow}>
+    <div
+      className="app"
+      data-narrow={isNarrow}
+      onClickCapture={({ target }) => {
+        // WebKit doesn't focus a button that is clicked, so there would be no place to return to.
+        const button = target instanceof Element && target.closest<HTMLElement>('button[data-key]');
+        if (button) button.focus({ preventScroll: true });
+      }}
+    >
       <p className="sr-only" role="status">
         {ares.news.text && <span key={ares.news.id}>{ares.news.text}</span>}
       </p>
