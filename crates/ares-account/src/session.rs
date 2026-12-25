@@ -74,7 +74,10 @@ impl<K: KeyStore> Session<K> {
             self.client.rename(&token, mac)?;
         }
         let _files = self.lock();
-        Ok(replace_file(&self.dir.join(NAME_FILE), mac.name.as_bytes())?)
+        Ok(replace_file(
+            &self.dir.join(NAME_FILE),
+            mac.name.as_bytes(),
+        )?)
     }
 
     /// Enters a key on a Mac that is signed in. Read the license again afterwards.

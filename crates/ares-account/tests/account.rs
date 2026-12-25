@@ -141,7 +141,11 @@ fn sends_the_model_until_the_user_chooses_a_name() {
     }
     service.change(|answers| answers.is_down = true);
     assert!(account.rename_mac("Desk").is_err());
-    assert_eq!(account.mac_name(), "Studio", "both sides keep the same name");
+    assert_eq!(
+        account.mac_name(),
+        "Studio",
+        "both sides keep the same name"
+    );
     account.sign_out(true).unwrap();
     assert_eq!(account.mac_name(), "Test Mac");
     account.rename_mac("Desk").unwrap();

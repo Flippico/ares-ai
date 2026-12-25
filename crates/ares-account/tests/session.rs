@@ -111,7 +111,11 @@ fn a_refusal_from_a_proxy_is_not_a_removal() {
         r#"{"error":"blocked"}"#,
         r#"{"message":"forbidden"}"#,
     ];
-    for (status, text) in texts.map(|text| (403, text)).into_iter().chain([(200, "{}")]) {
+    for (status, text) in texts
+        .map(|text| (403, text))
+        .into_iter()
+        .chain([(200, "{}")])
+    {
         service.change(|answers| answers.proxy = Some((status, text)));
         let failure = session.refresh().unwrap_err();
         assert!(!matches!(failure, Failure::Removed), "{text}");

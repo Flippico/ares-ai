@@ -87,11 +87,11 @@ pub fn remove_mac(accounts: State<'_, Accounts>, number: usize) -> Result<Accoun
 
 /// Without this, the service knows this Mac only by its model.
 #[tauri::command(async)]
-pub fn set_device_name(
-    accounts: State<'_, Accounts>,
-    name: String,
-) -> Result<AccountView, String> {
-    service(&accounts)?.account.rename_mac(&name).map_err(text)?;
+pub fn set_device_name(accounts: State<'_, Accounts>, name: String) -> Result<AccountView, String> {
+    service(&accounts)?
+        .account
+        .rename_mac(&name)
+        .map_err(text)?;
     get_account(accounts)
 }
 
