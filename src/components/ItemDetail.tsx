@@ -97,7 +97,9 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
           <h3>Next time a prompt contains sensitive data</h3>
           <p className="muted">
             {ares.blocks
-              ? 'Ares AI stops it before it is sent.'
+              ? alert.app === 'copilot'
+                ? 'Copilot gets a note instead of your prompt.'
+                : 'Ares AI stops it before it is sent.'
               : 'Ares AI warns you, but the prompt is still sent.'}
           </p>
           <FlpButton

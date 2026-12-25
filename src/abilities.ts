@@ -18,7 +18,7 @@ export const abilities: AbilityText[] = [
     partly: {
       opencode: 'A blocked prompt is replaced with a note. Warnings show only in Ares AI.',
       copilot:
-        'The model gets a note instead of a blocked prompt, but you still see your own text in the chat. Warnings show only in Ares AI.',
+        'A stopped prompt reaches Copilot only as a note. The chat still shows your own text. Warnings show only in Ares AI.',
     },
   },
   {
@@ -91,6 +91,6 @@ export const abilities: AbilityText[] = [
 // Where an app isn't covered at all, by the codes in its limits.
 export const uncovered: Record<string, string> = {
   'not-in-cloud-agent': 'The Copilot agent on GitHub’s servers. It doesn’t use the settings on your Mac.',
-  'not-in-local-harness': 'The older choice “Local” in VS Code.',
+  'not-in-local-harness': 'Copilot in VS Code with the older choice “Local”.',
   'not-in-sandbox': 'Sessions in Copilot’s own sandbox. Ares AI may not work there.',
 };

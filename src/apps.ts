@@ -37,8 +37,8 @@ export const isLockedOut = (app: App) => app.hooksManaged || isTooOld(app);
 // Only the CLI of Copilot has a version that Ares AI knows.
 const versioned = ({ id, name }: App) => (id === 'copilot' ? 'Copilot CLI' : name);
 
-export const managedText = ({ name }: App) =>
-  `Ares AI needs hooks for its checks, and your company allows only its own. You can’t change this in Ares AI or in ${name}. Your company can.`;
+// Its folder is there, but neither of its products was found.
+export const isWithoutProduct = ({ id, products }: App) => id === 'copilot' && products.length === 0;
 
 const products: Record<Product, string> = { cli: 'Copilot CLI', vscode: 'VS Code' };
 
@@ -46,7 +46,7 @@ const products: Record<Product, string> = { cli: 'Copilot CLI', vscode: 'VS Code
 export function productText(app: App) {
   if (app.id !== 'copilot') return '';
   const [first, ...others] = app.products;
-  if (!first) return 'Ares AI found settings of Copilot on this Mac, but neither Copilot CLI nor VS Code.';
+  if (!first) return '';
   if (first === 'vscode') return 'On this Mac: VS Code, which has Copilot built in.';
   return `On this Mac: ${inWords([first, ...others].map((each) => products[each]))}.`;
 }
@@ -108,11 +108,15 @@ export function problemText(app: App, problem: Problem): ProblemText {
       return {
         badge: 'Needs update',
         title: `${versioned(app)} is too old`,
-        short: `Needs ${oldestVersion ?? 'a newer version'}${oldestVersion ? ' or newer' : ''}`,
+        short: `${id === 'copilot' ? 'Copilot CLI needs' : 'Needs'} ${oldestVersion ?? 'a newer version'}${oldestVersion ? ' or newer' : ''}`,
         text:
           id === 'kimi'
             ? `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. Until you update it, Ares AI can’t hide keys and passwords from ${name}.`
-            : 'This version isn’t supported. Checks may not work until you update it.',
+            : id === 'copilot'
+              ? `${updateText(app)} Checks may not work until you update it.${
+                  app.products.includes('vscode') ? ' For VS Code, the oldest version that works isn’t known.' : ''
+                }`
+              : 'This version isn’t supported. Checks may not work until you update it.',
         steps: [
           `Update ${versioned(app)}${oldestVersion ? ` to version ${oldestVersion} or newer` : ''}.`,
           'Come back here and check again.',
@@ -212,7 +216,7 @@ const promptNotes: Partial<Record<AppId, string>> = {
   opencode:
     'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced there by a message that says why.',
   copilot:
-    'GitHub Copilot doesn’t show warnings, so you see them only in Ares AI. The model gets a message instead of a blocked prompt, but you still see your own text in the chat.',
+    'GitHub Copilot doesn’t show warnings, so you see them only in Ares AI. A stopped prompt reaches Copilot only as a note, but the chat still shows your own text.',
 };
 
 // Where blocking a prompt works in another way.

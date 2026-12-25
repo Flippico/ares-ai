@@ -81,7 +81,9 @@ export function explain(alert: Alert, nameOf: NameOf) {
         ? `It was ${place}. ${app} saw a placeholder and not the value.`
         : `They were ${place}. ${app} saw placeholders and not the values.`;
     case 'blocked':
-      return `The prompt contained ${whatWasFound(findings)}, so it was not sent to the AI.`;
+      return `The prompt contained ${whatWasFound(findings)}, so ${
+        alert.app === 'copilot' ? 'Copilot got a note instead of it' : 'it was not sent to the AI'
+      }.`;
     case 'warned':
       return `The prompt contained ${whatWasFound(findings)}. It was sent to the AI. ${
         showsWarnings(alert.app) ? `${app} showed you a warning.` : `${app} can’t show warnings, so you see this only here.`

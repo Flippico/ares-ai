@@ -6,7 +6,7 @@ import type { Ability, Account, App } from '../api';
 import {
   isOnlyInTrusted,
   isTooOld,
-  managedText,
+  isWithoutProduct,
   problemOf,
   problemText,
   productText,
@@ -17,6 +17,7 @@ import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
 import { longTimeInText } from '../when';
 import { AppProblem } from './AppProblem';
+import { CompanyHooks } from './CompanyHooks';
 import { Icon } from './Icon';
 import { DetailPane, ListPane } from './Pane';
 import { LoadProblem } from './PolicyProblem';
@@ -107,8 +108,9 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
       <article>
         {title}
         <p className="muted lead">
-          Ares AI didn’t find {name} on this Mac. Install it and run it once. Then you can protect it
-          here.
+          {app.products.includes('vscode')
+            ? `Ares AI found VS Code, but ${name} hasn’t been used on this Mac yet. Use it once, then check again.`
+            : `Ares AI didn’t find ${name} on this Mac. Install it and run it once. Then you can protect it here.`}
         </p>
         <FlpButton className="find-action" onClick={() => thenFocusHeading(ares.checkApp(app))}>
           Check again
@@ -118,11 +120,14 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
   }
   const { isPaused = false } = app;
   const isManaged = app.hooksManaged && !isPaused;
+  if (isManaged && app.protection !== 'off') return <CompanyHooks app={app} ares={ares} />;
   const isOn = app.protection === 'on' && !isPaused && !isManaged;
   const isOld = !isOn && isTooOld(app);
   const productNote = productText(app);
   const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
-  const lead = isOnlyInTrusted(app)
+  const lead = isWithoutProduct(app)
+    ? 'On, but Ares AI didn’t find Copilot CLI or VS Code on this Mac.'
+    : isOnlyInTrusted(app)
     ? `Protected. Only in folders that you trust in ${name}.`
     : `${isLimited(app) ? 'Protected, with limits' : 'Protected'}.${used}`;
   return (
@@ -140,7 +145,9 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
       <p className="muted lead">
         {isOn
           ? lead
-          : `${isManaged ? 'Not allowed by your company' : 'Off'}. Nothing is checked in ${name}.`}
+          : isWithoutProduct(app) && !isManaged && !isPaused
+            ? `Off. Ares AI found a folder of ${name}, but not Copilot CLI or VS Code. If you use one of them on this Mac, you can still turn this on.`
+            : `Off. Nothing is checked in ${name}.`}
       </p>
       {productNote && <p className="muted found-on">{productNote}</p>}
       {isOn ? (
@@ -148,22 +155,21 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
           <WhatWorks {...app} account={ares.account.value} />
           <Uncovered {...app} />
         </>
-      ) : (
+      ) : isWithoutProduct(app) && !isManaged && !isPaused ? null : (
         <p className="muted kept-note">
           {isPaused
             ? 'Protection is off for all AI tools because of your license. Your rules and approvals are kept.'
             : isManaged
-              ? managedText(app)
+              ? 'Your company allows only its own hooks there, so you can’t turn it on.'
               : isOld
                 ? `${updateText(app)} Update it to protect it here.`
                 : 'Your rules and approvals are kept. They count again when you turn it on.'}
         </p>
       )}
-      {isManaged && (
-        <div className="skill-actions">
-          <FlpButton onClick={() => thenFocusHeading(ares.checkApp(app))}>Check again</FlpButton>
-          <FlpButton onClick={() => void ares.showAppSettings(id)}>Show the company’s file</FlpButton>
-        </div>
+      {!isOn && !isManaged && isWithoutProduct(app) && (
+        <FlpButton className="find-action" onClick={() => thenFocusHeading(ares.checkApp(app))}>
+          Check again
+        </FlpButton>
       )}
     </article>
   );
@@ -179,6 +185,9 @@ function stateOf(app: App) {
       ? 'Protected, with limits'
       : 'Protected';
   if (app.hooksManaged && !app.isPaused) return { icon: 'off', text: 'Not allowed by your company' } as const;
+  if (isWithoutProduct(app) && !app.isPaused) {
+    return { icon: 'none', text: 'Copilot CLI and VS Code not found' } as const;
+  }
   return app.protection === 'on' && !app.isPaused
     ? ({ icon: 'check', text: limited } as const)
     : ({ icon: 'off', text: 'Off' } as const);
