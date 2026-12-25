@@ -6,8 +6,9 @@ import { isActive, isOff, isWorking, namesOf, problemOf } from './apps';
 import { isDamaged } from './damage';
 import { announcement } from './describe';
 import { settle } from './loaded';
+import { lastProtected, rememberProtected } from './lastProtected';
 import type { Loaded } from './loaded';
-import { describeProtection } from './protection';
+import { describeProtection, isOnlyRepair } from './protection';
 import { count } from './skills';
 import { useSkills } from './useSkills';
 import { useStore } from './useStore';
@@ -143,15 +144,23 @@ export function useAres() {
     const isSaved = await applied(changeApps(async () => (next = await api.setAppProtection(ids, on))));
     const problems = next.flatMap(({ id, error }) => (error !== null && ids.includes(id) ? [error] : []));
     if (problems.length > 0) setFailure(problems.join(' '));
+    if (on && isActive(next)) rememberProtected([]);
     return { next, isDone: isSaved && problems.length === 0 };
   };
   const protect = async (ids: AppId[], on: boolean) => (await changeProtection(ids, on)).isDone;
   // All found apps at once. An app that needs the user's approval can't be helped by turning it on again.
   const protectAll = async (on: boolean) => {
-    const isMeant = (app: App) =>
-      on ? !isWorking(app) && app.protection !== 'needs-approval' : !isOff(app);
-    const meant = apps.value?.filter((app) => app.found && isMeant(app)) ?? [];
-    const ids = meant.map(({ id }) => id);
+    const found = apps.value?.filter((app) => app.found) ?? [];
+    const last = lastProtected();
+    const isLast = ({ id }: App) => last.includes(id);
+    const isMeant = (app: App) => {
+      if (!on) return !isOff(app);
+      if (isOnlyRepair(found)) return problemOf(app) === 'repair';
+      if (found.every(isOff) && found.some(isLast)) return isLast(app);
+      return !isWorking(app) && app.protection !== 'needs-approval';
+    };
+    const ids = found.filter(isMeant).map(({ id }) => id);
+    if (!on) rememberProtected(ids);
     const { next, isDone } = await changeProtection(ids, on);
     // The switch stays on when at least one app is protected.
     return isDone || (on && isActive(next));
@@ -184,7 +193,7 @@ export function useAres() {
     announce,
     dismissFailure: () => setFailure(''),
     apps,
-    protection: describeProtection(status, apps),
+    protection: describeProtection(status, apps, lastProtected()),
     retryStatus: () =>
       orStillFailing(Promise.all([refresh(), refreshApps()]).then((results) => results.every(Boolean))),
     retryApps: () => orStillFailing(refreshApps()),

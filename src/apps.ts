@@ -30,7 +30,7 @@ export const isTooOld = ({ protection, version, oldestVersion }: App) =>
     version.localeCompare(oldestVersion, 'en', { numeric: true }) < 0);
 
 export const updateText = ({ name, version, oldestVersion }: App) =>
-  `Ares AI works with ${name} ${oldestVersion ?? ''} or later. This Mac has ${version ?? 'an older version'}.`;
+  `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. This Mac has ${version ?? 'an older version'}.`;
 
 export const isOnlyInTrusted = ({ limits }: App) => limits.includes('trusted-folders-only');
 
@@ -53,7 +53,7 @@ export interface ProblemText {
 }
 
 export function problemText(app: App, problem: Problem): ProblemText {
-  const { id, name, error, errorKind } = app;
+  const { id, name, error, errorKind, oldestVersion } = app;
   switch (problem) {
     case 'approval': {
       const command = approvalCommand[id];
@@ -78,11 +78,14 @@ export function problemText(app: App, problem: Problem): ProblemText {
       };
     case 'old':
       return {
-        badge: 'Needs you',
+        badge: 'Needs update',
         title: `${name} is too old`,
-        short: 'Needs an update',
-        text: `${updateText(app)} What ${name} does may not be checked.`,
-        steps: [`Update ${name}.`, 'Come back here and check again.'],
+        short: `Needs ${oldestVersion ?? 'a newer version'}${oldestVersion ? ' or newer' : ''}`,
+        text: `${updateText(app)} Until you update it, what ${name} does may not be checked.`,
+        steps: [
+          `Update ${name}${oldestVersion ? ` to version ${oldestVersion} or newer` : ''}.`,
+          'Come back here and check again.',
+        ],
       };
     case 'hooks': {
       const isPlugin = id === 'opencode';
@@ -162,9 +165,14 @@ export function skillNote(all: App[] = []) {
 export function hidingNote(all: App[] = []) {
   const apps = inUse(all);
   const never = withAnswer(apps, 'hideOutput', 'no');
-  const sometimes = withAnswer(apps, 'hideOutput', 'partly');
+  const isShort = ({ limits }: App) => limits.includes('first-2000-characters');
+  const partly = withAnswer(apps, 'hideOutput', 'partly');
+  const sometimes = partly.filter((app) => !isShort(app));
+  const short = partly.filter(isShort);
   return sentences([
     never.length > 0 && `${listed(never)} can see the values.`,
+    short.length > 0 &&
+      `In ${listed(short)}, Ares AI sees only the first 2,000 characters of each output, so secrets further down are neither hidden nor reported.`,
     sometimes.length > 0 && `In ${listed(sometimes)} they are hidden only in a part of the output.`,
   ]);
 }

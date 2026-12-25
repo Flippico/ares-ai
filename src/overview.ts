@@ -5,7 +5,7 @@ import type { Alert, App, Policy, Skills, Status } from './api';
 import { coverage, isActive, namesOf } from './apps';
 import { splitTool } from './describe';
 import type { Place } from './nav';
-import { isSingleRepair } from './protection';
+import { isOnlyRepair } from './protection';
 import { count, lookSummary } from './skills';
 import { entriesOf } from './targets';
 import type { Entry, GroupId } from './targets';
@@ -96,7 +96,7 @@ export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
   const nameOf = namesOf(apps);
   const active = isActive(apps);
   // Some checks can still run while protection needs repair.
-  const last = isSingleRepair(apps) ? 'May not be checked' : 'Not checked';
+  const last = isOnlyRepair(apps) ? 'May not be checked' : 'Not checked';
   const now = { icon: 'none', last } as const;
   const entries = entriesOf(policy);
   const newestFirst = alerts.toSorted((a, b) => b.at - a.at);

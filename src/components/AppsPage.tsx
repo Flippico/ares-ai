@@ -1,6 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 
-import type { Ability, Abilities, App, AppId } from '../api';
+import { abilities } from '../abilities';
+import type { Ability, App } from '../api';
 import { isOnlyInTrusted, isTooOld, problemOf, problemText, updateText } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
@@ -14,79 +15,6 @@ import { Row } from './Rows';
 import { DetailLoading, ListLoading } from './RulesLoading';
 import { Switch } from './Switch';
 
-interface AbilityText {
-  id: keyof Abilities;
-  title: string;
-  partly: string;
-  no: (name: string) => string;
-}
-
-const abilities: AbilityText[] = [
-  {
-    id: 'checkPrompts',
-    title: 'Checks your prompts',
-    partly: 'Only some prompts.',
-    no: (name) => `Ares AI can’t check what you write in ${name}.`,
-  },
-  {
-    id: 'followRules',
-    title: 'Follows your rules',
-    partly: 'Only for some calls.',
-    no: (name) => `Your rules don’t count in ${name}.`,
-  },
-  {
-    id: 'ask',
-    title: 'Asks you first',
-    partly: 'Some calls can’t ask. Ares AI blocks those instead.',
-    no: (name) => `${name} can’t ask you first. Ares AI blocks the call instead.`,
-  },
-  {
-    id: 'hideOutput',
-    title: 'Hides keys and passwords in files and command output',
-    partly: 'Only in some kinds of output.',
-    no: (name) => `${name} can see the values.`,
-  },
-  {
-    id: 'hideFailedOutput',
-    title: 'Hides them when a command fails',
-    partly: 'Only for some commands.',
-    no: (name) => `${name} can see the values in the output of failed commands.`,
-  },
-  {
-    id: 'subagents',
-    title: 'Checks helper agents too',
-    partly: 'Only some checks count for helper agents.',
-    no: () => 'What helper agents do is not checked.',
-  },
-  {
-    id: 'checkSkills',
-    title: 'Stops skills you haven’t approved',
-    partly: 'Only in some cases.',
-    no: (name) => `${name} doesn’t tell Ares AI when a skill starts. Ares AI scans the skills, but can’t stop one.`,
-  },
-];
-
-// Where the limit of an app is known more exactly.
-const limits: Partial<Record<keyof Abilities, Partial<Record<AppId, string>>>> = {
-  checkPrompts: {
-    opencode:
-      'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced by a message that says why.',
-  },
-  followRules: {
-    codex: 'Codex reads files with commands, so a folder rule doesn’t stop that. Its own web search is not covered.',
-  },
-  hideOutput: {
-    codex: 'Not in its own web search, or while a command is still running.',
-    kimi: 'Only in the first 2,000 characters of an output.',
-    opencode: 'Not for commands that run in the background.',
-  },
-  hideFailedOutput: { codex: 'Only for commands.', gemini: 'Not when the action itself crashes.' },
-  checkSkills: {
-    kimi: 'Only when the AI starts them, not when you type their name.',
-    gemini: 'Only when the AI starts them.',
-  },
-};
-
 const answers = {
   yes: { label: 'Works', icon: 'tick' },
   partly: { label: 'Partly', icon: 'info' },
@@ -98,7 +26,7 @@ function WhatWorks({ id: app, name, can }: App) {
     <section className="detail-section">
       <h3>What works in {name}</h3>
       <ul className="found-rows abilities" role="list">
-        {abilities.map(({ id, title, partly, no }) => {
+        {abilities.map(({ id, title, no, partly }) => {
           const answer = can[id];
           const { label, icon } = answers[answer];
           return (
@@ -107,7 +35,7 @@ function WhatWorks({ id: app, name, can }: App) {
               <div className="grow">
                 {title}
                 {answer !== 'yes' && (
-                  <p className="muted small">{answer === 'partly' ? (limits[id]?.[app] ?? partly) : no(name)}</p>
+                  <p className="muted small">{answer === 'partly' ? (partly?.[app] ?? 'Not in every case.') : no(name)}</p>
                 )}
               </div>
               <span className="row-choice">{label}</span>
@@ -145,9 +73,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
   const isOn = app.protection === 'on';
   const isOld = !isOn && isTooOld(app);
   const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
-  const where = isOnlyInTrusted(app)
-    ? `Protected in folders that you trust in ${name}. In other folders nothing is checked.`
-    : 'Protected.';
+  const more = isOnlyInTrusted(app) ? ` Only in folders that you trust in ${name}.` : used;
   return (
     <article className="rule-detail">
       <div className="title-row">
@@ -160,7 +86,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
           />
         )}
       </div>
-      <p className="muted lead">{isOn ? `${where}${used}` : `Off. Nothing is checked in ${name}.`}</p>
+      <p className="muted lead">{isOn ? `Protected.${more}` : `Off. Nothing is checked in ${name}.`}</p>
       {isOn ? (
         <WhatWorks {...app} />
       ) : (

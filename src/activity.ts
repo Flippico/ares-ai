@@ -2,7 +2,7 @@ import { alertText } from './alertText';
 import type { IconName } from './alertText';
 import type { Alert, App, AppId, Skills, SkillSummary } from './api';
 import { canStop, namesOf, problemOf, problemText } from './apps';
-import { isSingleRepair } from './protection';
+import { isOnlyRepair } from './protection';
 import { isHeld, isSerious, needsLook, skillIcon, visible } from './skills';
 
 export interface Item {
@@ -53,7 +53,7 @@ function skillText(skill: SkillSummary, isBlocked: boolean, app?: string) {
 }
 
 function appItems(apps: App[]): Item[] {
-  if (isSingleRepair(apps)) return [];
+  if (isOnlyRepair(apps)) return [];
   return apps.flatMap((app) => {
     const problem = problemOf(app);
     if (!problem) return [];

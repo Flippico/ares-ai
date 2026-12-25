@@ -84,11 +84,21 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
     </>
   );
 
+  const history = (
+    <FlpButton
+      variant={view.isChoice ? 'text' : undefined}
+      data-key="history"
+      onClick={() => nav.open({ page: 'activity', history: true })}
+    >
+      History
+    </FlpButton>
+  );
+
   return (
     <section className="overview" data-protected={isProtected}>
       <div className="pane overview-body">
         <div className="drag-strip" data-tauri-drag-region />
-        <header className="overview-head">
+        <header className="overview-head" data-choice={view.isChoice}>
           <div className="grow">
             <h1 data-heading="page" tabIndex={-1}>
               {isProtected ? 'Nothing needs you' : view.title}
@@ -98,17 +108,28 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
                 ? `${whatIsChecked(ares, isNarrow)} ${trustedNote(ares.apps.value)}`.trim()
                 : view.text}
             </p>
+            {!isProtected && view.note && <p className="muted">{view.note}</p>}
           </div>
-          <FlpButton
-            data-key="history"
-            onClick={() => nav.open({ page: 'activity', history: true })}
-          >
-            History
-          </FlpButton>
-          {view.action && (
-            <FlpButton variant="primary" onClick={() => thenFocusHeading(ares.protectAll(true))}>
-              {view.action}
-            </FlpButton>
+          {view.isChoice ? (
+            <div className="overview-actions">
+              <FlpButton
+                variant="primary"
+                data-key="choose"
+                onClick={() => nav.open({ page: 'apps' })}
+              >
+                {view.action}
+              </FlpButton>
+              {history}
+            </div>
+          ) : (
+            <>
+              {history}
+              {view.action && (
+                <FlpButton variant="primary" onClick={() => thenFocusHeading(ares.protectAll(true))}>
+                  {view.action}
+                </FlpButton>
+              )}
+            </>
           )}
         </header>
         <div className="line">

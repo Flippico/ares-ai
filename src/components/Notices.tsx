@@ -10,6 +10,7 @@ interface Missing {
   text: string;
   detail?: string;
   opens?: Page;
+  openLabel?: string;
   retry?: () => Promise<boolean>;
   retryLabel?: string;
   isOff?: boolean;
@@ -17,11 +18,12 @@ interface Missing {
 
 function noticesOf({ status, apps, alerts, policy, skills, ...ares }: Ares): Missing[] {
   const notices: Missing[] = [];
-  const { state, title, text, action, isListed } = ares.protection;
+  const { state, title, text, action, isListed, isChoice } = ares.protection;
   // Apps that need the user are items of the list.
   if (status.value && apps.value && (state === 'off' || (state === 'attention' && !isListed))) {
     const retry = action ? () => ares.protectAll(true) : ares.retryApps;
-    notices.push({ text: title, detail: text, isOff: state === 'off', retry, retryLabel: action });
+    const next = isChoice ? { opens: 'apps' as const, openLabel: action } : { retry, retryLabel: action };
+    notices.push({ text: title, detail: text, isOff: state === 'off', ...next });
   }
   const add = (error: string | undefined, text: string, retry: () => Promise<boolean>, page?: Page) => {
     if (error === undefined) return;
@@ -41,11 +43,11 @@ export function Notices({ ares, nav }: { ares: Ares; nav: Nav }) {
   const notices = noticesOf(ares);
   return (
     <div role="status">
-      {notices.map(({ text, detail, opens, retry, retryLabel = 'Try again', isOff }) => (
+      {notices.map(({ text, detail, opens, openLabel = 'Details', retry, retryLabel = 'Try again', isOff }) => (
         <Notice key={text} title={text} text={detail} isOff={isOff}>
           {opens && (
             <FlpButton size="s" data-key={`notice:${opens}`} onClick={() => nav.open({ page: opens })}>
-              Details
+              {openLabel}
             </FlpButton>
           )}
           {retry && (

@@ -1,5 +1,5 @@
 import { inWords, isOff, isWorking, problemOf, problemText } from './apps';
-import type { App, Status } from './api';
+import type { App, AppId, Status } from './api';
 import { describeDamage, isDamaged } from './damage';
 import type { Loaded } from './loaded';
 
@@ -11,6 +11,8 @@ export interface ProtectionView {
   label: string;
   title: string;
   text?: string;
+  // A second line where there is room.
+  note?: string;
   isDamaged?: boolean;
   // Checks may or may not run.
   isUnsure?: boolean;
@@ -19,11 +21,14 @@ export interface ProtectionView {
   // Whether there is something to turn on or off.
   hasSwitch?: boolean;
   action?: string;
+  // The action leads to the AI tools, because the user has to choose.
+  isChoice?: boolean;
 }
 
 export function describeProtection(
   { value: status, error }: Loaded<Status>,
   { value: apps, error: appsError }: Loaded<App[]>,
+  last: AppId[],
 ): ProtectionView {
   if (isDamaged(error)) {
     const { title, text } = describeDamage(error, 'settings');
@@ -46,21 +51,27 @@ export function describeProtection(
     };
   }
   if (found.every(isOff)) {
-    return {
-      state: 'off',
-      label: 'Off',
-      title: 'Protection is off',
-      text: 'Your AI tools work without checks. Your rules and history are kept.',
-      hasSwitch: true,
-      action: 'Turn on',
-    };
+    const off = { state: 'off', label: 'Off', title: 'Protection is off', hasSwitch: true } as const;
+    return found.some(({ id }) => last.includes(id))
+      ? {
+          ...off,
+          text: 'Your AI tools work without checks. Your rules and history are kept.',
+          action: 'Turn on',
+        }
+      : {
+          ...off,
+          text: 'No AI tool is chosen for protection. Nothing is checked.',
+          note: 'Your rules, approvals and history are kept.',
+          action: 'Choose what to protect',
+          isChoice: true,
+        };
   }
-  if (isSingleRepair(apps)) {
+  if (isOnlyRepair(apps)) {
     return {
       state: 'attention',
       label: 'Needs repair',
       title: 'Protection needs repair',
-      text: `Some or all checks aren’t running in ${only.name}.`,
+      text: `Some or all checks aren’t running in ${inWords(found.filter((app) => !isOff(app)).map(({ name }) => name))}.`,
       isUnsure: true,
       hasSwitch: true,
       action: 'Repair',
@@ -87,8 +98,9 @@ export function describeProtection(
     : { state: 'protected', label: some, title: `Protection is ${some.toLowerCase()}`, hasSwitch: true };
 }
 
-// With one app the overview itself says so, and Activity doesn't list it.
-export function isSingleRepair(apps: App[]) {
-  const found = apps.filter((app) => app.found);
-  return found.length === 1 && found.every((app) => problemOf(app) === 'repair');
+// No app is protected any more, and repair is all that helps. The overview itself says so then,
+// and Activity doesn't list the apps.
+export function isOnlyRepair(apps: App[]) {
+  const wanted = apps.filter((app) => app.found && !isOff(app));
+  return wanted.length > 0 && wanted.every((app) => problemOf(app) === 'repair');
 }
