@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { Menu } from './Menu';
 
 const pages: Page[] = ['activity', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
-const withoutSearch = new Set<Page>(['skills', 'check', 'settings']);
+const withoutSearch = new Set<Page>(['check', 'settings']);
 
 interface Props {
   ares: Ares;
@@ -19,9 +19,10 @@ interface Props {
 }
 
 export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews = 0 }: Props) {
-  const { place, previous, search, setSearch, select, open } = nav;
-  const { state, label } = describeProtection(ares.status);
-  const text = state === 'protected' || state === 'off' ? `Protection is ${label.toLowerCase()}` : label;
+  const { place, previous, search, setSearch, select, open, home } = nav;
+  const { state, label, isDamaged } = describeProtection(ares.status);
+  const words = state === 'protected' || state === 'off' ? `Protection is ${label.toLowerCase()}` : label;
+  const text = isDamaged ? 'Needs you' : words;
   const isItem = place.item !== undefined && !place.isPicked;
   const detail = (page: Page) => {
     if (page === 'activity' && needs > 0) return `${needs}`;
@@ -61,7 +62,7 @@ export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews =
         className="pill"
         data-state={state}
         data-key="protection"
-        onClick={() => open({ page: 'settings' })}
+        onClick={() => (state === 'attention' ? home() : open({ page: 'settings' }))}
       >
         {state !== 'loading' && <Icon name={state === 'protected' ? 'check' : state === 'off' ? 'off' : 'warning'} />}
         {text}

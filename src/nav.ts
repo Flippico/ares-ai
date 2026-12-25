@@ -2,12 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExterna
 
 import type { GroupId } from './targets';
 
-export type Page = 'activity' | 'skills' | 'skill-rules' | Exclude<GroupId, 'skills'> | 'check' | 'settings';
+export type Page = 'activity' | GroupId | 'check' | 'settings';
 
 export const pageTitles: Record<Page, string> = {
   activity: 'Activity',
   skills: 'Skills',
-  'skill-rules': 'Rules for skills',
   commands: 'Commands',
   files: 'Folders',
   services: 'Connected services',
@@ -23,7 +22,6 @@ export interface Place {
   item?: string;
   // The item was picked for the wide window, so the small one still shows the list.
   isPicked?: boolean;
-  section?: string;
   // What had focus when this place was opened.
   opener?: string;
 }
@@ -56,6 +54,12 @@ export function focusHeading() {
   const heading = find('data-heading', 'item') ?? find('data-heading', 'page');
   if (heading) focusOn(heading, { preventScroll: true });
 }
+
+// For a button that goes away once it has worked.
+export const thenFocusHeading = (action: Promise<boolean>) =>
+  void action.then((worked) => {
+    if (worked) setTimeout(focusHeading);
+  });
 
 export function useNav(isNarrow: boolean) {
   const [stack, setStack] = useState<Place[]>([ROOT]);
@@ -110,8 +114,6 @@ export function useNav(isNarrow: boolean) {
     const request = focus.current;
     if (!request) return;
     focus.current = undefined;
-    // The page moves focus to the section itself.
-    if (stack.at(-1)?.section) return;
     const opener = request.key === undefined ? null : find('data-key', request.key);
     if (opener) focusOn(opener);
     else focusHeading();

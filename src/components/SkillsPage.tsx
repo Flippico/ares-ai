@@ -1,0 +1,209 @@
+import { FlpButton } from '@flippico/design-system/button';
+import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+
+import { ai } from '../ai';
+import { isDamaged } from '../damage';
+import { cancelAll, reducedMotion, sweep } from '../motion';
+import { thenFocusHeading } from '../nav';
+import type { Nav } from '../nav';
+import { describeProtection, isActive } from '../protection';
+import { count, groupSkills, needsLook, worstFirst } from '../skills';
+import { entriesOf, inOrder } from '../targets';
+import type { Ares } from '../useAres';
+import { Icon } from './Icon';
+import { Menu } from './Menu';
+import { Notice } from './Notice';
+import { DetailPane, EmptyPage, ListPane, NoMatches, PagePane } from './Pane';
+import { RuleDetail } from './RuleDetail';
+import { DetailLoading, ListLoading } from './RulesLoading';
+import { SkillDetail } from './SkillDetail';
+import { SkillList } from './SkillList';
+import { SkillsProblem } from './SkillsProblem';
+
+interface Props {
+  ares: Ares;
+  nav: Nav;
+  isNarrow: boolean;
+  backLabel?: string;
+}
+
+export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
+  const { place, search, select, open, back } = nav;
+  const { showSkills, scanning } = ares;
+  const { value, error } = ares.skills;
+  const status = ares.status.value;
+  const policy = ares.policy.value;
+  const beam = useRef<HTMLSpanElement>(null);
+  const beams = useRef<Animation[]>([]);
+  useEffect(() => showSkills(), [showSkills]);
+
+  const query = useDeferredValue(search ?? '').trim().toLowerCase();
+  const all = value?.skills;
+  // Skills without files, such as those that are built in, only have a rule.
+  const withoutFiles = useMemo(() => {
+    const names = new Set(all?.map(({ name }) => name));
+    const entries = policy && all ? entriesOf(policy) : [];
+    return inOrder(entries.filter(({ group, target }) => group === 'skills' && !names.has(target.name)));
+  }, [all, policy]);
+  const matches = useMemo(
+    () => (query ? all?.filter(({ name }) => name.toLowerCase().includes(query)) : all) ?? [],
+    [all, query],
+  );
+  const looks = useMemo(() => worstFirst(matches.filter(needsLook)), [matches]);
+  const groups = useMemo(() => groupSkills(matches), [matches]);
+  const rules = query ? withoutFiles.filter((entry) => entry.search.includes(query)) : withoutFiles;
+  const hasMatches = matches.length > 0 || rules.length > 0;
+
+  const chosen = all?.find(({ id }) => id === place.item);
+  const chosenRule = withoutFiles.find(({ key }) => key === place.item);
+  const first = looks[0] ?? groups.find(({ skills }) => skills.length > 0)?.skills[0];
+  const toPick = !isNarrow && !chosen && !chosenRule ? first?.id : undefined;
+  // Keeps the skill in view while its place in the list changes with an approval.
+  useEffect(() => {
+    if (toPick !== undefined) select(toPick, true);
+  }, [toPick, select]);
+
+  const page = { isNarrow, backLabel, onBack: back };
+  if (error !== undefined && !value) {
+    if (isDamaged(error)) {
+      return (
+        <PagePane {...page} label="Skills">
+          <SkillsProblem ares={ares} isPage />
+        </PagePane>
+      );
+    }
+    const isChecked = isActive(status) && ares.skillChecks;
+    return (
+      <EmptyPage
+        {...page}
+        title="Can’t load your skills"
+        text={`Nothing was changed.${isChecked ? ' Skills are still checked when they start.' : ''}`}
+      >
+        <p className="muted small">{error}</p>
+        <FlpButton onClick={() => thenFocusHeading(ares.retrySkills())}>
+          Try again
+        </FlpButton>
+      </EmptyPage>
+    );
+  }
+
+  const isLoading = !value || (scanning && value.skills.length === 0);
+  if (!isLoading && value.skills.length === 0 && withoutFiles.length === 0) {
+    return (
+      <EmptyPage {...page} title="No skills yet" text={`Skills that you install for ${ai.app} show up here.`}>
+        <FlpButton onClick={() => void ares.scan()}>Check again</FlpButton>
+      </EmptyPage>
+    );
+  }
+
+  const isChecking = isActive(status) && value?.enabled === true;
+  const skill = hasMatches ? (chosen ?? (isNarrow || chosenRule ? undefined : first)) : undefined;
+  const rule = hasMatches ? chosenRule : undefined;
+  const detail =
+    value && skill ? (
+      <DetailPane key={skill.id} label={skill.name}>
+        <SkillDetail summary={skill} list={value} isChecking={isChecking} ares={ares} />
+      </DetailPane>
+    ) : (
+      rule && (
+        <DetailPane key={rule.key} label={rule.label}>
+          <RuleDetail entry={rule} tools={[]} ares={ares} nav={nav} />
+        </DetailPane>
+      )
+    );
+  if (isNarrow && detail && !place.isPicked) return detail;
+
+  const scan = () => {
+    if (scanning) return;
+    cancelAll(beams.current);
+    if (beam.current && !reducedMotion()) beams.current = sweep(beam.current, '--scan');
+    void ares.scan();
+  };
+
+  return (
+    <>
+      <ListPane
+        nav={nav}
+        title="Skills"
+        isNarrow={isNarrow}
+        hasTitle
+        backLabel={backLabel}
+        searchLabel="Search skills"
+        action={
+          <>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Check again"
+              title="Check again"
+              aria-disabled={scanning}
+              data-key="scan"
+              onClick={scan}
+            >
+              <Icon name="refresh" />
+            </button>
+            <Menu
+              label="More"
+              className="icon-button"
+              placement="bottom-end"
+              items={[{ value: 'settings', label: 'Skill settings' }]}
+              onSelect={() => open({ page: 'settings', item: 'skills' })}
+            >
+              <Icon name="more" />
+            </Menu>
+          </>
+        }
+      >
+        <div className="scanned" aria-busy={scanning}>
+          <span className="beam" ref={beam} aria-hidden="true">
+            <span />
+          </span>
+          <div role="status">
+            {value && !value.enabled && (
+              <Notice isOff title="Skill checks are off" text="Skills start without a check.">
+                <FlpButton size="s" onClick={() => thenFocusHeading(ares.setSkillChecks(true))}>
+                  Turn on
+                </FlpButton>
+              </Notice>
+            )}
+            {value?.enabled && status && !isActive(status) && (
+              <Notice
+                isOff={status.protection === 'off'}
+                title={describeProtection(ares.status).title}
+                text={`Skills ${status.protection === 'broken' ? 'may not be' : 'aren’t'} checked when they start right now.`}
+              />
+            )}
+            {query && (
+              <span className="sr-only">{count(matches.length + rules.length, 'match', 'matches')}</span>
+            )}
+          </div>
+          {isLoading ? (
+            <ListLoading label="Checking your skills" />
+          ) : (
+            <>
+              {scanning && <p className="muted small list-note">Checking your skills</p>}
+              {hasMatches ? (
+                <SkillList
+                  looks={looks}
+                  groups={groups}
+                  rules={rules}
+                  skills={value.skills}
+                  selected={isNarrow ? undefined : (skill?.id ?? rule?.key)}
+                  isSearching={query !== ''}
+                  isScanning={scanning}
+                  onOpen={(item) =>
+                    isNarrow ? open({ ...place, item, isPicked: false }) : select(item)
+                  }
+                  onApprove={(items) => thenFocusHeading(ares.approve(items))}
+                />
+              ) : (
+                <NoMatches />
+              )}
+            </>
+          )}
+        </div>
+      </ListPane>
+      {!isNarrow && (detail ?? <DetailPane label="Skill">{isLoading && <DetailLoading />}</DetailPane>)}
+    </>
+  );
+}

@@ -71,10 +71,11 @@ export function SaveError({ entry, error }: { entry: Entry; error: string }) {
 interface Props {
   title: string;
   entry: Entry;
+  note?: string;
   onChoice: Choose;
 }
 
-export function ChoiceControl({ title, entry, onChoice }: Props) {
+export function ChoiceControl({ title, entry, note, onChoice }: Props) {
   const state = useChoice(entry, onChoice);
   const limit = choiceLimit(entry, state.shown);
 
@@ -90,6 +91,7 @@ export function ChoiceControl({ title, entry, onChoice }: Props) {
         <p className="muted small">Same as {entry.follows}, until you choose here.</p>
       )}
       {limit && <p className="muted small">{limit}</p>}
+      {note && <p className="muted small">{note}</p>}
     </section>
   );
 }

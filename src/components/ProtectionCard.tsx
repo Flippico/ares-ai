@@ -49,7 +49,8 @@ export function ProtectionCard({ ares, onDetails }: { ares: Ares; onDetails: () 
       {hasSwitch ? (
         <Switch label="Protection" checked={view.state !== 'off'} onChange={protect} />
       ) : (
-        view.state === 'attention' && (
+        view.state === 'attention' &&
+        !view.isDamaged && (
           <FlpButton size="s" data-key="protection-details" onClick={onDetails}>
             Details
           </FlpButton>

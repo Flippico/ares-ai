@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { IconName } from '../alertText';
 
-type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none' | 'off';
+type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none' | 'off' | 'refresh' | 'shield';
 
 const OCTAGON = 'M5.1 1.5h5.8l3.6 3.6v5.8l-3.6 3.6H5.1l-3.6-3.6V5.100z';
 const TRIANGLE = 'M8 2.200 14.600 13.500H1.400z';
@@ -74,6 +74,18 @@ const shapes: Record<Name, ReactNode> = {
       <path d="m10.800 10.800 3.700 3.700" />
     </>
   ),
+  refresh: (
+    <>
+      <path d="M13.500 8A5.500 5.500 0 1 1 11.700 3.900" />
+      <path d="M13.500 1.800v3.200h-3.200" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M8 1.500 13.500 3.500V8c0 3.200-2.300 5.500-5.500 6.500C4.800 13.500 2.500 11.200 2.500 8V3.500z" />
+      <path d="m5.700 7.900 1.700 1.700 3-3.200" />
+    </>
+  ),
   more: <path d="M3 8h.01M8 8h.01M13 8h.01" />,
   plus: <path d="M8 2.500v11M2.500 8h11" />,
   settings: (
@@ -104,9 +116,9 @@ export function Icon({ name, size = 14 }: { name: Name; size?: number }) {
   );
 }
 
-export function Mark() {
+export function Mark({ size = 16 }: { size?: number }) {
   return (
-    <svg className="mark" viewBox="0 0 64 64" width="16" height="16" aria-hidden="true">
+    <svg className="mark" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
       <path fill="currentColor" d="M10 54 28 10h8l18 44h-8.500L32 20.500 18.500 54z" />
       <path className="mark-line" d="M0 35h64v6H0z" />
     </svg>

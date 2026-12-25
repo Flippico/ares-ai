@@ -95,7 +95,8 @@ interface Props {
   // A page of its own shows its title in the small window as well.
   hasTitle?: boolean;
   backLabel?: string;
-  searchLabel: string;
+  // A list without it can't be searched.
+  searchLabel?: string;
   action?: ReactNode;
   children: ReactNode;
 }
@@ -121,10 +122,12 @@ export function ListPane(props: Props) {
         <header className="pane-head" data-tauri-drag-region>
           {isBeside ? heading('grow') : <BackButton label={backLabel ?? ''} onClick={back} />}
           {!isBeside && <span className="grow" data-tauri-drag-region />}
-          <SearchButton
-            isOpen={search !== undefined}
-            onClick={() => setSearch(search === undefined ? '' : undefined)}
-          />
+          {searchLabel && (
+            <SearchButton
+              isOpen={search !== undefined}
+              onClick={() => setSearch(search === undefined ? '' : undefined)}
+            />
+          )}
           {action}
         </header>
       )}
@@ -138,7 +141,7 @@ export function ListPane(props: Props) {
         ) : (
           heading('sr-only')
         ))}
-      {search !== undefined && <SearchField nav={nav} label={searchLabel} />}
+      {search !== undefined && searchLabel && <SearchField nav={nav} label={searchLabel} />}
       {children}
     </section>
   );
@@ -150,5 +153,47 @@ export function DetailPane({ label, children }: { label: string; children: React
       <div className="drag-strip" data-tauri-drag-region />
       <div className="detail">{children}</div>
     </section>
+  );
+}
+
+interface PageProps {
+  label: string;
+  isNarrow: boolean;
+  backLabel?: string;
+  onBack: () => void;
+  className?: string;
+  children: ReactNode;
+}
+
+// A page without a list.
+export function PagePane({ label, isNarrow, backLabel, onBack, className = '', children }: PageProps) {
+  return (
+    <section className={`pane page-pane ${className}`} aria-label={label}>
+      {!isNarrow && (
+        <header className="page-head" data-tauri-drag-region>
+          {backLabel && <BackButton label={backLabel} onClick={onBack} />}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+interface EmptyProps extends Omit<PageProps, 'className' | 'label'> {
+  title: string;
+  text: string;
+}
+
+export function EmptyPage({ title, text, children, ...page }: EmptyProps) {
+  return (
+    <PagePane {...page} label={title} className="empty-page">
+      <div className="empty-text">
+        <h1 data-heading="page" tabIndex={-1}>
+          {title}
+        </h1>
+        <p className="muted">{text}</p>
+        {children}
+      </div>
+    </PagePane>
   );
 }

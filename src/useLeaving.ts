@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import type { GlyphState } from './components/StatusGlyph';
 import { cancelAll, fade, reducedMotion, sweep, wipe } from './motion';
+import type { ProtectionState } from './protection';
 
 interface Shown {
-  state: GlyphState;
+  state: ProtectionState;
   title: string;
   text?: string;
 }

@@ -105,8 +105,8 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
               : 'Ares AI warns you, but the prompt is still sent to Claude.'}
           </p>
           <FlpButton
-            data-key="to-blocking"
-            onClick={() => nav.open({ page: 'settings', section: 'blocking' })}
+            data-key="to-prompts"
+            onClick={() => nav.open({ page: 'settings', item: 'prompts' })}
           >
             Change in Settings
           </FlpButton>

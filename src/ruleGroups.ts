@@ -11,21 +11,21 @@ export interface RuleGroup {
   empty?: string;
 }
 
-export const addedKinds: Partial<Record<GroupId, AddedKind>> = {
+export type RuleGroupId = Exclude<GroupId, 'skills'>;
+
+export const addedKinds: Partial<Record<RuleGroupId, AddedKind>> = {
   commands: 'command',
   files: 'path',
-  skills: 'skill',
 };
 
-export const emptyTexts: Record<GroupId, { title: string; text: string }> = {
+export const emptyTexts: Record<RuleGroupId, { title: string; text: string }> = {
   commands: { title: 'No commands yet', text: 'Commands show up here after Claude Code uses them.' },
   files: { title: 'No folders yet', text: 'Add a folder or file that Claude should not open without asking.' },
   services: { title: 'No services yet', text: 'Services show up here after Claude Code uses them.' },
   tools: { title: 'No tools yet', text: 'Tools show up here after Claude Code uses them.' },
-  skills: { title: 'No skills yet', text: 'Skills show up here after Claude Code uses them.' },
 };
 
-export function listed(all: Entry[], group: GroupId) {
+export function listed(all: Entry[], group: RuleGroupId) {
   const own = all.filter((entry) => entry.group === group);
   return inOrder(own.filter((entry) => isListed(entry, own)));
 }
@@ -34,7 +34,7 @@ export function listed(all: Entry[], group: GroupId) {
 export const isMatch = (entry: Entry, query: string, all: Entry[]) =>
   [entry, ...toolsOf(all, entry)].some(({ search }) => search.includes(query));
 
-export function groupsOf(group: GroupId, entries: Entry[]): RuleGroup[] {
+export function groupsOf(group: RuleGroupId, entries: Entry[]): RuleGroup[] {
   const where = (title: string, matches: (entry: Entry) => boolean): RuleGroup => ({
     title,
     entries: entries.filter(matches),

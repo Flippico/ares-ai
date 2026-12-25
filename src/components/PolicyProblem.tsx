@@ -1,40 +1,37 @@
 import { FlpButton } from '@flippico/design-system/button';
 
-import { describeDamage, isDamaged } from '../damage';
-import { focusHeading } from '../nav';
+import { isDamaged } from '../damage';
+import { thenFocusHeading } from '../nav';
 import type { Ares } from '../useAres';
-import { DamageDetails } from './DamageDetails';
+import { Damaged } from './Damaged';
 
 // Shown in place of the rules when they can't be loaded.
 export function PolicyProblem({ ares }: { ares: Ares }) {
   const { error } = ares.policy;
   if (error === undefined) return null;
+  if (isDamaged(error)) {
+    // Damaged settings make both loads fail, damaged rules only this one.
+    return <Damaged ares={ares} error={error} what={isDamaged(ares.status.error) ? 'settings' : 'choices'} />;
+  }
+  return <LoadProblem title="Can’t load your rules" error={error} onRetry={ares.retryPolicy} />;
+}
 
-  // The button goes away on success, so focus moves to the heading.
-  const thenFocusHeading = async (action: () => Promise<boolean>) => {
-    if (await action()) focusHeading();
-  };
-  // Damaged settings make both loads fail, damaged choices only this one.
-  const damage = isDamaged(error)
-    ? describeDamage(error, isDamaged(ares.status.error) ? 'settings' : 'choices')
-    : undefined;
+interface Props {
+  title: string;
+  error: string;
+  onRetry: () => Promise<boolean>;
+}
 
+export function LoadProblem({ title, error, onRetry }: Props) {
   return (
     <>
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
-        {damage?.title ?? 'Can’t load your rules'}
+        {title}
       </h2>
-      <p className="muted lead">{damage?.text ?? error}</p>
-      {damage && <DamageDetails more={damage.more} file={damage.file} />}
-      <div className="more">
-        {damage ? (
-          <FlpButton variant="primary" onClick={() => void thenFocusHeading(ares.reset)}>
-            Use safe settings
-          </FlpButton>
-        ) : (
-          <FlpButton onClick={() => void thenFocusHeading(ares.retryPolicy)}>Try again</FlpButton>
-        )}
-      </div>
+      <p className="muted lead">{error}</p>
+      <FlpButton className="section-action" onClick={() => thenFocusHeading(onRetry())}>
+        Try again
+      </FlpButton>
     </>
   );
 }

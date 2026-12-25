@@ -3,19 +3,18 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { Target } from '../api';
 import type { Nav } from '../nav';
-import { focusHeading, pageTitles } from '../nav';
+import { focusHeading, pageTitles, thenFocusHeading } from '../nav';
 import { describeProtection, isActive } from '../protection';
 import { addedKinds, detailOf, emptyTexts, groupsOf, isMatch, listed } from '../ruleGroups';
-import type { RuleGroup } from '../ruleGroups';
+import type { RuleGroup, RuleGroupId } from '../ruleGroups';
 import { count } from '../skills';
 import { entriesOf, keyOf, toolsOf } from '../targets';
-import type { GroupId } from '../targets';
 import type { Ares } from '../useAres';
 import { AddRule, addFields } from './AddRule';
 import { choiceLabel } from './ChoiceControl';
 import { Icon } from './Icon';
 import { Notice } from './Notice';
-import { BackButton, DetailPane, ListPane, NoMatches } from './Pane';
+import { DetailPane, EmptyPage, ListPane, NoMatches } from './Pane';
 import { PolicyProblem } from './PolicyProblem';
 import { Row } from './Rows';
 import { RuleDetail } from './RuleDetail';
@@ -24,7 +23,7 @@ import { DetailLoading, ListLoading } from './RulesLoading';
 interface Props {
   ares: Ares;
   nav: Nav;
-  group: GroupId;
+  group: RuleGroupId;
   isNarrow: boolean;
   backLabel?: string;
 }
@@ -82,31 +81,20 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
 
   if (policy && entries.length === 0) {
     return (
-      <section className="pane page-pane empty-page" aria-label={title}>
-        {!isNarrow && (
-          <header className="page-head" data-tauri-drag-region>
-            {backLabel && <BackButton label={backLabel} onClick={back} />}
-          </header>
+      <EmptyPage {...emptyTexts[group]} isNarrow={isNarrow} backLabel={backLabel} onBack={back}>
+        {kind && (
+          <FlpButton
+            data-key="add"
+            onClick={(event) => {
+              // The dialog gives focus back to what had it when it opened.
+              event.currentTarget.focus();
+              onAdd();
+            }}
+          >
+            {addFields[kind].title}
+          </FlpButton>
         )}
-        <div className="empty-text">
-          <h1 data-heading="page" tabIndex={-1}>
-            {emptyTexts[group].title}
-          </h1>
-          <p className="muted">{emptyTexts[group].text}</p>
-          {kind && (
-            <FlpButton
-              data-key="add"
-              onClick={(event) => {
-                // The dialog gives focus back to what had it when it opened.
-                event.currentTarget.focus();
-                onAdd();
-              }}
-            >
-              {addFields[kind].title}
-            </FlpButton>
-          )}
-        </div>
-      </section>
+      </EmptyPage>
     );
   }
 
@@ -162,7 +150,7 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
         <div role="status">
           {policy && !policy.enabled && (
             <Notice isOff title="Your rules are off" text="Nothing here is asked about or blocked.">
-              <FlpButton size="s" onClick={() => void ares.setRules(true)}>
+              <FlpButton size="s" onClick={() => thenFocusHeading(ares.setRules(true))}>
                 Turn on
               </FlpButton>
             </Notice>

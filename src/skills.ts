@@ -1,6 +1,8 @@
-import type { Approval, SkillSeverity, SkillSource, SkillSummary } from './api';
+import type { IconName } from './alertText';
+import type { Approval, Skills, SkillSeverity, SkillSource, SkillSummary } from './api';
 
 const numbers = new Intl.NumberFormat();
+export const formatNumber = (value: number) => numbers.format(value);
 export const count = (value: number, one: string, many: string) =>
   `${numbers.format(value)} ${value === 1 ? one : many}`;
 
@@ -24,6 +26,10 @@ function urgency(skill: SkillSummary) {
   if (skill.state === 'changed') return 2;
   return skill.state === 'new' ? 1 : 0;
 }
+
+// Whether a skill that needs a look can't start. `isChecking`: skills are checked when they start.
+export const isHeld = ({ worst }: SkillSummary, { mode, quiet }: Skills, isChecking: boolean) =>
+  isChecking && (worst === 'critical' || (mode === 'block' && !quiet));
 
 export const needsLook = (skill: SkillSummary) => urgency(skill) > 1;
 export const isOnlyNew = (skill: SkillSummary) => urgency(skill) === 1;
@@ -49,47 +55,38 @@ export function sourceTitle({ kind, label }: SkillSource) {
   }
 }
 
+export const worstFirst = (skills: SkillSummary[]) =>
+  skills.toSorted((a, b) => urgency(b) - urgency(a) || a.name.localeCompare(b.name));
+
 export interface SkillGroup {
   key: string;
   title: string;
+  isOwn: boolean;
+  size: number;
+  // Without those that need a look, which have a place of their own.
   skills: SkillSummary[];
-  looks: number;
-  onlyNew: number;
 }
-
-export type Urgencies = Map<string, number>;
 
 const kinds: SkillSource['kind'][] = ['personal', 'project', 'synced', 'command', 'plugin'];
 
-// A skill moves up when something new is found, but not down when it is approved,
-// so the list stays where it is while someone works through it.
-export function groupSkills(skills: SkillSummary[], urgencies: Urgencies): SkillGroup[] {
-  const groups = new Map<string, SkillGroup & { source: SkillSource; top: number }>();
+export function groupSkills(skills: SkillSummary[]): SkillGroup[] {
+  const groups = new Map<string, SkillGroup & { source: SkillSource }>();
   for (const skill of skills) {
-    const now = urgency(skill);
-    const highest = Math.max(now, urgencies.get(skill.id) ?? 0);
-    urgencies.set(skill.id, highest);
     const { source } = skill;
     const key = `${source.kind}:${source.label}`;
     let group = groups.get(key);
     if (!group) {
-      group = { key, title: sourceTitle(source), skills: [], looks: 0, onlyNew: 0, source, top: 0 };
+      const isOwn = source.kind === 'personal' && !source.label;
+      group = { key, title: sourceTitle(source), isOwn, size: 0, skills: [], source };
       groups.set(key, group);
     }
-    group.skills.push(skill);
-    group.top = Math.max(group.top, highest);
-    if (needsLook(skill)) group.looks++;
-    if (isOnlyNew(skill)) group.onlyNew++;
+    group.size++;
+    if (!needsLook(skill)) group.skills.push(skill);
   }
-  const rank = ({ id }: SkillSummary) => urgencies.get(id) ?? 0;
-  for (const group of groups.values()) {
-    group.skills.sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name));
-  }
+  for (const group of groups.values()) group.skills.sort((a, b) => a.name.localeCompare(b.name));
   return [...groups.values()].sort(
     (a, b) =>
-      b.top - a.top ||
-      kinds.indexOf(a.source.kind) - kinds.indexOf(b.source.kind) ||
-      a.title.localeCompare(b.title),
+      kinds.indexOf(a.source.kind) - kinds.indexOf(b.source.kind) || a.title.localeCompare(b.title),
   );
 }
 
@@ -101,36 +98,69 @@ export const approvalsFor = (skills: SkillSummary[]): Approval[] =>
       : [],
   );
 
+export interface FoundRow {
+  severity?: SkillSeverity;
+  text: string;
+  amount?: string;
+}
+
 // The question before many skills are approved, and what the approval doesn't cover.
-export function bulkApproval(amount: number, skills: SkillSummary[]) {
+export function bulkApproval(skills: SkillSummary[]) {
+  const covered = skills.filter((skill) => isOnlyNew(skill) && skill.checksum !== null);
+  const amount = (value: number) => count(value, 'skill', 'skills');
+  const medium = covered.filter(({ worst }) => worst === 'medium').length;
+  const rows: FoundRow[] = [];
+  if (medium > 0) rows.push({ severity: 'medium', text: 'With medium findings', amount: amount(medium) });
+  if (covered.length > medium) {
+    rows.push({ text: 'Nothing found, or notes only', amount: amount(covered.length - medium) });
+  }
+
   const looks = skills.filter(needsLook);
   const changed = looks.filter(({ state }) => state === 'changed').length;
   const serious = looks.length - changed;
-  const what = count(amount, 'skill', 'skills');
-  const lines = [
-    amount === 1
-      ? 'You accept it as it is now. It starts without a warning until one of its files changes.'
-      : 'You accept them as they are now. They start without a warning until one of their files changes.',
-  ];
-  if (looks.length > 0) {
-    const parts: string[] = [];
-    if (changed > 0) parts.push(count(changed, 'changed skill', 'changed skills'));
-    if (serious > 0) {
-      const number = changed > 0 ? numbers.format(serious) : count(serious, 'skill', 'skills');
-      parts.push(`${number} with critical or high findings`);
-    }
-    const them = looks.length === 1 ? 'it' : 'them';
-    lines.push(`Left out: ${parts.join(' and ')}. Open ${them} to decide.`);
+  const parts: string[] = [];
+  if (changed > 0) parts.push(count(changed, 'changed skill', 'changed skills'));
+  if (serious > 0) {
+    parts.push(`${changed > 0 ? numbers.format(serious) : amount(serious)} with critical or high findings`);
   }
-  return { title: `Approve ${what}?`, confirm: `Approve ${what}`, lines };
+  const leftOut =
+    parts.length > 0 && `Left out: ${parts.join(' and ')}. Open ${looks.length === 1 ? 'it' : 'them'} to decide.`;
+  const unchecked = skills.filter((skill) => skill.state === 'unchecked' && !needsLook(skill) && !skill.turnedOff).length;
+  const isOne = covered.length === 1;
+  return {
+    title: `Approve ${amount(covered.length)}?`,
+    confirm: `Approve ${amount(covered.length)}`,
+    lines: [
+      isOne
+        ? 'You accept it as it is now, with what was found:'
+        : 'You accept them as they are now, with what was found:',
+    ],
+    rows,
+    notes: [
+      isOne
+        ? 'It starts without a warning until one of its files changes.'
+        : 'They start without a warning until one of their files changes.',
+      ...(leftOut ? [leftOut] : []),
+      ...(unchecked > 0
+        ? [
+            `${count(unchecked, 'skill', 'skills')} can’t be checked, so ${unchecked === 1 ? 'it' : 'they'} can’t be approved.`,
+          ]
+        : []),
+    ],
+  };
 }
 
 export const severities = {
-  critical: { label: 'Critical', variant: 'danger' },
-  high: { label: 'High', variant: 'danger' },
-  medium: { label: 'Medium', variant: 'warning' },
-  info: { label: 'Info', variant: 'neutral' },
-} as const satisfies Record<SkillSeverity, { label: string; variant: string }>;
+  critical: { label: 'Critical', variant: 'danger', icon: 'stop' },
+  high: { label: 'High', variant: 'danger', icon: 'stop-outline' },
+  medium: { label: 'Medium', variant: 'warning', icon: 'warning' },
+  info: { label: 'Info', variant: 'neutral', icon: 'info' },
+} as const satisfies Record<SkillSeverity, { label: string; variant: string; icon: IconName }>;
+
+export function skillIcon(skill: SkillSummary): IconName {
+  if (skill.worst === 'critical') return 'stop';
+  return isSerious(skill) ? 'stop-outline' : 'warning-outline';
+}
 
 const states = {
   approved: 'Approved',
@@ -139,26 +169,19 @@ const states = {
   unchecked: 'Can’t check',
 } as const satisfies Record<SkillSummary['state'], string>;
 
-// The one word that matters most, and the rest as a detail.
-export function skillLabels(skill: SkillSummary) {
-  const { worst, state, findingCount, turnedOff } = skill;
-  const details: string[] = [];
-  let tag: { label: string; tone: 'danger' | 'warning' | 'neutral' };
-  if (needsLook(skill) && isSerious(skill) && worst) {
-    tag = { label: severities[worst].label, tone: 'danger' };
-    if (state !== 'changed') details.push(states[state]);
-    else if (skill.onlyNewFindings) details.push('Something new was found since you approved it');
-    else details.push(skill.onlyNewFindings === false ? 'Changed' : 'Not as you approved it');
-  } else if (turnedOff) {
-    tag = { label: 'Turned off', tone: 'neutral' };
-    details.push(states[state]);
-  } else {
-    tag = { label: states[state], tone: state === 'changed' ? 'warning' : 'neutral' };
-  }
-  if (worst === 'info') details.push(count(findingCount, 'note', 'notes'));
-  else if (worst) {
-    const found = count(findingCount, 'finding', 'findings');
-    details.push(tag.tone === 'danger' ? found : `${found}, worst ${worst}`);
-  } else if (state !== 'unchecked') details.push('Nothing found');
-  return { tag, detail: details.join(' · ') };
+function foundText({ worst, findingCount, state }: SkillSummary) {
+  if (!worst) return state === 'unchecked' ? '' : 'nothing found';
+  if (worst === 'info') return count(findingCount, 'note', 'notes');
+  // Only the worst severity is known for the whole list.
+  return findingCount === 1 ? `1 ${worst} finding` : `${findingCount} findings, worst ${worst}`;
+}
+
+// "New, 1 critical finding".
+export function skillDetail(skill: SkillSummary) {
+  const state = skill.turnedOff
+    ? 'Turned off'
+    : skill.onlyNewFindings
+      ? 'Something new found'
+      : states[skill.state];
+  return [state, foundText(skill)].filter(Boolean).join(', ');
 }

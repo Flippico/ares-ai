@@ -27,7 +27,10 @@ export function longTime(at: number) {
   return `${date} at ${clock.format(at)}`;
 }
 
-// The same inside a sentence: "today at 9:30 AM".
+// "Dec 23, 2026 at 9:30 AM".
+export const dateAndTime = (at: number) => `${dayAndYear.format(at)} at ${clock.format(at)}`;
+
+// `longTime` inside a sentence: "today at 9:30 AM".
 export const longTimeInText = (at: number) =>
   longTime(at).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
 

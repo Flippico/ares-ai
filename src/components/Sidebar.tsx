@@ -17,7 +17,7 @@ interface Props {
 }
 
 export function Sidebar({ ares, nav, needs = 0, reviews = 0 }: Props) {
-  const current = nav.place.page === 'skill-rules' ? 'skills' : nav.place.page;
+  const current = nav.place.page;
   const link = (page: Page) => (
     <li key={page}>
       <button
@@ -34,7 +34,7 @@ export function Sidebar({ ares, nav, needs = 0, reviews = 0 }: Props) {
             <span className="sr-only">, {count(needs, 'item needs you', 'items need you')}</span>
           </span>
         )}
-        {page === 'skills' && reviews > 0 && <span className="muted small">{reviews} to review</span>}
+        {page === 'skills' && reviews > 0 && <span className="muted small nav-note">{reviews} to review</span>}
       </button>
     </li>
   );
@@ -45,7 +45,7 @@ export function Sidebar({ ares, nav, needs = 0, reviews = 0 }: Props) {
         <Mark />
         Ares AI
       </p>
-      <ProtectionCard ares={ares} onDetails={() => nav.open({ page: 'settings' })} />
+      <ProtectionCard ares={ares} onDetails={nav.home} />
       <nav aria-label="Views">
         <ul role="list">{link('activity')}</ul>
         <h2 id="uses">What Claude may use</h2>
