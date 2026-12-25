@@ -3,13 +3,36 @@ import { FlpPopconfirm } from '@flippico/design-system/popconfirm';
 import { memo, useId, useRef, useState } from 'react';
 
 import type { Approval, SkillSummary } from '../api';
-import { approvalsFor, count, isSerious, needsLook, skillLabels, visible } from '../skills';
+import { approvalsFor, count, needsLook, skillLabels, visible } from '../skills';
 import type { SkillGroup } from '../skills';
 import { ShowMore } from './ShowMore';
 
 export const APPROVING =
   'You accept a skill as it is now, with everything that was found in it. It then starts without a warning until one of its files changes.';
 export const RECORD = 'Another program on this Mac could change the record of what you approved.';
+
+// What an approval of many skills doesn't cover.
+export function LeftOut({ skills }: { skills: SkillSummary[] }) {
+  const looks = skills.filter(needsLook);
+  const changed = looks.filter(({ state }) => state === 'changed').length;
+  const serious = looks.length - changed;
+  return (
+    <>
+      {changed > 0 && (
+        <p>
+          {count(changed, 'changed skill is', 'changed skills are')} left out. Open{' '}
+          {changed === 1 ? 'it' : 'them'} to see what changed.
+        </p>
+      )}
+      {serious > 0 && (
+        <p>
+          {count(serious, 'skill', 'skills')} with critical or high findings{' '}
+          {serious === 1 ? 'is' : 'are'} left out. Open {serious === 1 ? 'it' : 'them'} to decide.
+        </p>
+      )}
+    </>
+  );
+}
 
 const Row = memo(function Row({
   skill,
@@ -42,7 +65,8 @@ interface GroupProps {
   onApprove: (items: Approval[]) => Promise<boolean>;
 }
 
-function Group({ group: { title, skills, looks }, searching, onOpen, onApprove }: GroupProps) {
+function Group({ group, searching, onOpen, onApprove }: GroupProps) {
+  const { title, skills, looks, onlyNew } = group;
   const [choice, setChoice] = useState<boolean>();
   const [hadLooks, setHadLooks] = useState(looks > 0);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -51,7 +75,6 @@ function Group({ group: { title, skills, looks }, searching, onOpen, onApprove }
 
   const open = searching || (choice ?? hadLooks);
   const approvals = searching ? [] : approvalsFor(skills);
-  const leftOut = skills.filter((skill) => needsLook(skill) && isSerious(skill)).length;
   const amount = count(approvals.length, 'skill', 'skills');
 
   const approve = async () => {
@@ -81,6 +104,7 @@ function Group({ group: { title, skills, looks }, searching, onOpen, onApprove }
               <span className="muted">
                 {count(skills.length, 'skill', 'skills')}
                 {looks > 0 && `, ${count(looks, 'needs a look', 'need a look')}`}
+                {onlyNew > 0 && `, ${count(onlyNew, 'new', 'new')}`}
               </span>
             </span>
           </button>
@@ -99,13 +123,7 @@ function Group({ group: { title, skills, looks }, searching, onOpen, onApprove }
           >
             <div className="confirm">
               <p>{APPROVING}</p>
-              {leftOut > 0 && (
-                <p>
-                  {count(leftOut, 'skill', 'skills')} with critical or high findings{' '}
-                  {leftOut === 1 ? 'is' : 'are'} left out. Open {leftOut === 1 ? 'it' : 'them'} to
-                  decide.
-                </p>
-              )}
+              <LeftOut skills={skills} />
               <p className="muted">{RECORD}</p>
             </div>
           </FlpPopconfirm>

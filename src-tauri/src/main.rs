@@ -15,11 +15,15 @@ mod tail;
 mod usage;
 mod watcher;
 
+use std::path::Path;
+
 fn main() {
-    let mode = std::env::args_os().nth(1);
-    if mode.is_some_and(|mode| mode == "hook") {
-        hook::run();
-    } else {
-        app::run();
+    let mut args = std::env::args_os().skip(1);
+    match (args.next(), args.next()) {
+        (Some(mode), _) if mode == "hook" => hook::run(),
+        (Some(mode), Some(folder)) if mode == "scan" => {
+            let _ = skills::developer::run(Path::new(&folder));
+        }
+        _ => app::run(),
     }
 }

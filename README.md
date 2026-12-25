@@ -95,6 +95,26 @@ Limits:
 - **If the check fails, the skill runs**, also in Block mode. Changing that needs a check of the Claude Code version and comes later.
 - **Approvals are not signed yet**, so another program on your Mac could change them.
 
+### Findings
+
+There are 18 rules. Only a **critical** finding blocks a skill that you have not approved:
+
+| Severity | Rules |
+| --- | --- |
+| Critical | `hidden-text`, `secret-exfiltration`, `known-malicious` |
+| High | `ignore-rules`, `hide-from-user`, `download-and-run`, `runs-on-load`, `adds-hooks`, `outside-folder` |
+| Medium | `broad-tools`, `odd-link`, `encoded-block`, `lookalike-name`, `known-suspicious` |
+| Info | `secret-path`, `outside-link`, `invisible-characters`, `known-safe` |
+
+**Characters that you can't see** are critical as `hidden-text` when they can carry a message or change what you read:
+
+- Unicode tag characters, except in the flags of England, Scotland and Wales
+- Characters that turn the order of text around, unless they surround right-to-left text
+- Eight or more zero-width characters within 64 characters, four in a row of at least two kinds, or 32 of several kinds in one file
+- A word split by invisible characters so that another rule doesn't find it
+
+Any other zero-width character is only a note, `invisible-characters`. Emoji, and scripts that need such characters, cause no finding.
+
 ## What it covers
 
 This applies to Claude Code in the terminal, in VS Code and in the desktop app's Code tab (local sessions).
@@ -138,5 +158,7 @@ npm run tauri dev
 | `src-tauri` | The app and the hook, one binary. |
 | `src` | The interface: React with Desy (`@flippico/design-system`). |
 | `src/brand.ts` | The white-label brand. Change it to the `ares` tenant once Desy publishes it. |
+
+To try the rules on real skills, `ares-ai scan <folder>` prints one line of JSON for each skill below a folder. It writes nothing to disk.
 
 CI checks formatting, lints, runs the tests and builds an unsigned app on every pull request.

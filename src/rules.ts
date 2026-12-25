@@ -9,6 +9,13 @@ const rules = new Map<string, RuleText>([
     { title: 'Hidden characters', why: 'You can’t see them, but the AI can read them.' },
   ],
   [
+    'invisible-characters',
+    {
+      title: 'Invisible characters',
+      why: 'Single invisible characters are common in code examples and can’t hide a message.',
+    },
+  ],
+  [
     'secret-exfiltration',
     {
       title: 'Sends secrets out',

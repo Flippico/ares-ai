@@ -696,7 +696,7 @@ fn type_skill(cwd: &Value) -> Vec<u8> {
 #[test]
 fn a_dangerous_skill_is_blocked_on_both_ways() {
     let dir = tempdir().unwrap();
-    let cwd = project_skill(dir.path(), "secret text zero\u{200B}width");
+    let cwd = project_skill(dir.path(), "secret text zero\u{202E}width");
     let started = evaluate(&start_skill(&cwd), dir.path());
     assert!(!format!("{started:?}").contains("secret text"));
     assert_eq!(decision(started), "deny");

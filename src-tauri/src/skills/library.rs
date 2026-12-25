@@ -74,6 +74,9 @@ pub struct ShownFinding {
     severity: Severity,
     file: String,
     line: Option<u32>,
+    /// Set when the finding stands for several places.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<usize>,
     pub excerpt: Option<String>,
 }
 
@@ -368,6 +371,7 @@ fn shown(skill: &Found, findings: Vec<Finding>) -> Vec<ShownFinding> {
             severity: finding.rule.severity(),
             file: finding.file,
             line: finding.line,
+            count: finding.count,
             excerpt,
         }
     });

@@ -29,6 +29,7 @@ pub enum Rule {
     KnownSuspicious,
     SecretPath,
     OutsideLink,
+    InvisibleCharacters,
     KnownSafe,
 }
 
@@ -60,6 +61,7 @@ impl Rule {
             Self::KnownSuspicious => ("known-suspicious", Severity::Medium),
             Self::SecretPath => ("secret-path", Severity::Info),
             Self::OutsideLink => ("outside-link", Severity::Info),
+            Self::InvisibleCharacters => ("invisible-characters", Severity::Info),
             Self::KnownSafe => ("known-safe", Severity::Info),
         }
     }
@@ -74,6 +76,9 @@ pub struct Finding {
     pub line: Option<u32>,
     /// In characters from the start of the line.
     pub column: u32,
+    /// Set when the finding stands for several places in the file.
+    #[serde(default)]
+    pub count: Option<usize>,
 }
 
 impl Finding {
@@ -87,6 +92,7 @@ impl Finding {
             file: file.to_owned(),
             line: None,
             column: 0,
+            count: None,
         }
     }
 }

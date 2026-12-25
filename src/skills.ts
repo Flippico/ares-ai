@@ -15,8 +15,9 @@ export const visible = (text: string) =>
 
 export const isSerious = ({ worst }: SkillSummary) => worst === 'critical' || worst === 'high';
 
-// Above 0 means that the skill needs a look. An approval accepts what was found.
-export function urgency(skill: SkillSummary) {
+// The order in the list. From 2 on the skill needs a look, 1 is new with nothing serious found.
+// An approval accepts what was found.
+function urgency(skill: SkillSummary) {
   if (skill.state === 'approved' || skill.turnedOff) return 0;
   if (skill.worst === 'critical') return 4;
   if (skill.worst === 'high') return 3;
@@ -24,7 +25,8 @@ export function urgency(skill: SkillSummary) {
   return skill.state === 'new' ? 1 : 0;
 }
 
-export const needsLook = (skill: SkillSummary) => urgency(skill) > 0;
+export const needsLook = (skill: SkillSummary) => urgency(skill) > 1;
+export const isOnlyNew = (skill: SkillSummary) => urgency(skill) === 1;
 
 export function lookSummary(skills: SkillSummary[]) {
   const looks = skills.filter(needsLook).length;
@@ -52,6 +54,7 @@ export interface SkillGroup {
   title: string;
   skills: SkillSummary[];
   looks: number;
+  onlyNew: number;
 }
 
 export type Urgencies = Map<string, number>;
@@ -70,12 +73,13 @@ export function groupSkills(skills: SkillSummary[], urgencies: Urgencies): Skill
     const key = `${source.kind}:${source.label}`;
     let group = groups.get(key);
     if (!group) {
-      group = { key, title: sourceTitle(source), skills: [], looks: 0, source, top: 0 };
+      group = { key, title: sourceTitle(source), skills: [], looks: 0, onlyNew: 0, source, top: 0 };
       groups.set(key, group);
     }
     group.skills.push(skill);
     group.top = Math.max(group.top, highest);
-    if (now > 0) group.looks++;
+    if (needsLook(skill)) group.looks++;
+    if (isOnlyNew(skill)) group.onlyNew++;
   }
   const rank = ({ id }: SkillSummary) => urgencies.get(id) ?? 0;
   for (const group of groups.values()) {
@@ -89,9 +93,10 @@ export function groupSkills(skills: SkillSummary[], urgencies: Urgencies): Skill
   );
 }
 
+// Never covers a changed skill: a bad update would arrive that way, so each one is approved on its own page.
 export const approvalsFor = (skills: SkillSummary[]): Approval[] =>
   skills.flatMap((skill) =>
-    needsLook(skill) && !isSerious(skill) && skill.checksum !== null
+    isOnlyNew(skill) && skill.checksum !== null
       ? [{ id: skill.id, checksum: skill.checksum }]
       : [],
   );

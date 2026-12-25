@@ -21,6 +21,7 @@ import { cancelAll, reducedMotion, sweep } from '../motion';
 import { count, groupSkills, lookSummary } from '../skills';
 import type { Urgencies } from '../skills';
 import { DamageDetails } from './DamageDetails';
+import { NewSkills } from './NewSkills';
 import { Setting } from './Setting';
 import { SkillGroups } from './SkillGroups';
 import { SkillPage } from './SkillPage';
@@ -145,7 +146,7 @@ export function SkillCheck({
       )}
       <div hidden={onPage} ref={list}>
         <div className="view" aria-busy={scanning || (!value && error === undefined)}>
-          <FlpCard className="scanned">
+          <FlpCard className="scanned above">
             <span className="beam" ref={beam} aria-hidden="true">
               <span />
             </span>
@@ -168,6 +169,11 @@ export function SkillCheck({
                   </div>
                   <FlpButton onClick={scan}>Check again</FlpButton>
                 </div>
+                <NewSkills
+                  skills={value.skills}
+                  scanning={scanning}
+                  onApprove={(items) => thenFocusTitle(() => onApprove(items))}
+                />
                 <Setting
                   id="skill-checks"
                   label="Check skills when they start"

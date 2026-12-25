@@ -329,6 +329,7 @@ flp-badge {
 }
 
 .summary,
+.new-skills,
 .group-head,
 .skill-actions {
   display: flex;
@@ -342,7 +343,17 @@ flp-badge {
   border-top: 1px solid var(--flp-color-border-default);
 }
 
+.new-skills {
+  margin-top: 0.75rem;
+}
+
+/* The confirmation in the summary card opens over the list below it. */
+.above {
+  z-index: 1;
+}
+
 .summary flp-button,
+.new-skills flp-popconfirm,
 .group-head flp-popconfirm {
   flex: none;
 }

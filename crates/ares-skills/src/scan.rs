@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 use crate::finding::{Finding, Rule};
@@ -71,12 +71,14 @@ fn scan_text(
     is_main: bool,
     domains: &mut BTreeSet<String>,
 ) -> Vec<Finding> {
-    let hidden = hidden::find(text).into_iter();
-    let mut found: Vec<(Rule, usize)> = hidden.map(|at| (Rule::HiddenText, at)).collect();
-    let commands = exfiltration::joined_lines(text);
-    let sending = exfiltration::find(&commands).into_iter();
-    found.extend(sending.map(|at| (Rule::SecretExfiltration, at)));
-    found.extend(phrases::find(&commands));
+    let hidden = hidden::find(text);
+    let dangerous = hidden.dangerous.iter();
+    let mut found: Vec<(Rule, usize)> = dangerous.map(|at| (Rule::HiddenText, *at)).collect();
+    let first = hidden.harmless.first();
+    found.extend(first.map(|at| (Rule::InvisibleCharacters, *at)));
+    let risks = find_risks(text);
+    found.extend(find_split_words(text, &risks));
+    found.extend(risks);
     let mention = exfiltration::find_mention(text);
     found.extend(mention.map(|at| (Rule::SecretPath, at)));
     if is_main {
@@ -91,7 +93,35 @@ fn scan_text(
             found.push((Rule::OutsideLink, link.at));
         }
     }
-    located(file, text, found)
+    let mut findings = located(file, text, found);
+    for finding in &mut findings {
+        if finding.rule == Rule::InvisibleCharacters {
+            finding.count = Some(hidden.harmless.len());
+        }
+    }
+    findings
+}
+
+fn find_risks(text: &str) -> Vec<(Rule, usize)> {
+    let commands = exfiltration::joined_lines(text);
+    let sending = exfiltration::find(&commands).into_iter();
+    let sending = sending.map(|at| (Rule::SecretExfiltration, at));
+    sending.chain(phrases::find(&commands)).collect()
+}
+
+/// Invisible characters inside a word hide it from the other rules. What those rules only find
+/// without them was hidden on purpose.
+fn find_split_words(text: &str, risks: &[(Rule, usize)]) -> Vec<(Rule, usize)> {
+    let Some(cleaned) = hidden::cleaned(text) else {
+        return Vec::new();
+    };
+    let known = risks.iter().map(|(rule, at)| (*rule, cleaned.clean(*at)));
+    let known: HashSet<(Rule, usize)> = known.collect();
+    let risks = find_risks(&cleaned.text).into_iter();
+    let split = risks.filter(|risk| !known.contains(risk));
+    split
+        .map(|(_, at)| (Rule::HiddenText, cleaned.original(at)))
+        .collect()
 }
 
 fn scan_fields(text: &str) -> Vec<(Rule, usize)> {
@@ -130,6 +160,7 @@ fn located(file: &str, text: &str, mut found: Vec<(Rule, usize)>) -> Vec<Finding
             file: file.to_owned(),
             line,
             column: text.get(start..at).map_or(0, |lead| lead.chars().count()) as u32,
+            count: None,
         });
     }
     findings
