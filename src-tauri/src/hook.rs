@@ -4,6 +4,7 @@ mod control;
 mod damage;
 mod marker;
 mod masking;
+mod message;
 mod repair;
 mod report;
 
@@ -54,6 +55,8 @@ struct Request {
 
 #[derive(Deserialize)]
 struct Response {
+    #[serde(default)]
+    tool_input: Value,
     #[serde(default, alias = "tool_output")]
     tool_response: Value,
 }
@@ -162,14 +165,27 @@ fn check(
         events::TYPED_SKILL => control::check_typed_skill(&call, places, permit),
         events::BEFORE_TOOL => {
             let body: Request = serde_json::from_slice(input)?;
-            guard(&body.tool_input).or_else(|| control::check(&call, places, permit))
+            check_call(&call, &body.tool_input, places, permit)
         }
         events::AFTER_TOOL => {
-            let body = body_to_mask::<Response>(input, dir, permit)?;
+            let is_masking = is_masking(dir, permit);
+            let is_answer = message::is_answer(&call) && message::is_on(dir, permit);
+            let body: Option<Response> = match is_masking || is_answer {
+                true => serde_json::from_slice(input)?,
+                false => None,
+            };
             control::record(&call, dir);
             body.and_then(|body| {
                 let response = seen_by_model(app, body.tool_response);
-                mask(&call, response, dir)
+                let note = match is_answer {
+                    true => message::check_answer(&call, &body.tool_input, &response, dir),
+                    false => None,
+                };
+                let output = match is_masking {
+                    true => mask(&call, response, dir),
+                    false => None,
+                };
+                message::add_note(output, events::AFTER_TOOL, note)
             })
         }
         events::AFTER_FAILURE => {
@@ -183,6 +199,27 @@ fn check(
         return Ok(None);
     };
     Ok(answer::for_app(app, &call.hook_event_name, output))
+}
+
+/// A message can carry a placeholder: it can't replace anything, and the real value stays hidden.
+fn check_call(call: &Call, input: &Value, places: &Places, permit: &Permit) -> Option<Value> {
+    let rules = || control::check(call, places, permit);
+    if message::of(call).is_none() {
+        return guard(input).or_else(rules);
+    }
+    let found = message::check_sent(call, input, &places.data, permit);
+    if found.as_ref().is_some_and(is_denied) {
+        return found;
+    }
+    let rules = rules();
+    match rules.as_ref().is_some_and(is_denied) {
+        true => rules,
+        false => found.or(rules),
+    }
+}
+
+fn is_denied(output: &Value) -> bool {
+    output["hookSpecificOutput"]["permissionDecision"] == "deny"
 }
 
 /// Never blocks anything because of a license.
@@ -207,6 +244,11 @@ fn is_masking(dir: &Path, permit: &Permit) -> bool {
 }
 
 fn check_prompt(call: &Call, prompt: &str, dir: &Path, permit: &Permit) -> Option<Value> {
+    if message::is_on(dir, permit)
+        && let Some(from) = message::arrival(call, prompt)
+    {
+        return message::check_arrived(call, from, prompt, dir, permit);
+    }
     let findings = ares_detect::scan(prompt);
     if findings.is_empty() {
         return None;
@@ -227,9 +269,13 @@ fn prompt_output(findings: &[Finding], blocking: bool) -> Value {
     if !blocking {
         return json!({ "systemMessage": notice::warning(findings) });
     }
+    refuse_prompt(notice::refusal(findings))
+}
+
+fn refuse_prompt(reason: String) -> Value {
     json!({
         "decision": "block",
-        "reason": notice::refusal(findings),
+        "reason": reason,
         "hookSpecificOutput": {
             "hookEventName": events::PROMPT,
             "suppressOriginalPrompt": true

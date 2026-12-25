@@ -41,12 +41,34 @@ pub enum SourceKind {
     Command,
     Tool,
     Skill,
+    /// A message from one agent to another.
+    Message,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Source {
     pub kind: SourceKind,
     pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    Sent,
+    /// The result of an agent that the caller waited for.
+    Answered,
+    Arrived,
+}
+
+/// Who wrote to whom, and what was found. Never the text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Message {
+    pub step: Step,
+    /// Unknown for the main agent of a session.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// `secret`, `personal-data` or a rule such as `hidden-text`.
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +90,8 @@ pub struct Alert {
     /// Why a skill was blocked: `new`, `changed`, `new-finding`, `unchecked` or a rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
     /// The user has dealt with it. The log never decides this, see [`done`].
     #[serde(skip_deserializing)]
     pub done: bool,
@@ -89,6 +113,7 @@ impl Alert {
             source,
             findings,
             skill_reason: None,
+            message: None,
             done: false,
         }
     }
@@ -236,6 +261,7 @@ pub fn sample(id: &str) -> Alert {
         source: Source::default(),
         findings: ares_detect::scan("PESEL 44051401359"),
         skill_reason: None,
+        message: None,
         done: false,
     }
 }
@@ -440,6 +466,7 @@ mod tests {
         let exposed = serde_json::to_value(Action::Exposed).unwrap();
         assert_eq!(exposed, "exposed");
         assert!(value.get("skillReason").is_none());
+        assert!(value.get("message").is_none());
         let mut alert = sample("b");
         alert.action = Action::SkillBlocked;
         alert.skill_reason = Some("new".to_owned());

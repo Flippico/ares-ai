@@ -19,6 +19,10 @@
 - Can start at login, when you agree: at the first start, or in Settings.
 - Account in Settings: your plan, license and Mac, signing out, and taking Ares AI out of your AI tools. The license key shows only its end, and can be copied. A version without a license service shows none of this.
 - When the license doesn't allow checks, the app says that protection is off, why, and what to do. In the last seven days before protection would stop, it asks you to connect.
+- Checks messages between AI agents: the task of a subagent, messages to other agents, and reports. A message with a credential, hidden characters, a faked origin or an order to send secrets away is stopped, and the sender is told why. Less serious orders ask you first, where the tool can ask. Ares AI never approves or changes a message.
+- When another agent says that you approved something, the agent that reads it is told that only you can approve.
+- Alerts for these messages say who wrote to whom and what was found, never the text. A message from another agent is no longer called your prompt. The check has its own setting, on by default.
+- Codex encrypts most messages between its agents, so Ares AI often can't read them there. Reports from the background don't reach Ares AI in Kimi Code and opencode.
 - The first start lets you choose the tools to protect. Turning protection on again brings back the tools that were protected before.
 
 ## 0.4.0 (unreleased)

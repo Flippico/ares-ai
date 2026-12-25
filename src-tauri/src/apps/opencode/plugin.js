@@ -79,6 +79,8 @@ async function setup(ctx) {
         input.skills = []
         return
       }
+      const note = answer?.hookSpecificOutput?.additionalContext
+      if (note) input.text += `\n\n${note}`
       const kept = []
       for (const skill of input.skills ?? []) {
         const answer = await event("UserPromptExpansion", prompt, { command_name: skill.id })
@@ -135,9 +137,9 @@ async function setup(ctx) {
           : call.result,
       })
       const specific = answer?.hookSpecificOutput
-      const output = specific?.updatedToolOutput
-      if (!output) return
-      const note = specific.additionalContext
+      const note = specific?.additionalContext
+      if (!note) return
+      const output = specific.updatedToolOutput ?? (failed ? call.error : call.result)
       if (failed) {
         const { message, metadata } = output
         const fields = { message: `${message}\n\n${note}`, ...(metadata && { metadata }) }

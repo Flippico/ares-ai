@@ -24,6 +24,7 @@ pub struct Status {
     protection: Protection,
     blocking: bool,
     masking: bool,
+    messages: bool,
     claude_found: bool,
     hooks_disabled: bool,
 }
@@ -38,6 +39,7 @@ pub fn get_status() -> Result<Status, String> {
         protection: state.protection,
         blocking: config.blocking,
         masking: config.masking,
+        messages: config.messages,
         claude_found: places.claude.is_dir(),
         hooks_disabled: state.hooks_disabled,
     })

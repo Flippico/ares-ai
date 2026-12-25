@@ -50,6 +50,7 @@ pub struct Call {
     pub hook_event_name: String,
     pub session_id: Option<String>,
     agent_id: Option<String>,
+    agent_type: Option<String>,
     cwd: Option<String>,
     tool_name: Option<String>,
     tool_input: Option<Input>,
@@ -174,6 +175,11 @@ impl Call {
 
     pub fn tool(&self) -> &str {
         self.tool_name.as_deref().unwrap_or_default()
+    }
+
+    /// The agent that makes the call. Nothing for the main one.
+    pub fn agent(&self) -> Option<&str> {
+        self.agent_type.as_deref().or(self.agent_id.as_deref())
     }
 
     /// A skill or command that the user typed. The prompts of a service do not count.

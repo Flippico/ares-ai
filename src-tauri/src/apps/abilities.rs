@@ -21,6 +21,7 @@ pub struct Abilities {
     pub hide_failed_output: Ability,
     pub subagents: Ability,
     pub check_skills: Ability,
+    pub check_messages: Ability,
 }
 
 const EVERYTHING: Abilities = Abilities {
@@ -31,6 +32,7 @@ const EVERYTHING: Abilities = Abilities {
     hide_failed_output: Ability::Yes,
     subagents: Ability::Yes,
     check_skills: Ability::Yes,
+    check_messages: Ability::Yes,
 };
 
 impl AppId {
@@ -38,6 +40,8 @@ impl AppId {
         match self {
             Self::Claude => Abilities {
                 hide_failed_output: Ability::No,
+                // Not every message is known to pass a hook when it arrives.
+                check_messages: Ability::Partly,
                 ..EVERYTHING
             },
             Self::Codex => Abilities {
@@ -49,6 +53,8 @@ impl AppId {
                 // Only for commands. Other failed calls do not reach the hook.
                 hide_failed_output: Ability::Partly,
                 check_skills: Ability::No,
+                // Most of its models encrypt what they write to another agent.
+                check_messages: Ability::Partly,
                 ..EVERYTHING
             },
             Self::Kimi => Abilities {
@@ -58,6 +64,8 @@ impl AppId {
                 hide_failed_output: Ability::No,
                 // Only when the AI starts them, not when the user types their name.
                 check_skills: Ability::Partly,
+                // Only the start of a long answer, and no report from the background.
+                check_messages: Ability::Partly,
                 ..EVERYTHING
             },
             Self::Gemini => Abilities {
@@ -75,6 +83,8 @@ impl AppId {
                 // Not for commands in the background.
                 hide_output: Ability::Partly,
                 check_skills: Ability::Partly,
+                // Not for a report from the background.
+                check_messages: Ability::Partly,
                 ..EVERYTHING
             },
         }

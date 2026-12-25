@@ -6,7 +6,7 @@ use ares_policy::{Decision, TargetKind};
 use super::call::Call;
 use super::marker;
 use super::masking::Secret;
-use crate::alerts::{self, Action, Source, SourceKind};
+use crate::alerts::{self, Action, Message, Source, SourceKind};
 use crate::sessions::Session;
 
 /// Names masks and records alerts for one hook call. It works without a session file too: the
@@ -81,6 +81,28 @@ impl<'c> Reporter<'c> {
         if self.is_new(action, reason) {
             let mut alert = self.call.alert(self.source.clone(), action, Vec::new());
             alert.skill_reason = Some(reason.to_owned());
+            let _ = alerts::append(self.dir, &alert);
+        }
+    }
+
+    /// Records the first time in a session that this text is stopped or let through. The session
+    /// keeps a keyed hash of the text, and the alert nothing of it.
+    pub fn report_message(
+        &mut self,
+        action: Action,
+        message: Message,
+        findings: Vec<Finding>,
+        text: &str,
+    ) {
+        self.source = Source {
+            kind: SourceKind::Message,
+            name: self.call.tool().to_owned(),
+        };
+        let to = message.to.as_deref().unwrap_or_default();
+        let value = format!("{} {to} {text}", message.reason);
+        if self.is_new(action, &value) {
+            let mut alert = self.call.alert(self.source.clone(), action, findings);
+            alert.message = Some(message);
             let _ = alerts::append(self.dir, &alert);
         }
     }

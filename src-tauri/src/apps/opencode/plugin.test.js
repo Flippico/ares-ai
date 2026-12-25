@@ -130,6 +130,20 @@ test("replaces a blocked prompt and leaves out a blocked skill", async () => {
   assert.equal((await sent()).at(-1).command_name, "deploy")
 })
 
+test("adds a note without changing the text before it", async () => {
+  const hooks = await start()
+  await answer({ hookSpecificOutput: { additionalContext: "note" } })
+  const task = { sessionID: "s", prompt: { text: "a task" } }
+  await hooks.prompt(task)
+  assert.equal(task.prompt.text, "a task\n\nnote")
+
+  const content = [{ type: "text", text: "done" }]
+  const done = call({ tool: "subagent", input: {}, status: "completed", result: { output: "done", content } })
+  await hooks["execute.after"](done)
+  assert.equal(done.result.output, "done")
+  assert.deepEqual(done.result.content, [...content, { type: "text", text: "note" }])
+})
+
 test("continues when Ares AI is gone or answers nonsense", async () => {
   const hooks = await start()
   await writeFile(`${program}.out`, "{")

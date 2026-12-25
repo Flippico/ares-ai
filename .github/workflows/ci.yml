@@ -83,7 +83,7 @@ jobs:
           cargo check -p ares-ai 2>&1 | tee refused.txt
           grep "A release needs a way to sign in" refused.txt
       - if: ${{ !cancelled() }}
-        run: cargo test --release -p ares-detect --test speed -- --ignored --nocapture
+        run: cargo test --release -p ares-detect -p ares-skills --test speed -- --ignored --nocapture
       - if: ${{ !cancelled() }}
         run: npm run tauri build -- --bundles app
       - run: tar -czf ares-ai-macos.tar.gz -C target/release/bundle/macos "Ares AI.app"

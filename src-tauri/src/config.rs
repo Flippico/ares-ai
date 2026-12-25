@@ -16,6 +16,8 @@ pub struct Config {
     pub policy: bool,
     /// Whether skills are checked when they start.
     pub skill_checks: bool,
+    /// Whether messages between agents are checked.
+    pub messages: bool,
     /// Whether skills that are not approved are blocked. Otherwise they only cause a warning.
     pub skill_block: bool,
     /// The list of skills was shown once. Until then, only critical findings matter.
@@ -31,6 +33,7 @@ impl Default for Config {
             masking: true,
             policy: true,
             skill_checks: true,
+            messages: true,
             skill_block: false,
             skills_opened: false,
             startup_asked: false,
@@ -93,6 +96,7 @@ mod tests {
         assert!(config.blocking);
         assert!(config.masking);
         assert!(config.policy);
+        assert!(config.messages);
     }
 
     #[test]

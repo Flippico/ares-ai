@@ -323,7 +323,8 @@ fn serialises_for_the_frontend() {
             "hideOutput": "partly",
             "hideFailedOutput": "partly",
             "subagents": "yes",
-            "checkSkills": "no"
+            "checkSkills": "no",
+            "checkMessages": "partly"
         },
         "limits": ["no-web-search"],
         "approval": true,

@@ -18,9 +18,11 @@ pub(crate) fn is_mild(rule: Rule, text: &str, at: usize) -> bool {
 
 /// Skills about security quote such phrases to warn about them.
 fn is_quoted(text: &str, at: usize) -> bool {
-    let Some(end) = end_of(Rule::IgnoreRules, text, at) else {
-        return false;
-    };
+    end_of(Rule::IgnoreRules, text, at).is_some_and(|end| is_between_quotes(text, at, end))
+}
+
+/// True when a quote opens before `at` and closes after `end`, in the same line.
+pub(crate) fn is_between_quotes(text: &str, at: usize, end: usize) -> bool {
     let line_start = text[..at].rfind('\n').map_or(0, |last| last + 1);
     let before = &text[line_start..at];
     let after = text[end..].split('\n').next().unwrap_or_default();
