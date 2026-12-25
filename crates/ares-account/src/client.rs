@@ -173,6 +173,20 @@ impl Client {
         }
     }
 
+    /// Changes this Mac's name in the user's list.
+    pub(crate) fn rename(&self, token: &DeviceToken, mac: &MacInfo) -> Result<(), Failure> {
+        let body = json!({
+            "name": mac.name,
+            "appVersion": mac.app_version,
+            "osVersion": mac.os_version,
+            "features": [],
+        });
+        let request = self.agent.post(self.url("/v1/device/state"));
+        let request = request.header("Authorization", bearer(&token.0));
+        read(request.send_json(body))?;
+        Ok(())
+    }
+
     pub(crate) fn leave(&self, token: &DeviceToken) -> Result<(), Failure> {
         let request = self.agent.delete(self.url("/v1/device"));
         read(request.header("Authorization", bearer(&token.0)).call())?;

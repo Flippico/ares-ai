@@ -1,4 +1,4 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::client::Mac;
@@ -6,6 +6,7 @@ use crate::{Failure, KeyStore, MacInfo, Session, UserToken};
 
 /// The token is dropped when the user takes longer than this.
 const LONGEST_SIGN_IN: Duration = Duration::from_secs(10 * 60);
+const LONGEST_NAME: usize = 80;
 
 /// Gets the user's token. The browser sign-in will be one of these, once Amadeus supports it for
 /// apps: a return address on this Mac, `state`, PKCE and a code that works once.
@@ -62,13 +63,19 @@ struct Current {
 pub struct Account<K> {
     session: Session<K>,
     sign_in: Option<Box<dyn SignIn>>,
-    mac: MacInfo,
+    /// Asked only when it is needed, because macOS takes a moment to answer.
+    mac: LazyLock<MacInfo>,
     current: Mutex<Current>,
 }
 
 impl<K: KeyStore> Account<K> {
-    /// Without `sign_in`, this version can't sign anyone in.
-    pub fn new(session: Session<K>, sign_in: Option<Box<dyn SignIn>>, mac: MacInfo) -> Self {
+    /// Without `sign_in`, this version can't sign anyone in. `mac` names the model, not the
+    /// computer, because the name of a computer often holds the name of a person.
+    pub fn new(
+        session: Session<K>,
+        sign_in: Option<Box<dyn SignIn>>,
+        mac: fn() -> MacInfo,
+    ) -> Self {
         let current = Current {
             number: 0,
             step: Step::None,
@@ -77,7 +84,7 @@ impl<K: KeyStore> Account<K> {
         Self {
             session,
             sign_in,
-            mac,
+            mac: LazyLock::new(mac),
             current: Mutex::new(current),
         }
     }
@@ -86,8 +93,27 @@ impl<K: KeyStore> Account<K> {
         &self.session
     }
 
-    pub fn mac_name(&self) -> &str {
-        &self.mac.name
+    /// The name that the user chose, else the model.
+    pub fn mac_name(&self) -> String {
+        self.mac().name
+    }
+
+    pub fn rename_mac(&self, name: &str) -> Result<(), Failure> {
+        let name = name.trim();
+        let is_plain = !name.contains(|c: char| c.is_control() || matches!(c, '<' | '>'));
+        if !is_plain || !(1..=LONGEST_NAME).contains(&name.chars().count()) {
+            return Err(Failure::BadName);
+        }
+        let name = name.to_owned();
+        self.session.rename(&MacInfo { name, ..self.mac() })
+    }
+
+    fn mac(&self) -> MacInfo {
+        let mac = LazyLock::force(&self.mac).clone();
+        match self.session.name() {
+            Some(name) => MacInfo { name, ..mac },
+            None => mac,
+        }
     }
 
     pub fn can_sign_in(&self) -> bool {
@@ -197,7 +223,7 @@ impl<K: KeyStore> Account<K> {
 
     /// The license itself is read by the keeper, so a failure there can't undo the sign-in.
     fn register(&self, number: u64, user: UserToken) -> Result<(), Failure> {
-        let failure = match self.session.register(&user, &self.mac) {
+        let failure = match self.session.register(&user, &self.mac()) {
             Ok(()) => {
                 self.set(number, Step::None);
                 return Ok(());

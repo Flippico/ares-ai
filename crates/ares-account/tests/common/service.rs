@@ -15,6 +15,10 @@ pub const MAC: &str = "00000000-0000-0000-0000-000000000003";
 pub struct Answers {
     pub is_down: bool,
     pub is_removed: bool,
+    /// Something in between answers every request with this status and text.
+    pub proxy: Option<(u16, &'static str)>,
+    /// What the Mac calls itself.
+    pub name: String,
     pub needs_key: bool,
     /// The other Macs of the user. Two fill the license.
     pub macs: Vec<String>,
@@ -43,6 +47,8 @@ impl Service {
         let answers = Arc::new(Mutex::new(Answers {
             is_down: false,
             is_removed: false,
+            proxy: None,
+            name: String::new(),
             needs_key: false,
             macs: Vec::new(),
             license: json!({
@@ -79,6 +85,9 @@ impl Answers {
     fn answer(&mut self, request: &Request) -> (u16, Vec<u8>) {
         let line = request.line.trim_end_matches(" HTTP/1.1").to_owned();
         self.requests.push(line.clone());
+        if let Some((status, text)) = self.proxy {
+            return (status, text.as_bytes().to_vec());
+        }
         if self.is_down {
             return refusal(503, "service_unavailable");
         }
@@ -118,6 +127,7 @@ impl Answers {
                     .decode(body["publicKey"].as_str().unwrap())
                     .unwrap();
                 self.public_key = Some(key.try_into().unwrap());
+                self.name = body["name"].as_str().unwrap().to_owned();
                 (
                     200,
                     json!({ "id": MAC, "name": "x" }).to_string().into_bytes(),
@@ -131,6 +141,10 @@ impl Answers {
             "GET /v1/device/app-settings" if is_mac => (200, signed(&self.settings)),
             "GET /v1/app-settings" => (200, signed(&self.settings)),
             "GET /v1/device/events" if is_mac => (200, self.events.clone().into_bytes()),
+            "POST /v1/device/state" if is_mac => {
+                self.name = body["name"].as_str().unwrap().to_owned();
+                (204, Vec::new())
+            }
             "DELETE /v1/device" if is_mac => (204, Vec::new()),
             _ => refusal(401, "unauthorized"),
         }

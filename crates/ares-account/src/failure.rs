@@ -21,6 +21,8 @@ pub enum Failure {
     Suspended,
     #[error("Sign-in isn't available in this version yet.")]
     NoSignIn,
+    #[error("Use a name with 1 to 80 characters, without < or >.")]
+    BadName,
     #[error("The sign-in was cancelled.")]
     Cancelled,
     #[error("The Keychain could not be used ({0}).")]

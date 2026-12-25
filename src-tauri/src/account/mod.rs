@@ -55,7 +55,7 @@ pub fn start(app: &AppHandle, dir: Option<&Path>) -> io::Result<()> {
     };
     let session = Session::new(Client::new(url), Keychain::default(), dir, key);
     // The browser sign-in goes here as soon as Amadeus supports it.
-    let account = Arc::new(Account::new(session, None, system::mac()));
+    let account = Arc::new(Account::new(session, None, system::mac));
     let (wake, woken) = channel();
     let problem = Arc::default();
     keep(app.clone(), &account, &problem, woken)?;

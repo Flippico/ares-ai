@@ -2,12 +2,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ares_license::{Permit, PublicKey, Store, device_id, forget, now, save_device_id};
+use ares_license::{
+    Permit, PublicKey, Store, device_id, forget, now, read_file, remove_file, replace_file,
+    save_device_id,
+};
 
 use crate::client::{DeviceToken, Mac};
 use crate::events::Event;
 use crate::settings::SettingsStore;
 use crate::{AppSettings, Client, DeviceKey, Failure, KeyStore, MacInfo, UserToken, keeper};
+
+const NAME_FILE: &str = "device-name";
 
 /// Everything that this Mac does at the service.
 pub struct Session<K> {
@@ -54,6 +59,22 @@ impl<K: KeyStore> Session<K> {
 
     pub fn claim(&self, user: &UserToken, key: &str, replace: bool) -> Result<(), Failure> {
         self.client.claim(user, key, replace)
+    }
+
+    /// The name that the user gave this Mac.
+    pub fn name(&self) -> Option<String> {
+        let bytes = read_file(&self.dir.join(NAME_FILE)).ok()??;
+        String::from_utf8(bytes).ok()
+    }
+
+    /// Gives this Mac another name. On a signed-in Mac, the service has to know it first.
+    pub fn rename(&self, mac: &MacInfo) -> Result<(), Failure> {
+        if self.is_signed_in() {
+            let (_, token) = self.sign_in()?;
+            self.client.rename(&token, mac)?;
+        }
+        let _files = self.lock();
+        Ok(replace_file(&self.dir.join(NAME_FILE), mac.name.as_bytes())?)
     }
 
     /// Enters a key on a Mac that is signed in. Read the license again afterwards.
@@ -184,6 +205,7 @@ impl<K: KeyStore> Session<K> {
         let _files = self.lock();
         forget(&self.dir)?;
         self.settings_store().forget()?;
+        remove_file(&self.dir.join(NAME_FILE))?;
         self.keys.delete()
     }
 

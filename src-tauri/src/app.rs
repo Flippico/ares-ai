@@ -47,6 +47,7 @@ pub fn run() {
             account::commands::enter_license_key,
             account::commands::refresh_license,
             account::commands::remove_mac,
+            account::commands::set_device_name,
             account::commands::sign_out,
             account::commands::copy_license_key,
             account::commands::open_renew_page,

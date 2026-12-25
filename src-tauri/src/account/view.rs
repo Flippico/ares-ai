@@ -97,7 +97,7 @@ pub fn problem(failure: &Failure) -> Option<&'static str> {
         Failure::License(_) => Some("invalid"),
         Failure::Keychain(_) | Failure::Io(_) => Some("this-mac"),
         Failure::Refused { .. } | Failure::Unreadable | Failure::Suspended => Some("server"),
-        Failure::SignedOut | Failure::NoSignIn | Failure::Cancelled => None,
+        Failure::SignedOut | Failure::NoSignIn | Failure::Cancelled | Failure::BadName => None,
     }
 }
 
@@ -117,7 +117,7 @@ pub fn view(service: Option<&Service>) -> AccountView {
         can_sign_in,
         sign_in_problem: (!can_sign_in).then_some("not-in-this-version"),
         can_enter_key: matches!(phase, Phase::KeyNeeded | Phase::SignedIn),
-        device_name: Some(service.account.mac_name().to_owned()),
+        device_name: Some(service.account.mac_name()),
         macs: macs(&phase),
         refresh_problem: *problem.unwrap_or_else(PoisonError::into_inner),
         ..licensed(state(&phase), &session.permit(), &session.settings())

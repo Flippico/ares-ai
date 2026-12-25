@@ -28,7 +28,7 @@ impl SignIn for Never {
 fn account(service: &Service, sign_in: Option<Box<dyn SignIn>>) -> (Account<Memory>, TempDir) {
     let dir = tempdir().unwrap();
     let (session, _) = session(service, dir.path());
-    (Account::new(session, sign_in, mac()), dir)
+    (Account::new(session, sign_in, mac), dir)
 }
 
 fn sign_in(account: &Account<Memory>) {
@@ -125,4 +125,27 @@ fn says_when_this_mac_still_counts() {
     assert_eq!(account.phase(), Phase::SignedIn);
     assert_eq!(account.sign_out(true).unwrap(), SignOutOutcome::OnlyHere);
     assert_eq!(account.phase(), Phase::SignedOut);
+}
+
+#[test]
+fn sends_the_model_until_the_user_chooses_a_name() {
+    let service = Service::start();
+    let (account, _dir) = account(&service, Some(Box::new(AtOnce)));
+    sign_in(&account);
+    service.change(|answers| assert_eq!(answers.name, "Test Mac"));
+    account.rename_mac("  Studio ").unwrap();
+    assert_eq!(account.mac_name(), "Studio");
+    service.change(|answers| assert_eq!(answers.name, "Studio"));
+    for bad in ["", "  ", "<b>", "a\nb", &"x".repeat(81)] {
+        assert!(matches!(account.rename_mac(bad), Err(Failure::BadName)));
+    }
+    service.change(|answers| answers.is_down = true);
+    assert!(account.rename_mac("Desk").is_err());
+    assert_eq!(account.mac_name(), "Studio", "both sides keep the same name");
+    account.sign_out(true).unwrap();
+    assert_eq!(account.mac_name(), "Test Mac");
+    account.rename_mac("Desk").unwrap();
+    service.change(|answers| answers.is_down = false);
+    sign_in(&account);
+    service.change(|answers| assert_eq!(answers.name, "Desk"));
 }

@@ -14,7 +14,7 @@ The open app shows a notification and adds an alert for each finding. The same v
 
 If you used version 0.1 or 0.2, the app shows that protection needs a repair. Turn it on again to add the new hooks.
 
-**Your prompts, files and findings never leave your Mac.** Ares AI contacts only our own server, and only for your account, your license and the settings of the app. It sends the name of your Mac, the versions of macOS and Ares AI, and a public key. This is not connected yet: today Ares AI makes no network requests at all.
+**Your prompts, files and findings never leave your Mac.** Ares AI contacts only our own server, and only for your account, your license and the settings of the app. It sends the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. This is not connected yet: today Ares AI makes no network requests at all.
 
 Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 
@@ -172,7 +172,7 @@ In the last seven days before that, the app warns.
 
 Ares AI can start at login, so that the license is renewed also when you don't open it. It is off until you agree. Without it, the license is renewed only while Ares AI is open.
 
-This Mac signs in with its own key, which is in the login keychain and never leaves the Mac. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
+This Mac signs in with its own key, which is in the login keychain. Ares AI never sends it anywhere, and it isn't synchronised with iCloud. Moving to a new Mac or restoring a backup can still copy it. The stricter keychain that prevents this needs an app that is signed with a developer account; Ares AI will use it from then on. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
 
 Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
 
