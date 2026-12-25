@@ -26,7 +26,7 @@ export function AppProblem({ app, problem, ares }: { app: App; problem: Problem;
         {title}
       </h2>
       <p className="muted lead">{text}</p>
-      <section className="detail-section">
+      <section className={isRepair ? 'detail-section repair-section' : 'detail-section'}>
         {steps.length > 0 && (
           <>
             <h3>What to do</h3>

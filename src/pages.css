@@ -340,6 +340,18 @@ h3 + div > .list-note {
   margin-top: 0.125rem;
 }
 
+.quiet-box + .quiet-box {
+  margin-top: 0.75rem;
+}
+
+.app[data-narrow='false'] .repair-section {
+  margin-top: 1.5rem;
+}
+
+.repair-section > .skill-actions {
+  margin-top: 0;
+}
+
 .kept-note,
 .find-action {
   margin-top: 1.5rem;

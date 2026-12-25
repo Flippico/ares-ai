@@ -47,7 +47,7 @@ function maskRule({ masking }: Status, apps: App[]): [string, string] {
   const where = coverage(apps, 'hideOutput');
   if (where === 'none') return ['Keys and passwords are not hidden', 'Secrets are not hidden'];
   return where === 'some'
-    ? ['Keys and passwords are hidden, with some limits', 'Hidden, with limits']
+    ? ['Hidden, with some limits', 'Hidden, with limits']
     : ['Keys and passwords are hidden', 'Secrets are hidden'];
 }
 
