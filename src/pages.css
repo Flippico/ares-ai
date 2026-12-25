@@ -166,6 +166,8 @@ h3 + div > .list-note {
 
 /* Rows with a line between them */
 .found-rows {
+  box-sizing: border-box;
+  width: 100%;
   border-top: 1px solid var(--flp-color-border-default);
 }
 
@@ -334,6 +336,14 @@ h3 + div > .list-note {
   color: var(--flp-color-text-secondary);
 }
 
+.abilities p {
+  margin-top: 0.125rem;
+}
+
+.kept-note {
+  margin-top: 1.5rem;
+}
+
 .filter {
   padding: 0 0.5rem 0.25rem;
 }
@@ -460,7 +470,7 @@ h3 + div > .list-note {
   margin-top: 0.125rem;
 }
 
-.first-rows {
+:is(.first-rows, .first-apps) {
   margin-top: 1.5rem;
 }
 
@@ -506,6 +516,6 @@ h3 + div > .list-note {
   display: none;
 }
 
-[data-narrow='true'] :is(.features, .first-rows, .first-action) {
+[data-narrow='true'] :is(.features, .first-rows, .first-apps, .first-action) {
   margin-top: 1rem;
 }

@@ -34,7 +34,8 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
   const past = useRef<HTMLDivElement>(null);
   const query = search?.trim().toLowerCase() ?? '';
   // Only worth a menu when the alerts come from more than one app.
-  const apps = [...new Set(ares.alerts.value?.map(({ app }) => app))];
+  const seen = new Set(ares.alerts.value?.map(({ app }) => app));
+  const apps = ares.apps.value?.map(({ id }) => id).filter((id) => seen.has(id)) ?? [];
   const only = apps.length > 1 && filter !== undefined && apps.includes(filter) ? filter : undefined;
   const nameOf = namesOf(ares.apps.value);
   const inFilter = (items: Item[]) => (only ? items.filter((item) => item.apps.includes(only)) : items);

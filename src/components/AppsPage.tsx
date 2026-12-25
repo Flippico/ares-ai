@@ -137,7 +137,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
       {isOn ? (
         <WhatWorks {...app} />
       ) : (
-        <p className="muted section-action">
+        <p className="muted kept-note">
           Your rules and approvals are kept. They count again when you turn it on.
         </p>
       )}

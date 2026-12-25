@@ -1,7 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 
-import { coverage, isActive, isWorking, skillNote } from '../apps';
+import { coverage, isActive, skillNote } from '../apps';
 import { isDamaged } from '../damage';
 import { cancelAll, reducedMotion, sweep } from '../motion';
 import { thenFocusHeading } from '../nav';
@@ -172,9 +172,6 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
                 text={`Skills ${protection.isUnsure ? 'may not be' : 'aren’t'} checked when they start right now.`}
               />
             )}
-            {value?.enabled && apps.some(isWorking) && coverage(apps, 'checkSkills') !== 'all' && (
-              <Notice title="Not checked in every AI tool" text={skillNote(apps)} />
-            )}
             {query && (
               <span className="sr-only">{count(matches.length + rules.length, 'match', 'matches')}</span>
             )}
@@ -189,6 +186,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
                   looks={looks}
                   groups={groups}
                   rules={rules}
+                  note={skillNote(apps)}
                   skills={value.skills}
                   selected={isNarrow ? undefined : (skill?.id ?? rule?.key)}
                   isSearching={query !== ''}

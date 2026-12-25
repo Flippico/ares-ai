@@ -197,7 +197,7 @@ function FoundSkills({ ares, onLook, onDone }: SkillsProps) {
     if (hasNothing) onDone();
   }, [hasNothing, onDone]);
 
-  const title = isActive(ares.apps.value) ? 'Protection is on' : 'Your skills';
+  const title = isActive(ares.apps.value) ? ares.protection.title : 'Your skills';
   if (isLoading || hasNothing) {
     return (
       <Frame title={title} text={<p className="muted" role="status">Checking your skills</p>}>

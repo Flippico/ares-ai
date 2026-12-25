@@ -70,6 +70,8 @@ interface Props {
   looks: SkillSummary[];
   groups: SkillGroup[];
   rules: Entry[];
+  // Where a skill can't be stopped.
+  note: string;
   skills: SkillSummary[];
   selected?: string;
   isSearching: boolean;
@@ -79,7 +81,7 @@ interface Props {
 }
 
 export function SkillList(props: Props) {
-  const { looks, groups, rules, skills, selected, isSearching, isScanning, onOpen, onApprove } = props;
+  const { looks, groups, rules, note, skills, selected, isSearching, isScanning, onOpen, onApprove } = props;
   const onlyNew = skills.filter(isOnlyNew).length;
   const approvals = approvalsFor(skills);
   const shown = groups.reduce((sum, { size }) => sum + size, 0);
@@ -173,7 +175,7 @@ export function SkillList(props: Props) {
       {!isSearching && (
         <p className="muted small list-note">
           Skills that are built into an AI tool or come from a connected service have no files that Ares
-          AI can check.
+          AI can check. {note}
         </p>
       )}
     </>
