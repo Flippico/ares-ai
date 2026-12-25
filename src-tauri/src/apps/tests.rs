@@ -316,9 +316,9 @@ fn knows_what_each_app_means_for_protection() {
     };
     let expected = [
         Some(Standing::Working),
-        Some(Standing::NotRunning),
+        Some(Standing::NeedsApproval),
         Some(Standing::Working),
-        Some(Standing::Unsure),
+        Some(Standing::Damaged),
         Some(Standing::Off),
     ];
     assert_eq!(standings(), expected);
@@ -327,7 +327,7 @@ fn knows_what_each_app_means_for_protection() {
     settings["disableAllHooks"] = json!(true);
     fs::write(mac.file(AppId::Claude), settings.to_string()).unwrap();
     fs::remove_dir(&mac.places.opencode).unwrap();
-    assert_eq!(standings()[0], Some(Standing::NotRunning));
+    assert_eq!(standings()[0], Some(Standing::HooksOff));
     assert_eq!(standings()[4], None);
     fs::remove_file(&mac.exe).unwrap();
     assert_eq!(standings()[2], Some(Standing::Repair));

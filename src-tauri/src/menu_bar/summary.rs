@@ -1,7 +1,7 @@
 use ares_license::Decision;
 
 use crate::account::Offers;
-use crate::apps::Standing;
+use crate::apps::{AppId, Standing};
 
 const NOTHING_CHECKED: &str = "Nothing is checked. Your AI tools keep working.";
 
@@ -131,7 +131,7 @@ impl Summary {
         let mut hints = Vec::new();
         let mut actions = Vec::new();
         let state = if !facts.can_read_settings {
-            "Can’t read settings".to_owned()
+            "Your settings are damaged".to_owned()
         } else if found == 0 {
             "No AI tools found".to_owned()
         } else if wanted == 0 {
@@ -145,10 +145,8 @@ impl Summary {
             actions.push(Action::Repair);
             "Protection needs repair".to_owned()
         } else if working == 0 {
-            match facts.tools.iter().any(|(_, own)| is_unsure(*own)) {
-                true => "Protection may not work".to_owned(),
-                false => "Nothing is checked".to_owned(),
-            }
+            let mut problems = facts.tools.iter().filter_map(|(name, own)| problem(name, *own));
+            problems.next().unwrap_or_default()
         } else if let Some(day) = connect_by {
             hints.push(format!(
                 "Ares AI needs to connect by {day}, or protection stops."
@@ -259,8 +257,20 @@ pub fn off_text(decision: Decision) -> &'static str {
     }
 }
 
-fn is_unsure(standing: Standing) -> bool {
-    matches!(standing, Standing::Repair | Standing::Unsure)
+/// What is wrong with a tool, in the words of the window.
+fn problem(name: &str, standing: Standing) -> Option<String> {
+    Some(match standing {
+        Standing::Off | Standing::Working => return None,
+        Standing::NeedsApproval => format!("{name} needs your approval"),
+        Standing::HooksOff if name == AppId::Opencode.name() => {
+            format!("The Ares AI plugin is switched off in {name}")
+        }
+        Standing::HooksOff => format!("Hooks are switched off in {name}"),
+        Standing::Repair => format!("{name} needs repair"),
+        Standing::TooOld => format!("{name} is too old"),
+        Standing::Damaged => format!("The settings file of {name} is damaged"),
+        Standing::Unreadable => format!("Can’t read the settings of {name}"),
+    })
 }
 
 fn in_words(names: &[&str]) -> String {
@@ -318,10 +328,10 @@ mod tests {
 
     #[test]
     fn says_what_does_not_work() {
-        use Standing::{NotRunning, Off, Repair, Unsure, Working};
+        use Standing::{NeedsApproval, Off, Repair, Working};
         let review = [Action::Review];
         let lines = ["Protection is on for 1 of 2 tools", "1 thing needs you"];
-        let one = facts(&[Working, NotRunning]);
+        let one = facts(&[Working, NeedsApproval]);
         check(&one, Icon::NeedsYou, &lines, &review);
         let lines = [
             "Protection needs repair",
@@ -329,17 +339,33 @@ mod tests {
         ];
         let repair = facts(&[Repair, Repair, Off]);
         check(&repair, Icon::NotProtected, &lines, &[Action::Repair]);
-        let lines = ["Protection may not work", "1 thing needs you"];
-        let unsure = facts(&[Unsure, Off]);
-        check(&unsure, Icon::NotProtected, &lines, &review);
-        let lines = ["Nothing is checked", "1 thing needs you"];
-        let waiting = facts(&[NotRunning, Off]);
-        check(&waiting, Icon::NotProtected, &lines, &review);
+    }
+
+    #[test]
+    fn names_the_problem_when_no_tool_works() {
+        for (standing, problem) in [
+            (Standing::NeedsApproval, "Codex needs your approval"),
+            (Standing::HooksOff, "Hooks are switched off in Codex"),
+            (Standing::TooOld, "Codex is too old"),
+            (Standing::Damaged, "The settings file of Codex is damaged"),
+            (Standing::Unreadable, "Can’t read the settings of Codex"),
+        ] {
+            let facts = facts(&[Standing::Off, standing]);
+            let lines = [problem, "1 thing needs you"];
+            check(&facts, Icon::NotProtected, &lines, &[Action::Review]);
+        }
+        let mixed = facts(&[Standing::Repair, Standing::TooOld]);
+        let lines = ["Claude Code needs repair", "2 things need you"];
+        check(&mixed, Icon::NotProtected, &lines, &[Action::Review]);
+        let mut plugin = facts(&[]);
+        plugin.tools = vec![("opencode", Standing::HooksOff)];
+        let state = Summary::new(&plugin).state;
+        assert_eq!(state, "The Ares AI plugin is switched off in opencode");
     }
 
     #[test]
     fn counts_everything_that_needs_the_user() {
-        let mut facts = facts(&[Standing::Working, Standing::Unsure]);
+        let mut facts = facts(&[Standing::Working, Standing::TooOld]);
         facts.alerts = 2;
         facts.skills = 3;
         facts.license.connect_by = Some("Dec 23, 2026".to_owned());
@@ -424,7 +450,7 @@ mod tests {
     fn says_when_the_settings_are_damaged() {
         let mut facts = facts(&[Standing::Working]);
         facts.can_read_settings = false;
-        check(&facts, Icon::NeedsYou, &["Can’t read settings"], &[]);
+        check(&facts, Icon::NeedsYou, &["Your settings are damaged"], &[]);
     }
 
     #[test]

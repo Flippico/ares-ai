@@ -116,11 +116,12 @@ pub enum Protection {
 pub enum Standing {
     Off,
     Working,
-    /// Turned on, but nothing is checked: it is not approved, or its hooks are off.
-    NotRunning,
+    NeedsApproval,
+    HooksOff,
     Repair,
-    /// Its settings can't be read, or it is too old.
-    Unsure,
+    TooOld,
+    Damaged,
+    Unreadable,
 }
 
 pub struct State {
@@ -196,11 +197,14 @@ impl App {
     pub fn standing(&self) -> Option<Standing> {
         self.found.then(|| match self.protection {
             Protection::Off => Standing::Off,
-            Protection::Broken if self.error.is_some() => Standing::Unsure,
-            Protection::Broken => Standing::Repair,
-            Protection::TooOld => Standing::Unsure,
-            _ if self.hooks_disabled => Standing::NotRunning,
-            Protection::NeedsApproval => Standing::NotRunning,
+            Protection::Broken => match self.error_kind {
+                None => Standing::Repair,
+                Some(ErrorKind::Damaged) => Standing::Damaged,
+                Some(_) => Standing::Unreadable,
+            },
+            Protection::TooOld => Standing::TooOld,
+            _ if self.hooks_disabled => Standing::HooksOff,
+            Protection::NeedsApproval => Standing::NeedsApproval,
             Protection::On => Standing::Working,
         })
     }
