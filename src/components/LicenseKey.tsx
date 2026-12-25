@@ -77,7 +77,7 @@ export function LicenseKey({ ares, onBack, onDone }: Props) {
           spellCheck="false"
           autoCapitalize="characters"
           autoCorrect="off"
-          autoComplete="off"
+          autocomplete="off"
           value={key}
           onInput={(event) => {
             setKey(event.currentTarget.value);
