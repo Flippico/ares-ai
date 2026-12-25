@@ -34,7 +34,7 @@ export function Sidebar({ ares, nav, needs = 0, reviews = 0 }: Props) {
             <span className="sr-only">, {count(needs, 'item needs you', 'items need you')}</span>
           </span>
         )}
-        {page === 'skills' && reviews > 0 && <span className="muted small">{reviews} to review</span>}
+        {page === 'skills' && reviews > 0 && <span className="muted small nav-note">{reviews} to review</span>}
       </button>
     </li>
   );

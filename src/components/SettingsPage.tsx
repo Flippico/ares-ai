@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 
 import { ai } from '../ai';
+import type { Status } from '../api';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
+import { isActive } from '../protection';
 import type { Ares } from '../useAres';
 import { Icon } from './Icon';
 import { DetailPane, ListPane } from './Pane';
@@ -17,12 +19,12 @@ const sections = [
   {
     id: 'prompts',
     title: 'Your prompts',
-    text: `Ares AI checks each prompt before it goes to ${ai.model}.`,
+    text: `each prompt before it goes to ${ai.model}.`,
   },
   {
     id: 'files',
     title: 'Files and command output',
-    text: `Ares AI checks what ${ai.app} reads on this Mac.`,
+    text: `what ${ai.app} reads on this Mac.`,
   },
   { id: 'skills', title: 'Skills', text: 'What happens when a skill starts.' },
   {
@@ -106,6 +108,15 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
   }
 }
 
+// Says that something is checked only while it is.
+function leadOf({ id, text }: (typeof sections)[number], status?: Status) {
+  if (id !== 'prompts' && id !== 'files') return text;
+  if (!isActive(status)) return `When protection is on, Ares AI checks ${text}`;
+  return id === 'files' && !status?.masking
+    ? `When this is on, Ares AI checks ${text}`
+    : `Ares AI checks ${text}`;
+}
+
 interface Props {
   ares: Ares;
   nav: Nav;
@@ -122,7 +133,7 @@ export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         {section.title}
       </h2>
-      <p className="muted lead">{section.text}</p>
+      <p className="muted lead">{leadOf(section, ares.status.value)}</p>
       <Content id={section.id} ares={ares} />
     </DetailPane>
   );

@@ -20,7 +20,7 @@ export function Damaged({ ares, error, what, isPage = false }: Props) {
   const Heading = isPage ? 'h1' : 'h2';
 
   return (
-    <article>
+    <article className="damaged">
       <FlpBadge className="needs-badge" variant="warning">
         <span className="badge-content">
           <Icon name="warning" />
