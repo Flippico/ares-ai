@@ -2,6 +2,7 @@ import { alertText } from './alertText';
 import type { IconName } from './alertText';
 import type { Account, Alert, App, AppId, Skills, SkillSummary } from './api';
 import { canStop, isActive, namesOf, problemOf, problemText } from './apps';
+import { isMessage, needsUser as messageNeedsUser } from './messages';
 import { isOnlyRepair } from './protection';
 import { isHeld, isSerious, needsLook, skillIcon, visible } from './skills';
 import { mediumDate } from './when';
@@ -26,8 +27,11 @@ export interface Item {
 export const alertKey = (id: string) => `alert:${id}`;
 export const skillKey = (id: string) => `skill:${id}`;
 
-const needsUser = ({ action, findings, done }: Alert) =>
-  action === 'exposed' && findings.length > 0 && !done;
+// The menu bar counts these by the same rule.
+const needsUser = (alert: Alert) =>
+  isMessage(alert)
+    ? messageNeedsUser(alert)
+    : alert.action === 'exposed' && alert.findings.length > 0 && !alert.done;
 
 const isAboutSkill = ({ action }: Alert) => action === 'skill-blocked' || action === 'skill-warned';
 

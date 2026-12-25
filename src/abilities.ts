@@ -53,6 +53,16 @@ export const abilities: AbilityText[] = [
     no: () => 'What helper agents do is not checked.',
   },
   {
+    id: 'checkMessages',
+    title: 'Checks messages between agents',
+    no: (name) => `${name} encrypts these messages with most models, so Ares AI can’t read them.`,
+    partly: {
+      claude: 'When an agent sends one, and in answers. Not every message when it arrives.',
+      kimi: 'When an agent sends one, and in the first 2,000 characters of an answer. Not in reports from the background.',
+      opencode: 'When an agent sends one, and in answers. Not in reports from the background.',
+    },
+  },
+  {
     id: 'checkSkills',
     title: 'Stops skills you haven’t approved',
     no: (name, isScanned) =>

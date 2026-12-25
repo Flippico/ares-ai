@@ -14,6 +14,8 @@ export interface Abilities {
   subagents: Ability;
   // With 'no', the skills are only scanned.
   checkSkills: Ability;
+  // Messages from one agent to another.
+  checkMessages: Ability;
 }
 
 // An AI tool. In the data a "tool" is something that such an app calls.
@@ -69,18 +71,32 @@ export interface Alert {
   findings: Finding[];
   // 'new', 'changed', 'new-finding', 'unchecked' or the name of a rule.
   skillReason?: string | null;
+  // Only when the source is a message between agents.
+  message?: Message;
   // The user has dealt with it.
   done: boolean;
 }
 
+export interface Message {
+  // 'answered': the result of an agent that the caller waited for.
+  step: 'sent' | 'answered' | 'arrived';
+  // Null for the main agent, or when the name isn't known.
+  from: string | null;
+  to: string | null;
+  // 'secret', 'personal-data', 'unreadable' or a rule such as 'hidden-text'.
+  reason: string;
+}
+
 export interface Source {
-  kind: 'prompt' | 'file' | 'command' | 'tool' | 'skill';
+  kind: 'prompt' | 'file' | 'command' | 'tool' | 'skill' | 'message';
   name: string;
 }
 
 export interface Status {
   blocking: boolean;
   masking: boolean;
+  // Whether messages between agents are checked.
+  messages: boolean;
 }
 
 export type Choice = 'allow' | 'ask' | 'block';
@@ -278,6 +294,7 @@ export const setAppProtection = (ids: AppId[], on: boolean) =>
 export const showAppSettings = (id: AppId) => invoke<null>('show_app_settings', { id });
 export const setBlocking = (on: boolean) => invoke<Status>('set_blocking', { on });
 export const setMasking = (on: boolean) => invoke<Status>('set_masking', { on });
+export const setMessages = (on: boolean) => invoke<Status>('set_messages', { on });
 export const getPolicy = () => invoke<Policy>('get_policy');
 export const setPolicyEnabled = (on: boolean) => invoke<Policy>('set_policy_enabled', { on });
 export const setChoice = (target: Target, choice: Choice) =>

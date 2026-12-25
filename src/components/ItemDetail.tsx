@@ -6,6 +6,7 @@ import type { Item } from '../activity';
 import { explain, nextTime, stepsFor, tokenLinks } from '../advice';
 import type { Alert } from '../api';
 import { namesOf, problemOf } from '../apps';
+import { isMessage, messageTitle } from '../messages';
 import type { Nav } from '../nav';
 import { skillReasonText } from '../rules';
 import { count, sourceTitle, visible } from '../skills';
@@ -18,6 +19,7 @@ import { Facts } from './Facts';
 import type { Fact } from './Facts';
 import { Icon } from './Icon';
 import { ConnectButton } from './LicenseActions';
+import { MessageBody } from './MessageBody';
 
 function factsOf({ findings, source, project, at }: Alert, app: string) {
   const facts: Fact[] = [];
@@ -32,7 +34,7 @@ function factsOf({ findings, source, project, at }: Alert, app: string) {
       )),
     ]);
   }
-  const names = { command: 'Command', file: 'File', tool: 'Action', skill: 'Skill', prompt: '' };
+  const names = { command: 'Command', file: 'File', tool: 'Action', skill: 'Skill', prompt: '', message: 'Message' };
   if (source.name && source.kind !== 'prompt') {
     facts.push([names[source.kind], <code dir="ltr">{source.name}</code>]);
   }
@@ -218,10 +220,12 @@ export function ItemDetail(props: Props) {
         </FlpBadge>
       )}
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
-        <bdi>{item.title}</bdi>
+        <bdi>{item.alert && isMessage(item.alert) ? messageTitle(item.alert) : item.title}</bdi>
       </h2>
       {item.connectBefore ? (
         <ConnectBody before={item.connectBefore} ares={ares} />
+      ) : item.alert && isMessage(item.alert) ? (
+        <MessageBody alert={item.alert} needsUser={needsUser} ares={ares} onDone={props.onDone} />
       ) : item.alert ? (
         <AlertBody {...props} alert={item.alert} />
       ) : (

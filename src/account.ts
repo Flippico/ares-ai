@@ -141,7 +141,7 @@ export const leftOutTexts: Record<Feature, string> = {
 };
 
 const abilitiesOf: Record<Feature, (keyof Abilities)[]> = {
-  prompt_check: ['checkPrompts'],
+  prompt_check: ['checkPrompts', 'checkMessages'],
   prompt_blocking: [],
   masking: ['hideOutput', 'hideFailedOutput'],
   skill_scanner: ['checkSkills'],

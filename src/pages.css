@@ -232,6 +232,29 @@ h3 + div > .list-note {
   margin-right: -0.375rem;
 }
 
+.setting-text {
+  margin-top: 1.5rem;
+}
+
+.setting-text > p {
+  margin-top: 0.25rem;
+}
+
+.setting-text + .quiet-box {
+  margin-top: 1.5rem;
+}
+
+[data-narrow='true'] :is(.setting-text, .setting-text + .quiet-box) {
+  margin-top: 1rem;
+}
+
+.one-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .setting-row + :is(.quiet-box, .detail-section) {
   margin-top: 1.5rem;
 }

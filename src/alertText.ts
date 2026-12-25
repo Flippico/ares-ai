@@ -1,5 +1,6 @@
 import type { Alert, Finding } from './api';
 import type { NameOf } from './apps';
+import { isMessage, messageText } from './messages';
 import { isUnchecked, readable, splitPath, splitTool } from './describe';
 import { shortTime } from './when';
 
@@ -90,6 +91,10 @@ export function alertText(alert: Alert, nameOf: NameOf): Text {
     lineDetail: `${where}, ${shortTime(at)}`,
   });
 
+  if (isMessage(alert)) {
+    const own = messageText(alert, app);
+    return { ...own, lineTitle: own.title, lineDetail: `${own.lineDetail}, ${shortTime(at)}` };
+  }
   if (isUnchecked(alert)) {
     const title = `${origin} was not checked`;
     return text('info', title, `Too large or unreadable, ${by}`);

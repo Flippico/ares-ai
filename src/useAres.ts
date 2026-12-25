@@ -249,6 +249,7 @@ export function useAres() {
     showAppSettings: (id: AppId) => run(async () => void (await api.showAppSettings(id))),
     setBlocking: (on: boolean) => run(async () => setStatus({ value: await api.setBlocking(on) })),
     setMasking: (on: boolean) => run(async () => setStatus({ value: await api.setMasking(on) })),
+    setMessages: (on: boolean) => run(async () => setStatus({ value: await api.setMessages(on) })),
     // `leave` runs once the alerts are cleared, before they go from the list.
     clearHistory: (leave: () => Promise<void>) =>
       run(async () => {

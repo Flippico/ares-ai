@@ -30,6 +30,11 @@ const sections = [
     title: 'Files and command output',
     text: 'what your AI tools read on this Mac.',
   },
+  {
+    id: 'messages',
+    title: 'Messages between agents',
+    text: 'AI agents can start helpers and write to them.',
+  },
   { id: 'skills', title: 'Skills', text: 'What happens when a skill starts.' },
   {
     id: 'rules',
@@ -43,6 +48,37 @@ const Box = ({ title, children }: { title: string; children: ReactNode }) => (
     <strong>{title}</strong>
     <p className="muted">{children}</p>
   </div>
+);
+
+const checks = [
+  {
+    title: 'Blocked',
+    text: 'Keys and passwords, hidden text, messages that pretend to come from you, and orders to send secrets away.',
+  },
+  {
+    title: 'Asks you first',
+    text: 'Orders to ignore rules, hide something from you, or download and run a program. Only Claude Code and opencode can ask. The other tools block the message.',
+  },
+  {
+    title: 'Let through',
+    text: 'Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data.',
+  },
+];
+
+const MessageChecks = ({ apps }: { apps?: App[] }) => (
+  <>
+    {checks.map(({ title, text }) => (
+      <div className="setting-text" key={title}>
+        <strong>{title}</strong>
+        <p className="muted">{text}</p>
+      </div>
+    ))}
+    <Box title="Not found every time">
+      Dangerous instructions in friendly words, and messages that an agent leaves in a file.
+      {apps?.some(({ id, found }) => id === 'codex' && found) &&
+        ' With most models, Ares AI can’t read messages in Codex.'}
+    </Box>
+  </>
 );
 
 function shown<T>({ value, error }: Loaded<T>, problem: ReactNode, content: (value: T) => ReactNode) {
@@ -131,6 +167,19 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
           )}
         </>
       ));
+    case 'messages':
+      return shown(status, statusProblem, ({ messages }) => (
+        <>
+          <SettingRow
+            title="Check messages between agents"
+            help="When this is off, these messages go through without a check."
+            checked={messages}
+            isLeftOut={isMissing('prompt_check')}
+            onChange={ares.setMessages}
+          />
+          {!isMissing('prompt_check') && <MessageChecks apps={ares.apps.value} />}
+        </>
+      ));
     case 'skills':
       return shown(skills, <SkillsProblem ares={ares} />, (value) => (
         <>
@@ -166,12 +215,20 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
 const featuresOf: Partial<Record<(typeof sections)[number]['id'], Feature[]>> = {
   prompts: ['prompt_check', 'prompt_blocking'],
   files: ['masking'],
+  messages: ['prompt_check'],
   skills: ['skill_scanner'],
 };
 
 // Says that something is checked only while it is.
 function leadOf({ id, text }: (typeof sections)[number], status?: Status, apps?: App[], account?: Account) {
   const missing = featuresOf[id]?.find((feature) => isLeftOut(account, feature));
+  if (id === 'messages') {
+    if (missing) return `${text} Your plan doesn’t include checking these messages.`;
+    if (!isActive(apps)) return `${text} When protection is on, Ares AI checks these messages where the tool allows it.`;
+    return status?.messages && coverage(apps ?? [], 'checkMessages') !== 'none'
+      ? `${text} Ares AI checks these messages where the tool allows it.`
+      : `${text} These messages aren’t checked right now.`;
+  }
   if (missing) return leftOutTexts[missing];
   if (id !== 'prompts' && id !== 'files') return text;
   if (!isActive(apps)) return `When protection is on, Ares AI checks ${text}`;

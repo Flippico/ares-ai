@@ -19,6 +19,7 @@
 - Can start at login, when you agree: at the first start, or in Settings.
 - Account in Settings: your plan, license and Mac, signing out, and taking Ares AI out of your AI tools. The license key shows only its end, and can be copied. A version without a license service shows none of this.
 - When the license doesn't allow checks, the app says that protection is off, why, and what to do. In the last seven days before protection would stop, it asks you to connect.
+- Messages between agents have their own alerts, a row in the overview and a switch in Settings. A dangerous message stays open until you mark it as done. The app says where a tool doesn't let Ares AI check them.
 - The first start lets you choose the tools to protect. Turning protection on again brings back the tools that were protected before.
 
 ## 0.4.0 (unreleased)

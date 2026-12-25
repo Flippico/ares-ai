@@ -1,4 +1,5 @@
 import type { Alert } from './api';
+import { foundInMessage, isMessage, messageTitle } from './messages';
 import { skillReasonText } from './rules';
 
 export const isUnchecked = ({ action, findings }: Alert) =>
@@ -43,6 +44,11 @@ function origin({ kind, name }: Alert['source']) {
 }
 
 export function announcement(alert: Alert, app: string) {
+  if (isMessage(alert)) {
+    const found = foundInMessage(alert);
+    const where = `in ${app}${alert.project && `, project ${alert.project}`}`;
+    return `${messageTitle(alert)} ${where}${found && `: ${found}`}.`;
+  }
   const place = ` in ${app}${alert.project && `, project ${alert.project}`}, ${origin(alert.source)}`;
   if (isUnchecked(alert)) {
     return `Not checked${place}: too large to check, so nothing in it was hidden.`;

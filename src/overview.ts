@@ -45,6 +45,12 @@ function promptRule({ blocking }: Status, apps: App[]): [string, string] {
     : ['Sent with a warning if they contain sensitive data', 'You get a warning'];
 }
 
+function messageRule({ messages }: Status, apps: App[]): [string, string] {
+  const where = coverage(apps, 'checkMessages');
+  if (!messages || where === 'none') return ['Not checked', 'Not checked'];
+  return where === 'some' ? PARTLY : ['Secrets and tricks are blocked', 'Secrets and tricks are blocked'];
+}
+
 function maskRule({ masking }: Status, apps: App[]): [string, string] {
   if (!masking) return ['Not checked', 'Not checked'];
   const where = coverage(apps, 'hideOutput');
@@ -148,6 +154,13 @@ export function overviewRows({ status, policy, skills, alerts, apps, leftOut }: 
     row('output', 'Command output', maskRule(status, apps), { page: 'settings', item: 'files' }, (each) =>
       (each.source.kind === 'command' || each.source.kind === 'tool') && isContent(each),
     ),
+    row(
+      'messages',
+      'Messages between agents',
+      messageRule(status, apps),
+      { page: 'settings', item: 'messages' },
+      (each) => each.source.kind === 'message',
+    ),
   ] as const;
   const uses = [
     {
@@ -168,10 +181,15 @@ export function overviewRows({ status, policy, skills, alerts, apps, leftOut }: 
       source.kind === 'tool' && splitTool(source.name) === undefined,
     ),
   ] as const;
-  const [prompts, files, output] = sees;
+  const [prompts, files, output, messages] = sees;
   const [skillRow, ...groups] = uses;
   return {
-    sees: [inPlan(prompts, 'prompt_check'), inPlan(files, 'masking'), inPlan(output, 'masking')],
+    sees: [
+      inPlan(prompts, 'prompt_check'),
+      inPlan(files, 'masking'),
+      inPlan(output, 'masking'),
+      inPlan(messages, 'prompt_check'),
+    ],
     uses: [inPlan(skillRow, 'skill_scanner'), ...groups],
   };
 }

@@ -118,6 +118,10 @@
   line-height: 1.1875rem;
 }
 
+.app[data-narrow='false'] .overview-head[data-choice='true'] + .line .line-heading {
+  padding-top: 0.6875rem;
+}
+
 [data-narrow='true'] .line-heading {
   padding-block: 0.375rem 0.25rem;
   color: var(--flp-color-text-secondary);
