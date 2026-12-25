@@ -12,6 +12,7 @@ tauri-build.workspace = true
 [dependencies]
 aho-corasick.workspace = true
 ares-detect.workspace = true
+ares-license.workspace = true
 ares-policy.workspace = true
 ares-skills.workspace = true
 hmac.workspace = true

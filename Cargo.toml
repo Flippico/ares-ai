@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/ares-detect", "crates/ares-policy", "crates/ares-skills", "src-tauri"]
+members = [
+    "crates/ares-detect",
+    "crates/ares-license",
+    "crates/ares-policy",
+    "crates/ares-skills",
+    "src-tauri",
+]
 
 [workspace.package]
 version = "0.4.0"
@@ -11,8 +17,11 @@ publish = false
 [workspace.dependencies]
 aho-corasick = "1.1"
 ares-detect = { path = "crates/ares-detect" }
+ares-license = { path = "crates/ares-license" }
 ares-policy = { path = "crates/ares-policy" }
 ares-skills = { path = "crates/ares-skills" }
+base64 = "0.23"
+ed25519-dalek = "3"
 hmac = "0.13"
 regex = "1.13"
 serde = { version = "1", features = ["derive"] }
@@ -24,6 +33,7 @@ tauri-plugin-notification = "2.8"
 tauri-plugin-single-instance = "2.5"
 tempfile = "3"
 thiserror = "2"
+time = { version = "0.3", features = ["parsing"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

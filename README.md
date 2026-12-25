@@ -143,6 +143,29 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 
 If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when opened from Finder, and it uses `~/.claude` instead.
 
+## License
+
+The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service.
+
+**This check is not connected yet.** `crates/ares-license` answers the question, but nothing in the app or the hook stops because of it.
+
+| Answer | When |
+| --- | --- |
+| Allowed | The license is active and was read in the last 30 days |
+| Ended, suspended, not started | As the service or the dates say |
+| Too long offline | The app must read the license again |
+| No license | Nobody signed in on this Mac |
+| Damaged | The files were changed, are for another Mac, or need a newer version of the app |
+
+`license.json` holds the license as the service sent it. `license-seen` holds the latest time that Ares AI saw, saved at most once an hour, so a clock that is set back doesn't extend a license. This can't be noticed on the Mac:
+
+- A clock that is set back by up to an hour, or again and again. The time then stands still.
+- Older copies of both files together with a clock that is set back
+- A changed app, or a hook that was removed from Claude Code
+- A license that was suspended while the Mac has no contact, for up to 30 days
+
+Two settings belong to a build, `ARES_API_URL` and `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64). A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them. CI sets it for tags that start with `v` and takes both values from the variables of the repository.
+
 ## Development
 
 Needs Node 24, Rust 1.92 or newer and the Xcode command line tools.
@@ -155,6 +178,7 @@ npm run tauri dev
 | Path | What it is |
 | --- | --- |
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
+| `crates/ares-license` | Checks the signed license and decides whether Ares AI may run. No network. |
 | `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
 | `crates/ares-skills` | Checksum and findings of one skill. Reads its folder, nothing else. |
 | `src-tauri` | The app and the hook, one binary. |

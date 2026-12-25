@@ -43,6 +43,9 @@ export function SettingsPage({ ares, nav, isNarrow }: { ares: Ares; nav: Nav; is
           </FlpButton>
         </div>
       </FlpCard>
+      {ares.status.value?.licenseChecked === false && (
+        <p className="muted">This is a development build. It runs without a license check.</p>
+      )}
     </>
   );
 }
