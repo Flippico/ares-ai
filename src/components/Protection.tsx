@@ -3,8 +3,11 @@ import { FlpCard } from '@flippico/design-system/card';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { Status } from '../api';
+import { describeDamage, isDamaged } from '../damage';
+import type { Damage } from '../damage';
 import type { Loaded } from '../loaded';
 import { cancelAll, fade, reducedMotion, sweep, wipe } from '../motion';
+import { DamageDetails } from './DamageDetails';
 import { Setting } from './Setting';
 import { StatusGlyph } from './StatusGlyph';
 import type { GlyphState } from './StatusGlyph';
@@ -13,10 +16,21 @@ interface View {
   state: GlyphState;
   title: string;
   text?: string;
+  damage?: Damage;
   action?: { label: string; on?: boolean };
 }
 
 function describe({ value: status, error }: Loaded<Status>): View {
+  if (isDamaged(error)) {
+    const damage = describeDamage(error, 'settings');
+    return {
+      state: 'attention',
+      title: damage.title,
+      text: damage.text,
+      damage,
+      action: { label: 'Use safe settings' },
+    };
+  }
   if (error !== undefined) {
     return {
       state: 'attention',
@@ -94,14 +108,23 @@ function leave(from: View, to: View, running?: Leaving): Leaving | undefined {
 interface Props {
   status: Loaded<Status>;
   onRetry: () => Promise<boolean>;
+  onReset: () => Promise<boolean>;
   onProtection: (on: boolean) => Promise<boolean>;
   onBlocking: (on: boolean) => Promise<boolean>;
   onMasking: (on: boolean) => Promise<boolean>;
 }
 
-export function Protection({ status, onRetry, onProtection, onBlocking, onMasking }: Props) {
+export function Protection({
+  status,
+  onRetry,
+  onReset,
+  onProtection,
+  onBlocking,
+  onMasking,
+}: Props) {
   const view = describe(status);
-  const { state, title, text, action } = view;
+  const { state, title, text, damage, action } = view;
+  const heading = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(view);
   const [leaving, setLeaving] = useState<Leaving>();
   const cover = useRef<HTMLDivElement>(null);
@@ -132,15 +155,27 @@ export function Protection({ status, onRetry, onProtection, onBlocking, onMaskin
     };
   }, [leaving]);
 
+  // The same place then holds a button that turns protection on or off, so focus moves to the heading.
+  const reset = async () => {
+    if (await onReset()) heading.current?.focus();
+  };
+
   return (
     <FlpCard className="scanned">
-      {leaving?.beam && <span className="beam" ref={beam} aria-hidden="true" />}
+      {leaving?.beam && (
+        <span className="beam" ref={beam} aria-hidden="true">
+          <span />
+        </span>
+      )}
       <div className="hero">
         <div className="hero-status">
           <StatusGlyph state={state} />
           <div className="grow" role="status">
-            <h1>{title}</h1>
+            <h1 ref={heading} tabIndex={-1}>
+              {title}
+            </h1>
             {text && <p className="muted">{text}</p>}
+            {damage && <DamageDetails more={damage.more} file={damage.file} />}
           </div>
           {leaving && (
             <div className="leaving" ref={cover} aria-hidden="true">
@@ -154,8 +189,12 @@ export function Protection({ status, onRetry, onProtection, onBlocking, onMaskin
         </div>
         {action && (
           <FlpButton
-            variant={action.on ? 'primary' : 'default'}
-            onClick={() => void (action.on === undefined ? onRetry() : onProtection(action.on))}
+            key={damage ? 'reset' : 'action'}
+            variant={action.on || damage ? 'primary' : 'default'}
+            onClick={() => {
+              if (damage) void reset();
+              else void (action.on === undefined ? onRetry() : onProtection(action.on));
+            }}
           >
             {action.label}
           </FlpButton>

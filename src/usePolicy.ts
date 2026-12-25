@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { getPolicy } from './api';
 import type { Policy } from './api';
+import { isDamaged } from './damage';
 import { settle } from './loaded';
 import type { Loaded } from './loaded';
 
@@ -26,9 +27,8 @@ export function usePolicy() {
   const changePolicy = useCallback(
     async (task: () => Promise<Policy>) => {
       const next = await enqueue(task);
-      if (next.error !== undefined) return next.error;
-      setPolicy(next);
-      return '';
+      if (next.error === undefined || isDamaged(next.error)) setPolicy(next);
+      return next.error ?? '';
     },
     [enqueue],
   );

@@ -27,16 +27,18 @@ const sweepTiming = (duration: string) => ({
   easing: token('--ease-in-out'),
 });
 
-export const sweep = (beam: HTMLElement, duration: string) => [
-  beam.animate(
-    [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }],
-    sweepTiming(duration),
-  ),
-  beam.animate(
-    [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }],
-    { duration: ms(duration) },
-  ),
-];
+// The beam element stays put and clips. Its child, as wide as the beam's whole path, moves.
+export const sweep = (beam: HTMLElement, duration: string) =>
+  [...beam.children].flatMap((line) => [
+    line.animate(
+      [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }],
+      sweepTiming(duration),
+    ),
+    line.animate(
+      [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }],
+      { duration: ms(duration) },
+    ),
+  ]);
 
 // Uncovers what lies under `cover`, exactly where the beam is.
 export function wipe(cover: HTMLElement, beam: HTMLElement, duration: string) {

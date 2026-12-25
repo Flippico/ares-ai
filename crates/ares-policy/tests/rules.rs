@@ -110,7 +110,7 @@ fn matches_a_subcommand_after_options() {
 }
 
 #[test]
-fn the_deepest_folder_wins_and_then_the_stricter_rule() {
+fn the_closest_folder_decides_except_for_files_protected_everywhere() {
     let rules = Rules::new(vec![
         folder("/home/.ssh", Choice::Block),
         folder("/home/.ssh/public", Choice::Ask),
@@ -118,7 +118,8 @@ fn the_deepest_folder_wins_and_then_the_stricter_rule() {
     ]);
     let read = |path: &str| choice(rules.files("Read", &[path.to_owned()], false));
     assert_eq!(read("/home/.SSH/id"), Some(Choice::Block));
-    assert_eq!(read("/home/.ssh/public/a"), Some(Choice::Ask));
+    assert_eq!(read("/home/.ssh/public/b"), Some(Choice::Ask));
+    assert_eq!(read("/home/.ssh/public/a"), Some(Choice::Block));
     assert_eq!(read("/x/public/a"), Some(Choice::Block));
     assert_eq!(read("/home/.sshd"), None);
     let both = ["/tmp/link".to_owned(), "/home/.ssh/id".to_owned()];
@@ -258,7 +259,8 @@ fn an_allowed_folder_does_not_open_a_file_that_is_protected_everywhere() {
 #[test]
 fn compares_paths_like_a_mac() {
     assert!(is_inside("/Users/Me/.SSH", "/users/me/.ssh/"));
-    assert!(is_inside("/System/Volumes/Data/Users/me/.ssh/id", "/Users/me/.ssh"));
+    let on_data_volume = "/System/Volumes/Data/Users/me/.ssh/id";
+    assert!(is_inside(on_data_volume, "/Users/me/.ssh"));
     assert!(is_inside("/a", "/"));
     assert!(!is_inside("/users/me/.sshd", "/users/me/.ssh"));
 }

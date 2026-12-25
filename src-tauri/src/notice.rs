@@ -41,6 +41,12 @@ pub fn exposure(findings: &[Finding]) -> String {
     )
 }
 
+pub const DAMAGED_CONFIG: &str = "Ares AI cannot read its settings, so the default settings \
+    apply. Prompts with sensitive data are not blocked. Open Ares AI to reset them.";
+
+pub const DAMAGED_RULES: &str = "Ares AI cannot read your rules for skills and tools, so only the \
+    starting rules apply. What you blocked is not blocked now. Open Ares AI to reset them.";
+
 /// Describes what a rule is about. `name` and `service` must be cleaned already.
 pub fn subject(decision: &Decision, service: &str, name: &str) -> String {
     if decision.unclear {

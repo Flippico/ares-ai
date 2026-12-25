@@ -26,27 +26,28 @@ impl Default for Config {
     }
 }
 
+/// On an error, the hook continues with the defaults and says so.
 pub fn load(dir: &Path) -> io::Result<Config> {
-    match files::read_if_exists(&dir.join(FILE))? {
-        Some(bytes) => Ok(serde_json::from_slice(&bytes)?),
-        None => Ok(Config::default()),
-    }
-}
-
-/// The hook falls back to the defaults on an unreadable config; the app repairs the file.
-pub fn load_or_reset(dir: &Path) -> io::Result<Config> {
-    if let Ok(config) = load(dir) {
-        return Ok(config);
-    }
-    let config = Config::default();
-    save(dir, config)?;
-    Ok(config)
+    files::read_json(&dir.join(FILE))
 }
 
 pub fn update(dir: &Path, change: impl FnOnce(&mut Config)) -> io::Result<()> {
-    let mut config = load_or_reset(dir)?;
+    // Damage hides what the user chose, so the stricter choice applies.
+    let after_damage = Config {
+        blocking: true,
+        ..Config::default()
+    };
+    let mut config = files::read_json_to_change(&dir.join(FILE), after_damage)?;
     change(&mut config);
     save(dir, config)
+}
+
+/// Keeps a copy of a damaged file, and leaves any other file as it is.
+pub fn reset_damaged(dir: &Path) -> io::Result<()> {
+    match load(dir) {
+        Err(error) if files::is_damaged(&error) => update(dir, |_| {}),
+        _ => Ok(()),
+    }
 }
 
 pub fn save(dir: &Path, config: Config) -> io::Result<()> {
@@ -106,11 +107,44 @@ mod tests {
     }
 
     #[test]
-    fn resets_a_corrupt_file() {
+    fn a_change_keeps_a_copy_of_a_damaged_file() {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join(FILE), "{oops").unwrap();
-        assert!(load(dir.path()).is_err());
-        assert!(!load_or_reset(dir.path()).unwrap().blocking);
-        assert!(load(dir.path()).is_ok());
+        let error = load(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("config.json is damaged"));
+        assert!(!error.contains("oops"));
+        update(dir.path(), |config| config.masking = false).unwrap();
+        let config = load(dir.path()).unwrap();
+        assert!(config.blocking);
+        assert!(!config.masking);
+        let copy = fs::read_to_string(dir.path().join("config.json.damaged"));
+        assert_eq!(copy.unwrap(), "{oops");
+    }
+
+    #[test]
+    fn a_reset_takes_the_strict_settings() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(FILE), "").unwrap();
+        reset_damaged(dir.path()).unwrap();
+        let expected = Config {
+            blocking: true,
+            masking: true,
+            policy: true,
+        };
+        assert_eq!(load(dir.path()).unwrap(), expected);
+        assert!(dir.path().join("config.json.damaged").exists());
+    }
+
+    #[test]
+    fn a_reset_leaves_other_files_alone() {
+        let dir = tempdir().unwrap();
+        reset_damaged(dir.path()).unwrap();
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+        let healthy = r#"{ "blocking": false }"#;
+        fs::write(dir.path().join(FILE), healthy).unwrap();
+        reset_damaged(dir.path()).unwrap();
+        let after = fs::read_to_string(dir.path().join(FILE)).unwrap();
+        assert_eq!(after, healthy);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::alerts::{self, Alert};
 use crate::claude::{self, Protection};
 use crate::config;
+use crate::files;
 use crate::paths;
 use crate::policy::{self, Places, Policy};
 
@@ -26,7 +27,7 @@ pub struct Status {
 
 #[tauri::command(async)]
 pub fn get_status() -> Result<Status, String> {
-    let config = config::load_or_reset(&data_dir()?).map_err(storage_error)?;
+    let config = config::load(&data_dir()?).map_err(storage_error)?;
     let claude_dir = claude_dir()?;
     let state = claude::inspect(&claude_dir, &current_exe()?).map_err(|e| e.to_string())?;
     Ok(Status {
@@ -64,7 +65,7 @@ pub fn set_masking(on: bool) -> Result<Status, String> {
 
 #[tauri::command(async)]
 pub fn get_policy() -> Result<Policy, String> {
-    policy::read(&places()?).map_err(|e| e.to_string())
+    policy::read(&places()?).map_err(policy_error)
 }
 
 #[tauri::command(async)]
@@ -75,8 +76,16 @@ pub fn set_policy_enabled(on: bool) -> Result<Policy, String> {
 
 #[tauri::command(async)]
 pub fn set_choice(target: Target, choice: Choice) -> Result<Policy, String> {
-    policy::set_choice(&places()?, target, choice).map_err(|e| e.to_string())?;
+    policy::set_choice(&places()?, target, choice).map_err(policy_error)?;
     get_policy()
+}
+
+/// Replaces damaged settings and rules by safe ones, and keeps a copy of each damaged file.
+#[tauri::command(async)]
+pub fn reset_damaged() -> Result<(), String> {
+    let dir = data_dir()?;
+    config::reset_damaged(&dir).map_err(storage_error)?;
+    policy::reset_damaged(&dir).map_err(storage_error)
 }
 
 #[tauri::command(async)]
@@ -111,6 +120,42 @@ fn current_exe() -> Result<PathBuf, String> {
     exe.map_err(|_| "Ares AI could not find its own location.".to_owned())
 }
 
+fn policy_error(error: policy::Error) -> String {
+    match error {
+        policy::Error::Io(error) => storage_error(error),
+        other => other.to_string(),
+    }
+}
+
+/// The interface offers a reset when the text starts with `damaged: `.
 fn storage_error(error: io::Error) -> String {
+    if files::is_damaged(&error) {
+        return format!("damaged: {error}");
+    }
     format!("Ares AI could not access its data folder: {error}")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[test]
+    fn marks_only_damaged_files() {
+        let dir = tempdir().unwrap();
+        for file in ["config.json", "policy.json"] {
+            let path = dir.path().join(file);
+            fs::write(&path, "{").unwrap();
+            let places = Places::current(dir.path()).unwrap();
+            let text = policy::read(&places).map_err(policy_error).err().unwrap();
+            assert!(text.starts_with("damaged: /"), "{text}");
+            assert!(text.contains(file), "{text}");
+            fs::remove_file(&path).unwrap();
+        }
+        let other = storage_error(io::ErrorKind::PermissionDenied.into());
+        assert!(other.starts_with("Ares AI could not"));
+    }
 }

@@ -6,12 +6,14 @@ import { FlpSkeleton } from '@flippico/design-system/skeleton';
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
 
 import type { Choice, Policy, Status, Target } from '../api';
+import { describeDamage, isDamaged } from '../damage';
 import type { Loaded } from '../loaded';
 import { entriesOf, inOrder } from '../targets';
 import type { Ranks } from '../targets';
 import { AddChoice } from './AddChoice';
 import { ChoiceList } from './ChoiceList';
 import type { OnChoice } from './ChoiceList';
+import { DamageDetails } from './DamageDetails';
 import { Setting } from './Setting';
 
 const FILTER_FROM = 10;
@@ -87,22 +89,35 @@ function Choices({ policy, onChoice, onAdd }: ChoicesProps) {
 
 interface Props extends Omit<ChoicesProps, 'policy'> {
   policy: Loaded<Policy>;
-  status?: Status;
+  status: Loaded<Status>;
   onRetry: () => Promise<boolean>;
+  onReset: () => Promise<boolean>;
   onEnabled: (on: boolean) => Promise<boolean>;
 }
 
-export function Tools({ policy, status, onRetry, onEnabled, onChoice, onAdd }: Props) {
+export function Tools({
+  policy,
+  status: { value: status, error: statusError },
+  onRetry,
+  onReset,
+  onEnabled,
+  onChoice,
+  onAdd,
+}: Props) {
   const title = useRef<HTMLHeadingElement>(null);
   const { value, error } = policy;
+  // Damaged settings make both loads fail, damaged choices only this one.
+  const damage = isDamaged(error)
+    ? describeDamage(error, isDamaged(statusError) ? 'settings' : 'choices')
+    : undefined;
   const inactive =
     value?.enabled &&
     status !== undefined &&
     (status.protection !== 'on' || status.hooksDisabled || !status.claudeFound);
 
   // The button goes away on success, so focus moves to the heading.
-  const retry = async () => {
-    if (await onRetry()) title.current?.focus();
+  const thenFocusTitle = async (action: () => Promise<boolean>) => {
+    if (await action()) title.current?.focus();
   };
 
   return (
@@ -128,7 +143,18 @@ export function Tools({ policy, status, onRetry, onEnabled, onChoice, onAdd }: P
           {inactive && 'Your choices don’t work right now. Check the Protection view.'}
         </p>
       </FlpCard>
-      {error !== undefined ? (
+      {damage ? (
+        <FlpCard>
+          <h2>{damage.title}</h2>
+          <p className="muted">{damage.text}</p>
+          <DamageDetails more={damage.more} file={damage.file} />
+          <div className="more">
+            <FlpButton variant="primary" onClick={() => void thenFocusTitle(onReset)}>
+              Use safe settings
+            </FlpButton>
+          </div>
+        </FlpCard>
+      ) : error !== undefined ? (
         <FlpCard>
           <FlpEmpty
             layout="compact"
@@ -136,7 +162,7 @@ export function Tools({ policy, status, onRetry, onEnabled, onChoice, onAdd }: P
             heading="Can’t load skills and tools"
             description={error}
           >
-            <FlpButton onClick={() => void retry()}>Try again</FlpButton>
+            <FlpButton onClick={() => void thenFocusTitle(onRetry)}>Try again</FlpButton>
           </FlpEmpty>
         </FlpCard>
       ) : !value ? (

@@ -605,3 +605,52 @@ fn does_nothing_when_the_rules_are_off() {
     evaluate(&query("PostToolUse", "user"), dir.path());
     assert!(seen(dir.path()).is_empty());
 }
+
+#[test]
+fn says_once_per_session_that_the_rules_are_damaged() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
+    fs::write(dir.path().join("policy.json"), "[{").unwrap();
+    let message = json!({ "systemMessage": notice::DAMAGED_RULES });
+    assert_eq!(evaluate(&run("curl x"), dir.path()), Some(message.clone()));
+    assert!(evaluate(&run("curl x"), dir.path()).is_none());
+
+    let fields = json!({ "prompt": "hi", "session_id": "other" });
+    let other = event("UserPromptSubmit", fields);
+    assert_eq!(evaluate(&other, dir.path()), Some(message));
+    let unknown = event("Stop", json!({ "session_id": "third" }));
+    assert!(evaluate(&unknown, dir.path()).is_none());
+    assert!(logged(dir.path()).is_empty());
+}
+
+#[test]
+fn the_starting_rules_apply_next_to_the_message() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("policy.json"), "[{").unwrap();
+    let key = before("Read", json!({ "file_path": "~/.ssh/ares-test" }));
+    let output = evaluate(&key, dir.path()).unwrap();
+    assert_eq!(output["systemMessage"], notice::DAMAGED_RULES);
+    assert_eq!(decision(Some(output)), "ask");
+}
+
+#[test]
+fn a_damaged_config_is_added_to_another_message() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("config.json"), "{").unwrap();
+    let input = prompt("PESEL 44051401359");
+    let output = evaluate(&input, dir.path()).unwrap();
+    let message = output["systemMessage"].as_str().unwrap();
+    assert!(message.contains("PESEL"));
+    assert!(message.ends_with(notice::DAMAGED_CONFIG));
+    let output = evaluate(&input, dir.path()).unwrap();
+    let message = output["systemMessage"].as_str().unwrap();
+    assert!(!message.contains(notice::DAMAGED_CONFIG));
+}
+
+#[test]
+fn damaged_rules_do_not_matter_when_the_rules_are_off() {
+    let dir = tempdir().unwrap();
+    config::update(dir.path(), |config| config.policy = false).unwrap();
+    fs::write(dir.path().join("policy.json"), "[{").unwrap();
+    assert!(evaluate(&run("ls"), dir.path()).is_none());
+}

@@ -6,6 +6,7 @@
 - Starts with a few rules that only ask: key folders, changes to the settings of Claude Code and Ares AI, and the first use of a connected service.
 - Shows which tools, programs, services and skills were used, how often and when, without arguments or paths.
 - Alerts for blocked calls.
+- Damaged settings or rules are no longer replaced silently. Claude Code and the app say so, and the app can reset them to safe values and keep a copy.
 - Protection now needs a fifth hook, for skills that you type. After an update from 0.2, turn it on again to add it.
 
 ## 0.2.0 (unreleased)

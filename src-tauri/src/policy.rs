@@ -72,7 +72,7 @@ impl Places {
 }
 
 pub fn read(places: &Places) -> Result<Policy, Error> {
-    let config = config::load_or_reset(&places.data)?;
+    let config = config::load(&places.data)?;
     let rules = rules(places, &load(&places.data)?);
     Ok(Policy {
         enabled: config.policy,
@@ -81,7 +81,7 @@ pub fn read(places: &Places) -> Result<Policy, Error> {
     })
 }
 
-/// An unreadable file leaves the starting rules in place.
+/// An unreadable file leaves the starting rules in place. See [`is_readable`].
 pub fn active(places: &Places) -> Rules {
     let saved = load(&places.data).unwrap_or_default();
     let rules = rules(places, &saved).into_iter();
@@ -91,6 +91,10 @@ pub fn active(places: &Places) -> Rules {
         writes_only,
     });
     Rules::new(active.collect())
+}
+
+pub fn is_readable(data: &Path) -> bool {
+    load(data).is_ok()
 }
 
 /// Allowing is stored too: it wins over a wider rule, such as the one for a whole service.
@@ -105,7 +109,8 @@ pub fn set_choice(places: &Places, mut target: Target, choice: Choice) -> Result
     }
 
     let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut saved = load(&places.data)?;
+    let file = places.data.join(FILE);
+    let mut saved: Vec<Saved> = files::read_json_to_change(&file, Vec::new())?;
     saved.retain(|rule| !rule.target.is_same(&target));
     if saved.len() >= MAX_RULES {
         return Err(Error::TooMany);
@@ -113,14 +118,25 @@ pub fn set_choice(places: &Places, mut target: Target, choice: Choice) -> Result
     saved.push(Saved { target, choice });
     files::ensure_private_dir(&places.data)?;
     let bytes = serde_json::to_vec(&saved).map_err(io::Error::from)?;
-    files::replace(&places.data.join(FILE), &bytes)?;
+    files::replace(&file, &bytes)?;
     Ok(())
 }
 
-/// Damaged content counts as no choices, and the next choice replaces it.
+/// Keeps a copy of damaged rules, and starts again with the starting rules.
+pub fn reset_damaged(data: &Path) -> io::Result<()> {
+    let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    match load(data) {
+        Err(error) if files::is_damaged(&error) => {
+            let file = data.join(FILE);
+            let saved: Vec<Saved> = files::read_json_to_change(&file, Vec::new())?;
+            files::replace(&file, &serde_json::to_vec(&saved)?)
+        }
+        _ => Ok(()),
+    }
+}
+
 fn load(data: &Path) -> io::Result<Vec<Saved>> {
-    let bytes = files::read_if_exists(&data.join(FILE))?.unwrap_or_default();
-    Ok(serde_json::from_slice(&bytes).unwrap_or_default())
+    files::read_json(&data.join(FILE))
 }
 
 /// Returns each rule, and whether it only covers changes.
@@ -318,12 +334,35 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_file_leaves_the_starting_rules() {
+    fn a_reset_replaces_only_damaged_rules() {
+        let (_dir, places) = setup();
+        reset_damaged(&places.data).unwrap();
+        assert!(!places.data.exists());
+        set_choice(&places, command("curl"), Choice::Block).unwrap();
+        reset_damaged(&places.data).unwrap();
+        assert_eq!(read(&places).unwrap().rules.len(), 10);
+        assert!(!places.data.join("policy.json.damaged").exists());
+
+        fs::write(places.data.join(FILE), "{").unwrap();
+        reset_damaged(&places.data).unwrap();
+        assert_eq!(read(&places).unwrap().rules.len(), 9);
+        let copy = fs::read_to_string(places.data.join("policy.json.damaged"));
+        assert_eq!(copy.unwrap(), "{");
+    }
+
+    #[test]
+    fn a_damaged_file_is_reported_and_copied() {
         let (_dir, places) = setup();
         fs::create_dir_all(&places.data).unwrap();
         fs::write(places.data.join(FILE), "{").unwrap();
         assert_eq!(touches(&places, "~/.ssh/id", false), Some(Choice::Ask));
+        let error = read(&places).err().unwrap().to_string();
+        assert!(error.contains("policy.json is damaged"));
+        assert!(!is_readable(&places.data));
+
         set_choice(&places, command("curl"), Choice::Block).unwrap();
         assert_eq!(read(&places).unwrap().rules.len(), 10);
+        let copy = fs::read_to_string(places.data.join("policy.json.damaged"));
+        assert_eq!(copy.unwrap(), "{");
     }
 }

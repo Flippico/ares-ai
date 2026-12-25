@@ -76,7 +76,9 @@ export function CheckText() {
                 setResult({});
               }}
             />
-            <span className="beam" ref={beam} aria-hidden="true" />
+            <span className="beam" ref={beam} aria-hidden="true">
+              <span />
+            </span>
           </div>
           <div className="check-actions">
             <FlpButton disabled={!text.trim()} onClick={() => void check()}>

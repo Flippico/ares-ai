@@ -97,6 +97,16 @@ impl Session {
         first
     }
 
+    /// True only once for the same message.
+    pub fn is_first_message(&mut self, message: &str) -> bool {
+        let id = digest(self.key.as_bytes(), &["message", message]);
+        let first = !self.alerted.contains(&id);
+        if first {
+            self.add(Entry::Alerted(id));
+        }
+        first
+    }
+
     pub fn save(mut self) -> io::Result<()> {
         self.file.write_all(&self.pending)?;
         self.file.set_modified(SystemTime::now())

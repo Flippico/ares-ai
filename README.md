@@ -21,6 +21,8 @@ Ares AI makes no network requests. Everything it saves is in `~/Library/Applicat
 - **Rules** keep your choices for tools and skills.
 - **Usage** keeps which tools, programs, services and skills Claude Code used, how often and when. No arguments and no paths, and at most 200 names of each type.
 
+If the settings or the rules are damaged, the app offers a reset. It keeps a copy of the damaged file (`config.json.damaged` or `policy.json.damaged`) and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. A file that is not damaged stays as it is.
+
 Prompts, file contents, command arguments and secrets are never saved by Ares AI. Claude Code may still keep a blocked prompt, or the original output of a tool, in its own local files.
 
 ## Control over tools and skills
@@ -55,6 +57,7 @@ Rules help against mistakes and simple attacks. They are not a sandbox:
 - **Hard links** to a protected file are not recognised.
 - **Commands inside a skill file** that run while the skill loads are not checked.
 - **Add-ons (mods)** of Claude Code can approve a call that Ares AI blocked, unless your company manages the settings.
+- **If the saved rules are damaged**, only the starting rules apply. Claude Code shows a message once per session, and you can reset them in the app.
 - **If Ares AI fails, the call continues**, also when a rule would block it. A stricter mode needs a newer version of Claude Code and comes later.
 
 ## What it covers

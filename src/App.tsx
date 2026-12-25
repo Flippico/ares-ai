@@ -7,6 +7,7 @@ import {
   getStatus,
   listAlerts,
   onAlert,
+  resetDamaged,
   setBlocking,
   setChoice,
   setMasking,
@@ -18,6 +19,7 @@ import { AlertList } from './components/AlertList';
 import { CheckText } from './components/CheckText';
 import { Protection } from './components/Protection';
 import { Tools } from './components/Tools';
+import { isDamaged } from './damage';
 import { announcement } from './describe';
 import { settle } from './loaded';
 import type { Loaded } from './loaded';
@@ -73,7 +75,13 @@ export function App() {
       await action();
       return true;
     } catch (reason) {
-      setFailure(String(reason));
+      const error = String(reason);
+      if (isDamaged(error)) {
+        setStatus({ error });
+        void refreshPolicy();
+      } else {
+        setFailure(error);
+      }
       return false;
     } finally {
       running.current = false;
@@ -88,13 +96,32 @@ export function App() {
   };
   const retry = () => orStillFailing(refresh());
 
-  const applyToPolicy = useCallback(
+  const reset = async () => {
+    let loaded = false;
+    await run(async () => {
+      await resetDamaged();
+      const results = await Promise.all([refresh(), refreshPolicy()]);
+      loaded = await orStillFailing(Promise.resolve(results.every(Boolean)));
+      if (loaded) setNews({ id: `reset-${Date.now()}`, text: 'The damaged settings were replaced.' });
+    });
+    return loaded;
+  };
+
+  const tryPolicy = useCallback(
     async (task: () => Promise<Policy>) => {
       const error = await changePolicy(task);
-      setFailure(error);
+      if (isDamaged(error)) void refresh();
+      return error;
+    },
+    [changePolicy, refresh],
+  );
+  const applyToPolicy = useCallback(
+    async (task: () => Promise<Policy>) => {
+      const error = await tryPolicy(task);
+      setFailure(isDamaged(error) ? '' : error);
       return error === '';
     },
-    [changePolicy],
+    [tryPolicy],
   );
   const choose = useCallback(
     (target: Target, choice: Choice) => applyToPolicy(() => setChoice(target, choice)),
@@ -133,6 +160,7 @@ export function App() {
             <Protection
               status={status}
               onRetry={retry}
+              onReset={reset}
               onProtection={(on) => run(async () => setStatus({ value: await setProtection(on) }))}
               onBlocking={(on) => run(async () => setStatus({ value: await setBlocking(on) }))}
               onMasking={(on) => run(async () => setStatus({ value: await setMasking(on) }))}
@@ -155,11 +183,12 @@ export function App() {
         <FlpTabPanel value="tools">
           <Tools
             policy={policy}
-            status={status.value}
+            status={status}
             onRetry={() => orStillFailing(refreshPolicy())}
+            onReset={reset}
             onEnabled={(on) => applyToPolicy(() => setPolicyEnabled(on))}
             onChoice={choose}
-            onAdd={(target, choice) => changePolicy(() => setChoice(target, choice))}
+            onAdd={(target, choice) => tryPolicy(() => setChoice(target, choice))}
           />
         </FlpTabPanel>
       </FlpTabs>

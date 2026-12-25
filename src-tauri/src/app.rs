@@ -20,6 +20,7 @@ pub fn run() {
             commands::get_policy,
             commands::set_policy_enabled,
             commands::set_choice,
+            commands::reset_damaged,
             commands::list_alerts,
             commands::clear_alerts,
             commands::check_text,

@@ -1,5 +1,6 @@
 mod call;
 mod control;
+mod damage;
 mod marker;
 mod masking;
 mod repair;
@@ -82,7 +83,7 @@ fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
 
 /// The rules still apply to input that is too large or not readable in full.
 fn check_without_body(call: &Call, dir: &Path) -> Option<Value> {
-    match call.hook_event_name.as_str() {
+    let output = match call.hook_event_name.as_str() {
         events::BEFORE_TOOL => control::check(call, dir),
         events::TYPED_SKILL => control::check_typed_skill(call, dir),
         events::AFTER_TOOL | events::AFTER_FAILURE => {
@@ -90,7 +91,8 @@ fn check_without_body(call: &Call, dir: &Path) -> Option<Value> {
             report_unchecked(call, dir)
         }
         _ => report_unchecked(call, dir),
-    }
+    };
+    damage::add_notice(call, dir, output)
 }
 
 /// Returns an error only before it has recorded anything.
@@ -118,7 +120,7 @@ fn check(input: &[u8], dir: &Path) -> serde_json::Result<Option<Value>> {
         }
         _ => None,
     };
-    Ok(output)
+    Ok(damage::add_notice(&call, dir, output))
 }
 
 fn body_to_mask<T: DeserializeOwned>(input: &[u8], dir: &Path) -> serde_json::Result<Option<T>> {

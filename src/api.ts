@@ -67,6 +67,7 @@ export const getPolicy = () => invoke<Policy>('get_policy');
 export const setPolicyEnabled = (on: boolean) => invoke<Policy>('set_policy_enabled', { on });
 export const setChoice = (target: Target, choice: Choice) =>
   invoke<Policy>('set_choice', { target, choice });
+export const resetDamaged = () => invoke<void>('reset_damaged');
 export const listAlerts = () => invoke<Alert[]>('list_alerts');
 export const clearAlerts = () => invoke<void>('clear_alerts');
 export const checkText = (text: string) => invoke<Finding[]>('check_text', { text });

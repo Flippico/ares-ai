@@ -5,6 +5,7 @@ use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use tempfile::NamedTempFile;
 
 const LOCK_ATTEMPTS: u32 = 400;
@@ -49,6 +50,39 @@ pub fn lock(file: &File) -> io::Result<()> {
         thread::sleep(LOCK_PAUSE);
     }
     Err(io::ErrorKind::TimedOut.into())
+}
+
+/// A missing file has the default content. A damaged one is an error that names the file.
+pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
+    let Some(bytes) = read_if_exists(path)? else {
+        return Ok(T::default());
+    };
+    serde_json::from_slice(&bytes).map_err(|_| {
+        let file = path.display();
+        let message = format!("{file} is damaged. Reset it, or repair the file.");
+        io::Error::new(io::ErrorKind::InvalidData, message)
+    })
+}
+
+pub fn is_damaged(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidData
+}
+
+/// For content that is about to be replaced: a damaged file is first copied to `….damaged`.
+pub fn read_json_to_change<T>(path: &Path, after_damage: T) -> io::Result<T>
+where
+    T: DeserializeOwned + Default,
+{
+    match read_json(path) {
+        Err(error) if is_damaged(&error) => {
+            let bytes = read_if_exists(path)?.unwrap_or_default();
+            let mut copy = path.as_os_str().to_owned();
+            copy.push(".damaged");
+            replace(Path::new(&copy), &bytes)?;
+            Ok(after_damage)
+        }
+        result => result,
+    }
 }
 
 pub fn read_if_exists(path: &Path) -> io::Result<Option<Vec<u8>>> {

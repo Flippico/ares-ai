@@ -10,6 +10,8 @@ export interface Entry {
   label: string;
   isCode: boolean;
   detail: string;
+  // The key of the service that a connected tool belongs to.
+  parent?: string;
   choice: Choice;
   // The broader entry this one takes its choice from when it has none of its own.
   follows?: string;
@@ -100,11 +102,11 @@ export function entriesOf({ rules, seen }: Policy): Entry[] {
 
   return [...targets].map(([key, target]) => {
     const own = ruleOf.get(key);
+    const above = broader(target, services);
     const inherited = own
       ? undefined
-      : broader(target, services)
-          .map((each) => ruleOf.get(keyOf(each)))
-          .find((rule) => rule !== undefined);
+      : above.map((each) => ruleOf.get(keyOf(each))).find((rule) => rule !== undefined);
+    const service = above.find(({ kind }) => kind === 'server');
     const { group, label, isCode = false, detail = '' } = targetText(target, services);
     return {
       key,
@@ -113,6 +115,7 @@ export function entriesOf({ rules, seen }: Policy): Entry[] {
       label,
       isCode,
       detail,
+      parent: service && keyOf(service),
       choice: (own ?? inherited)?.choice ?? 'allow',
       follows:
         inherited && inherited.choice !== 'allow'
@@ -125,11 +128,19 @@ export function entriesOf({ rules, seen }: Policy): Entry[] {
   });
 }
 
-export type Ranks = Map<string, { strictness: number; lastUsed: number }>;
+interface Rank {
+  strictness: number;
+  lastUsed: number;
+}
+
+export type Ranks = Map<string, Rank>;
 
 const strictness: Record<Choice, number> = { block: 2, ask: 1, allow: 0 };
 
+const byRank = (a: Rank, b: Rank) => b.strictness - a.strictness || b.lastUsed - a.lastUsed;
+
 // Keeps the place an entry first had, so a row never moves while its choice is being changed.
+// A service and its tools stay together, placed by the strictest and latest of them.
 export function inOrder(entries: Entry[], ranks: Ranks): Entry[] {
   const rankOf = ({ key, choice, seen }: Entry) => {
     const known = ranks.get(key);
@@ -138,13 +149,29 @@ export function inOrder(entries: Entry[], ranks: Ranks): Entry[] {
     ranks.set(key, rank);
     return rank;
   };
-  return entries
-    .map((entry) => ({ entry, rank: rankOf(entry) }))
-    .sort(
-      (a, b) =>
-        b.rank.strictness - a.rank.strictness ||
-        b.rank.lastUsed - a.rank.lastUsed ||
-        a.entry.label.localeCompare(b.entry.label),
-    )
-    .map(({ entry }) => entry);
+  const families = new Map<string, { rank: Rank; members: Entry[] }>();
+  for (const entry of entries) {
+    const key = entry.parent ?? entry.key;
+    const rank = rankOf(entry);
+    const family = families.get(key);
+    if (family) {
+      family.members.push(entry);
+      family.rank = {
+        strictness: Math.max(family.rank.strictness, rank.strictness),
+        lastUsed: Math.max(family.rank.lastUsed, rank.lastUsed),
+      };
+    } else {
+      families.set(key, { rank, members: [entry] });
+    }
+  }
+  return [...families]
+    .sort(([a, one], [b, other]) => byRank(one.rank, other.rank) || a.localeCompare(b))
+    .flatMap(([, { members }]) =>
+      members.sort(
+        (a, b) =>
+          Number(a.parent !== undefined) - Number(b.parent !== undefined) ||
+          byRank(rankOf(a), rankOf(b)) ||
+          a.label.localeCompare(b.label),
+      ),
+    );
 }

@@ -48,7 +48,14 @@ function usage({ seen, builtIn, follows }: Entry) {
   return parts;
 }
 
-const Row = memo(function Row({ entry, onChoice }: { entry: Entry; onChoice: OnChoice }) {
+interface RowProps {
+  entry: Entry;
+  // Under its own service, which may be filtered out of the list.
+  nested: boolean;
+  onChoice: OnChoice;
+}
+
+const Row = memo(function Row({ entry, nested, onChoice }: RowProps) {
   const [pending, setPending] = useState<Choice>();
   const latest = useRef(0);
 
@@ -59,9 +66,10 @@ const Row = memo(function Row({ entry, onChoice }: { entry: Entry; onChoice: OnC
     if (current === latest.current) setPending(undefined);
   };
 
-  const details = [...(entry.detail ? [entry.detail] : []), ...usage(entry)];
+  const serviceIsClear = entry.parent !== undefined && (nested || entry.follows !== undefined);
+  const details = [...(entry.detail && !serviceIsClear ? [entry.detail] : []), ...usage(entry)];
   return (
-    <li>
+    <li className={nested ? 'nested' : undefined}>
       <div className="grow">
         {entry.isCode ? <code>{entry.label}</code> : <span>{entry.label}</span>}
         {details.length > 0 && <p className="muted">{details.join(' · ')}</p>}
@@ -86,6 +94,7 @@ interface GroupProps {
 
 function Group({ title, note, entries, onChoice }: GroupProps) {
   const [expanded, setExpanded] = useState(false);
+  const keys = new Set(entries.map(({ key }) => key));
 
   return (
     <FlpCard>
@@ -93,7 +102,12 @@ function Group({ title, note, entries, onChoice }: GroupProps) {
       {note && <p className="muted">{note}</p>}
       <ul className="choices" role="list" aria-label={title}>
         {entries.slice(0, expanded ? undefined : SHOWN).map((entry) => (
-          <Row key={entry.key} entry={entry} onChoice={onChoice} />
+          <Row
+            key={entry.key}
+            entry={entry}
+            nested={entry.parent !== undefined && keys.has(entry.parent)}
+            onChoice={onChoice}
+          />
         ))}
       </ul>
       {entries.length > SHOWN && (
