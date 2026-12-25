@@ -2,6 +2,7 @@
 
 ## 0.5.0 (unreleased)
 
+- Can start at login, when you agree.
 - Protects Codex too: prompts, the output of commands and connected services, and your rules. Codex asks you to approve the hooks once, with `/hooks`, and Ares AI shows when that is missing.
 - Protects Kimi Code: prompts, your rules, skills that Kimi starts, and credentials in the first 2,000 characters of an output, which is all that Kimi Code shows to a hook.
 - Protects Gemini CLI in the folders that you trust there: prompts, output, your rules, and skills that Gemini starts.

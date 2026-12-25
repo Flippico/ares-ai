@@ -1,0 +1,27 @@
+[package]
+name = "ares-account"
+description = "Signs this Mac in at the service of Ares AI, and keeps its license and settings fresh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+ares-license.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+security-framework.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+url.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+time = { workspace = true, features = ["formatting"] }
+
+[lints]
+workspace = true

@@ -14,7 +14,9 @@ The open app shows a notification and adds an alert for each finding. The same v
 
 If you used version 0.1 or 0.2, the app shows that protection needs a repair. Turn it on again to add the new hooks.
 
-Ares AI makes no network requests. Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
+**Your prompts, files and findings never leave your Mac.** Ares AI contacts only our own server, and only for your account, your license and the settings of the app. It sends the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. This is not connected yet: today Ares AI makes no network requests at all.
+
+Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 
 - **Alerts** keep the type of data, a masked preview, the project folder name, the time, and the file path, program name or tool name.
 - **Sessions** keep a random key and keyed hashes of the values, so that they can be numbered. Files unused for 30 days are deleted.
@@ -168,6 +170,37 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 
 If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when opened from Finder, and it uses `~/.claude` instead.
 
+## License
+
+The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service.
+
+**This is not connected yet.** `crates/ares-license` answers the question and `crates/ares-account` talks to the service, but nothing in the app or the hook uses them. A license can also leave out single parts, such as masking.
+
+| Answer | When |
+| --- | --- |
+| Allowed | The license is active and was read in the last 30 days |
+| Ended, suspended, not started | As the service or the dates say |
+| Too long offline | The app must read the license again |
+| No license | Nobody signed in on this Mac |
+| Damaged | The files were changed, are for another Mac, or need a newer version of the app |
+
+`license.json` holds the license as the service sent it. `license-seen` holds the latest time that Ares AI saw, saved at most once an hour, so a clock that is set back doesn't extend a license. This can't be noticed on the Mac:
+
+- A clock that is set back by up to an hour, or again and again. The time then stands still.
+- Older copies of both files together with a clock that is set back
+- A changed app, or a hook that was removed from Claude Code
+- A license that was suspended while the Mac has no contact, for up to 30 days
+
+In the last seven days before that, the app warns.
+
+**Nobody can sign in yet.** Amadeus, our sign-in service, first has to support a safe browser sign-in for apps. A build with the license service says so.
+
+Ares AI can start at login, so that the license is renewed also when you don't open it. It is off until you agree. Without it, the license is renewed only while Ares AI is open.
+
+This Mac signs in with its own key, which is in the login keychain. Ares AI never sends it anywhere, and it isn't synchronised with iCloud. Moving to a new Mac or restoring a backup can still copy it. The stricter keychain that prevents this needs an app that is signed with a developer account; Ares AI will use it from then on. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
+
+Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
+
 ## Development
 
 Needs Node 24, Rust 1.92 or newer and the Xcode command line tools.
@@ -179,7 +212,9 @@ npm run tauri dev
 
 | Path | What it is |
 | --- | --- |
+| `crates/ares-account` | Signs this Mac in at the service, and keeps the license and settings fresh. The only part that uses the network. |
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
+| `crates/ares-license` | Checks the signed license and decides whether Ares AI may run. No network. |
 | `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
 | `crates/ares-skills` | Checksum and findings of one skill. Reads its folder, nothing else. |
 | `src-tauri` | The app and the hook, one binary. |
