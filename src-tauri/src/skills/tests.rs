@@ -184,7 +184,8 @@ fn finds_a_skill_by_the_name_in_its_settings() {
     assert_eq!(mac.resolve("shop", "release"), folder);
     assert_eq!(mac.resolve("shop", "deploy"), folder);
     mac.skill(".claude/skills/release");
-    let resolved = resolve(&mac.places, &mac.path("shop"), "release");
+    let shop = mac.path("shop");
+    let resolved = resolve(&mac.places, &start(AppId::Claude, &shop, "release"));
     assert_eq!(resolved, Resolved::Several);
 }
 

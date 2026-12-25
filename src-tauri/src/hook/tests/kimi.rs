@@ -11,7 +11,8 @@ fn answer(input: &[u8], dir: &Path) -> Value {
 fn prompt_in_parts(text: &str) -> Vec<u8> {
     let image = json!({ "type": "image_url", "imageUrl": { "url": "data:x" } });
     let parts = json!([{ "type": "text", "text": text }, image]);
-    event("UserPromptSubmit", json!({ "prompt": parts, "is_steer": false }))
+    let fields = json!({ "prompt": parts, "is_steer": false });
+    event("UserPromptSubmit", fields)
 }
 
 fn after_command(output: &str) -> Vec<u8> {

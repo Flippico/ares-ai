@@ -177,8 +177,9 @@ impl Call {
 
     /// Chooses one of several skills with the same name.
     pub fn skill_path(&self) -> Option<&Path> {
-        let input = self.tool_input.as_ref().filter(|_| self.tool() == "Skill")?;
-        Some(Path::new(input.path.as_ref()?.as_str()?))
+        let input = self.tool_input.as_ref()?;
+        let path = input.path.as_ref().filter(|_| self.tool() == "Skill");
+        Some(Path::new(path?.as_str()?))
     }
 
     fn path(&self) -> Option<&str> {

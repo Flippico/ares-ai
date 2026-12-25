@@ -1,7 +1,9 @@
 use std::path::Path;
 use std::str;
 
-use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value};
+use toml_edit::{
+    ArrayOfTables, DocumentMut, InlineTable, Item, RawString, Table, TableLike, Value,
+};
 
 use super::edit::Installed;
 use super::{AppId, Error, TIMEOUT_SECONDS, command, settings};
