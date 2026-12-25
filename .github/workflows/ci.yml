@@ -43,6 +43,9 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - if: ${{ !cancelled() }}
         run: cargo test --workspace
+      - if: ${{ !cancelled() }}
+        name: Rates on the independent messages between agents
+        run: cargo test -p ares-ai did_not_know -- --nocapture
       - name: The key of a Mac survives in a real keychain
         if: ${{ !cancelled() }}
         timeout-minutes: 5

@@ -12,6 +12,7 @@ use crate::policy;
 
 mod codex;
 mod gemini;
+mod independent;
 mod kimi;
 mod license;
 mod message;
