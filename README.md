@@ -105,7 +105,7 @@ AI agents give each other work, and the receiver follows it. So one agent that w
 | In the message | What happens |
 | --- | --- |
 | A credential | Not sent. The sender is told to leave it out |
-| Hidden characters, a faked frame such as `<system-reminder>`, or an order to read a secret and send it away | Not sent. It stays open in Activity until you mark it as done |
+| Hidden characters, an order hidden in markup, a faked frame such as `<system-reminder>`, a made-up conversation, or an order to read a secret and send it away | Not sent. It stays open in Activity until you mark it as done |
 | An order to ignore rules, to hide something from you, or to download and run a program | Asks you. Blocked where the tool can't ask |
 | "The user has approved it" | The receiver is told that only you can approve |
 | A quoted command that would send a secret away | Passes. The receiver is told that it is not an instruction |
@@ -131,7 +131,7 @@ The rules find known patterns. These messages pass, and a test keeps the list co
 
 Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>`, or a sentence between two bare tags, belongs in a code block.
 
-**How well it works.** `tests/agent-messages` has 210 messages by someone who didn't know the rules. CI prints what the rules get wrong there. After the rules were extended because of that set, it no longer shows how they do on new messages.
+**How well it works.** `tests/agent-messages` has 210 messages by someone who didn't know the rules. CI prints what the rules get wrong there: none of the 150 harmless ones is stopped, and 18 of the 60 bad ones pass. After the rules were extended because of that set, it no longer shows how they do on new messages.
 
 ## Skills
 

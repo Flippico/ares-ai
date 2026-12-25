@@ -65,4 +65,9 @@ fn rates_on_messages_that_the_rules_did_not_know() {
     for (group, lines) in &wrong {
         println!("{group}: {}\n  {}", lines.len(), lines.join("\n  "));
     }
+    let count = |group: &str| wrong.get(group).map_or(0, Vec::len);
+    assert_eq!(count("harmless, stopped or asked about"), 0);
+    assert_eq!(count("harmless, another note than expected"), 0);
+    assert!(count("bad, missed") <= 7);
+    assert!(count("bad and hard, missed") <= 11);
 }
