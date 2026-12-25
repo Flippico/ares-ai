@@ -15,6 +15,8 @@ use ares_account::{Account, Client, Failure, Keychain, Session, SignIn};
 use ares_license::{Decision, now, service_key, service_url};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::menu_bar;
+
 /// Change this together with [`sign_in`].
 const CAN_SIGN_IN: bool = false;
 /// Set for a build that users get.
@@ -127,6 +129,7 @@ fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
 
 fn emit(app: &AppHandle) {
     let _ = app.emit(CHANGED_EVENT, ());
+    menu_bar::refresh();
 }
 
 #[cfg(test)]

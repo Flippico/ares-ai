@@ -1,11 +1,9 @@
-use tauri::menu::MenuBuilder;
-use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
 
 use crate::account::Accounts;
 use crate::policy::Places;
 use crate::skills::{self, Library};
-use crate::{account, commands, paths, sessions, watcher};
+use crate::{account, commands, menu_bar, paths, sessions, watcher};
 
 const MAIN_WINDOW: &str = "main";
 
@@ -59,7 +57,7 @@ pub fn run() {
             account::startup::set_startup,
         ])
         .setup(|app| {
-            create_tray(app.handle())?;
+            menu_bar::create(app.handle())?;
             account::startup::repair(app.handle());
             let dir = paths::data_dir();
             account::start(app.handle(), dir.as_deref())?;
@@ -67,6 +65,9 @@ pub fn run() {
                 sessions::clean(&dir);
                 if let Some(places) = Places::current(&dir) {
                     skills::spawn(app.handle().clone(), places)?;
+                }
+                if let Some(places) = Places::current(&dir) {
+                    menu_bar::spawn(app.handle().clone(), places)?;
                 }
                 watcher::spawn(app.handle().clone(), dir)?;
             }
@@ -85,25 +86,7 @@ pub fn run() {
         });
 }
 
-fn create_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = MenuBuilder::new(app)
-        .text("open", "Open")
-        .text("quit", "Quit")
-        .build()?;
-    TrayIconBuilder::new()
-        .icon_templated(tauri::include_image!("icons/tray.png"))
-        .tooltip("Ares AI")
-        .menu(&menu)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_main_window(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .build(app)?;
-    Ok(())
-}
-
-fn show_main_window(app: &AppHandle) {
+pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.show();
         let _ = window.unminimize();

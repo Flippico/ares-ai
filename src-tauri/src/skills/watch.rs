@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::library::{Library, News};
 use crate::alerts::{self, Alert};
+use crate::menu_bar;
 use crate::policy::Places;
 
 const CHANGED_EVENT: &str = "skills-changed";
@@ -33,6 +34,11 @@ pub fn scan_now(app: AppHandle, places: Places) -> io::Result<()> {
     Ok(())
 }
 
+fn emit(app: &AppHandle) {
+    let _ = app.emit(CHANGED_EVENT, ());
+    menu_bar::refresh();
+}
+
 pub fn may_scan(permit: &Permit) -> bool {
     permit.allows(Feature::SkillScanner)
 }
@@ -40,7 +46,7 @@ pub fn may_scan(permit: &Permit) -> bool {
 fn scan(app: &AppHandle, places: &Places, is_requested: bool) {
     if !may_scan(&ares_license::permit(&places.data)) {
         if is_requested {
-            let _ = app.emit(CHANGED_EVENT, ());
+            emit(app);
         }
         return;
     }
@@ -49,12 +55,12 @@ fn scan(app: &AppHandle, places: &Places, is_requested: bool) {
         return;
     }
     if is_requested {
-        let _ = app.emit(CHANGED_EVENT, ());
+        emit(app);
     }
     let news = library.scan(places);
     library.end_scan();
     if is_requested || news.is_some() {
-        let _ = app.emit(CHANGED_EVENT, ());
+        emit(app);
     }
     for News { name, reason, app } in news.unwrap_or_default() {
         let _ = alerts::append(&places.data, &Alert::about_skill(&name, reason, app));

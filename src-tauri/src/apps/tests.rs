@@ -304,6 +304,36 @@ fn an_old_version_is_never_on() {
 }
 
 #[test]
+fn knows_what_each_app_means_for_protection() {
+    let mac = Mac::new();
+    for app in [AppId::Claude, AppId::Codex, AppId::Kimi] {
+        mac.install(app);
+    }
+    fs::write(mac.file(AppId::Gemini), "{ damaged").unwrap();
+    let standings = || -> Vec<Option<Standing>> {
+        let apps = list(&mac.places, &mac.exe);
+        apps.iter().map(App::standing).collect()
+    };
+    let expected = [
+        Some(Standing::Working),
+        Some(Standing::NotRunning),
+        Some(Standing::Working),
+        Some(Standing::Unsure),
+        Some(Standing::Off),
+    ];
+    assert_eq!(standings(), expected);
+
+    let mut settings = mac.settings(AppId::Claude);
+    settings["disableAllHooks"] = json!(true);
+    fs::write(mac.file(AppId::Claude), settings.to_string()).unwrap();
+    fs::remove_dir(&mac.places.opencode).unwrap();
+    assert_eq!(standings()[0], Some(Standing::NotRunning));
+    assert_eq!(standings()[4], None);
+    fs::remove_file(&mac.exe).unwrap();
+    assert_eq!(standings()[2], Some(Standing::Repair));
+}
+
+#[test]
 fn serialises_for_the_frontend() {
     let mac = Mac::new();
     mac.install(AppId::Codex);

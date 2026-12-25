@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State, Url};
 
 use super::view::{AccountView, KeyResult, SignOutResult, view};
 use super::{Accounts, Service, emit};
+use crate::menu_bar;
 
 const NO_SERVICE: &str = "This version of Ares AI has no license service.";
 
@@ -105,6 +106,7 @@ pub fn sign_out(
     if outcome != SignOutOutcome::NotReached {
         service.set_problem(None);
         service.wake();
+        menu_bar::refresh_after_off();
     }
     let account = Box::new(view(Some(service)));
     Ok(match outcome {

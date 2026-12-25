@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::alerts::Alert;
-use crate::notice;
 use crate::tail::Tail;
+use crate::{menu_bar, notice, paths};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const KEEP: usize = 1000;
@@ -39,9 +39,13 @@ fn new_alerts(tail: &mut Tail) -> Vec<Alert> {
 
 fn announce(app: &AppHandle, alert: &Alert) {
     let _ = app.emit("alert", alert);
+    menu_bar::refresh();
     let notification = app.notification().builder();
-    let _ = notification
+    let shown = notification
         .title(notice::notification_title(alert))
         .body(notice::notification_body(alert))
         .show();
+    if let (Ok(()), Some(dir)) = (shown, paths::data_dir()) {
+        menu_bar::has_notified(&dir);
+    }
 }

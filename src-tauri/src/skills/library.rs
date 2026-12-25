@@ -63,6 +63,15 @@ pub struct Summary {
     pub turned_off: bool,
 }
 
+impl Summary {
+    /// Whether the window lists it in Activity. An approval accepts what was found.
+    pub fn needs_look(&self) -> bool {
+        let is_open = self.state != State::Approved && !self.turned_off;
+        let is_serious = self.worst >= Some(Severity::High);
+        is_open && (is_serious || self.state == State::Changed)
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
