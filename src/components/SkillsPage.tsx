@@ -113,6 +113,21 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   }
 
   const isLoading = !value || (scanning && value.skills.length === 0);
+  if (!isLoading && value.skills.length === 0 && withoutFiles.length === 0 && !value.licensed) {
+    return (
+      <EmptyPage
+        {...page}
+        title="Your skills aren’t checked"
+        text={
+          isNotIncluded
+            ? 'Skill checks aren’t in your plan.'
+            : 'Your license doesn’t allow checks right now. The list fills by itself when it does.'
+        }
+      >
+        {null}
+      </EmptyPage>
+    );
+  }
   if (!isLoading && value.skills.length === 0 && withoutFiles.length === 0) {
     return (
       <EmptyPage {...page} title="No skills yet" text="Skills that you install for your AI tools show up here.">
@@ -140,7 +155,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   const scan = () => {
     if (scanning) return;
     cancelAll(beams.current);
-    if (beam.current && !reducedMotion()) beams.current = sweep(beam.current, '--scan');
+    if (beam.current && value?.licensed !== false && !reducedMotion()) beams.current = sweep(beam.current, '--scan');
     void ares.scan();
   };
 
@@ -160,7 +175,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
               className="icon-button"
               aria-label="Check again"
               title="Check again"
-              aria-disabled={scanning}
+              aria-disabled={scanning || value?.licensed === false}
               data-key="scan"
               onClick={scan}
             >

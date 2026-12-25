@@ -10,7 +10,8 @@ export function useSkills(announce: (text: string) => void, setFailure: (text: s
   const [scanRequested, setScanRequested] = useState(false);
   // Stays known when the list can't be loaded any more.
   const [enabled, setEnabled] = useState<boolean>();
-  if (data.value && data.value.enabled !== enabled) setEnabled(data.value.enabled);
+  const isOn = data.value && data.value.enabled && data.value.licensed;
+  if (isOn !== undefined && isOn !== enabled) setEnabled(isOn);
   const wasOpened = useRef(false);
   const isShown = useRef(false);
   const wasScanning = useRef(false);
@@ -29,7 +30,12 @@ export function useSkills(announce: (text: string) => void, setFailure: (text: s
     };
   }, [refresh]);
 
+  const isLicensed = data.value?.licensed ?? true;
   const scan = async () => {
+    if (!isLicensed) {
+      announce('Your license doesn’t allow skill checks right now.');
+      return;
+    }
     setScanRequested(true);
     let failed = false;
     try {

@@ -51,9 +51,9 @@ function maskRule({ masking }: Status, apps: App[]): [string, string] {
     : ['Keys and passwords are hidden', 'Secrets are hidden'];
 }
 
-function skillRule({ enabled, mode, quiet }: Skills, apps: App[]): [string, string] {
+function skillRule({ enabled, licensed, mode, quiet }: Skills, apps: App[]): [string, string] {
   const where = coverage(apps, 'checkSkills');
-  if (!enabled || where === 'none') return ['Not checked when they start', 'Not checked'];
+  if (!enabled || !licensed || where === 'none') return ['Not checked when they start', 'Not checked'];
   if (where === 'some') return PARTLY;
   if (quiet) return ['Only critical ones are blocked so far', 'Critical ones are blocked'];
   return mode === 'block'
@@ -61,8 +61,7 @@ function skillRule({ enabled, mode, quiet }: Skills, apps: App[]): [string, stri
     : ['New and changed ones ask you first', 'New and changed ones ask'];
 }
 
-function groupRule(policy: Policy, group: GroupId, entries: Entry[], apps: App[]): [string, string] {
-  if (coverage(apps, 'followRules') === 'none') return ['Not checked', 'Not checked'];
+function groupRule(policy: Policy, group: GroupId, entries: Entry[]): [string, string] {
   if (!policy.enabled) return ['Your rules are off', 'Your rules are off'];
   const own = entries.filter((entry) => entry.group === group && entry.hasRule);
   const news = own.find(({ target }) => target.kind === 'new-server')?.choice;
@@ -122,7 +121,7 @@ export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
     };
   };
   const group = (id: GroupId, title: string, opens: Place['page'], matches: (alert: Alert) => boolean) =>
-    row(id, title, groupRule(policy, id, entries, apps), { page: opens }, (each) => isDenied(each) && matches(each));
+    row(id, title, groupRule(policy, id, entries), { page: opens }, (each) => isDenied(each) && matches(each));
 
   const sees = [
     row('prompts', 'Your prompts', promptRule(status, apps), { page: 'settings', item: 'prompts' }, (each) =>
@@ -138,7 +137,8 @@ export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
   const uses = [
     {
       ...row('skills', 'Skills', skillRule(skills, apps), { page: 'skills' }, () => false),
-      ...(active && {
+      ...(active && !skills.licensed && now),
+      ...(active && skills.licensed && {
         icon: skills.enabled && coverage(apps, 'checkSkills') !== 'none' ? ('check' as const) : ('dot' as const),
         last: lookSummary(skills.skills),
         lastDetail: `${count(skills.skills.length, 'skill', 'skills')} on this Mac`,

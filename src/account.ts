@@ -110,7 +110,7 @@ export const problemTexts: Record<RefreshProblem, string> = {
   'this-mac': 'Ares AI couldn’t use the Keychain or its data folder on this Mac.',
 };
 
-export type Feature = 'prompt_check' | 'prompt_blocking' | 'masking' | 'skill_scanner' | 'permits';
+export type Feature = 'prompt_check' | 'prompt_blocking' | 'masking' | 'skill_scanner';
 
 const isKnownFeature = (name: string): name is Feature => name in featureTexts;
 const featureTexts: Record<Feature, string> = {
@@ -118,13 +118,12 @@ const featureTexts: Record<Feature, string> = {
   prompt_blocking: 'Blocks prompts with sensitive data',
   masking: 'Hides keys and passwords',
   skill_scanner: 'Checks your skills',
-  permits: 'Follows your rules',
 };
 // Only what this version of the app has.
 export const featuresInWords = (names: string[]) =>
   names.filter(isKnownFeature).map((name) => featureTexts[name]);
 
-// Whether the license leaves something out that the app has.
+// Whether the license leaves something out that the app has. The rules always work.
 export const isLeftOut = (account: Account | undefined, feature: Feature) =>
   account?.decision === 'allowed' && account.license !== null && !account.license.features.includes(feature);
 
@@ -133,7 +132,6 @@ const abilitiesOf: Record<Feature, (keyof Abilities)[]> = {
   prompt_blocking: [],
   masking: ['hideOutput', 'hideFailedOutput'],
   skill_scanner: ['checkSkills'],
-  permits: ['followRules'],
 };
 
 // The apps as the license lets them be checked, so that no page claims more.

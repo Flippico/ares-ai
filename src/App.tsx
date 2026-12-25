@@ -39,6 +39,7 @@ export function App() {
   const wasInside = useRef(false);
   const { place, previous } = nav;
 
+  const { blocks } = ares;
   const status = ares.status.value;
   const alerts = ares.alerts.value;
   const policy = ares.policy.value;
@@ -73,9 +74,9 @@ export function App() {
   const isOverview = isQuiet && place.page === 'activity' && !place.history && !isChosen;
   const rows = useMemo(
     () => (status && policy && skills && alerts && apps
-        ? overviewRows({ status, policy, skills, alerts, apps })
+        ? overviewRows({ status: { ...status, blocking: blocks }, policy, skills, alerts, apps })
         : undefined),
-    [status, policy, skills, alerts, apps],
+    [status, blocks, policy, skills, alerts, apps],
   );
 
   const titleOf = ({ page, history: isHistory }: Place) => {

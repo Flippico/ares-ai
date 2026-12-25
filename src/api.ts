@@ -157,7 +157,10 @@ export interface SkillDetail extends SkillSummary {
 
 export interface Skills {
   mode: SkillMode;
+  // The user's own switch.
   enabled: boolean;
+  // With false, nothing is scanned or checked, whatever the switch says.
+  licensed: boolean;
   scanning: boolean;
   // Only critical findings count until the list was opened once.
   quiet?: boolean;

@@ -1,6 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 
 import { abilities } from '../abilities';
+import { hasAccount } from '../account';
 import type { Ability, App } from '../api';
 import { isOnlyInTrusted, isTooOld, problemOf, problemText, updateText } from '../apps';
 import { thenFocusHeading } from '../nav';
@@ -21,7 +22,7 @@ const answers = {
   no: { label: 'Not possible', icon: 'none' },
 } as const satisfies Record<Ability, { label: string; icon: string }>;
 
-function WhatWorks({ id: app, name, can, leftOut }: App) {
+function WhatWorks({ id: app, name, can, leftOut, limits, hasLicense }: App & { hasLicense: boolean }) {
   return (
     <section className="detail-section">
       <h3>What works in {name}</h3>
@@ -48,6 +49,16 @@ function WhatWorks({ id: app, name, can, leftOut }: App) {
             </li>
           );
         })}
+        {hasLicense && limits.includes('stops-silently-without-license') && (
+          <li data-answer="no">
+            <Icon name="none" />
+            <div className="grow">
+              Tells you when Ares AI is off
+              <p className="muted small">If your license ends, only Ares AI tells you, not {name}.</p>
+            </div>
+            <span className="row-choice">Not possible</span>
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -95,7 +106,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
       </div>
       <p className="muted lead">{isOn ? `Protected.${more}` : `Off. Nothing is checked in ${name}.`}</p>
       {isOn ? (
-        <WhatWorks {...app} />
+        <WhatWorks {...app} hasLicense={hasAccount(ares.account.value)} />
       ) : (
         <p className="muted kept-note">
           {isPaused

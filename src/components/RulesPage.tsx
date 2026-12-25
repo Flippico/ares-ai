@@ -1,7 +1,6 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { useEffect, useMemo, useState } from 'react';
 
-import { isLeftOut } from '../account';
 import type { Target } from '../api';
 import type { Nav } from '../nav';
 import { focusHeading, pageTitles, thenFocusHeading } from '../nav';
@@ -149,9 +148,6 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
         }
       >
         <div role="status">
-          {isLeftOut(ares.account.value, 'permits') && (
-            <Notice title="Rules aren’t in your plan" text="Nothing here is asked about or blocked." />
-          )}
           {policy && !policy.enabled && (
             <Notice isOff title="Your rules are off" text="Nothing here is asked about or blocked.">
               <FlpButton size="s" onClick={() => thenFocusHeading(ares.setRules(true))}>

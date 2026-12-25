@@ -82,7 +82,10 @@ export function problemText(app: App, problem: Problem): ProblemText {
         badge: 'Needs update',
         title: `${name} is too old`,
         short: `Needs ${oldestVersion ?? 'a newer version'}${oldestVersion ? ' or newer' : ''}`,
-        text: `${updateText(app)} Until you update it, what ${name} does may not be checked.`,
+        text:
+          id === 'kimi'
+            ? `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. Until you update it, Ares AI can’t hide keys and passwords from ${name}.`
+            : 'This version isn’t supported. Checks may not work until you update it.',
         steps: [
           `Update ${name}${oldestVersion ? ` to version ${oldestVersion} or newer` : ''}.`,
           'Come back here and check again.',
@@ -199,6 +202,7 @@ export function trustedNote(all: App[] = []) {
 // Whether Ares AI can stop this skill in at least one app that loads it.
 export const canStop = (apps: App[] | undefined, skills: Skills | undefined, { source }: SkillSummary) =>
   skills?.enabled === true &&
+  skills.licensed &&
   (apps?.some((app) => isWorking(app) && source.apps.includes(app.id) && app.can.checkSkills !== 'no') ??
     false);
 

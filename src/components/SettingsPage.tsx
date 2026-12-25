@@ -140,7 +140,6 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
     case 'rules':
       return shown(policy, <PolicyProblem ares={ares} />, ({ enabled }) => (
         <>
-          {left('permits')}
           <SettingRow
             title="Use my rules"
             help="When this is off, nothing is asked about or blocked by your rules."

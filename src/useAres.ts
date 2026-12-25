@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import * as api from './api';
 import type { Alert, App, AppId, Approval, Choice, SkillMode, Status, Target } from './api';
-import { withLicense } from './account';
+import { isLeftOut, withLicense } from './account';
 import { isActive, isOff, isWorking, namesOf, problemOf } from './apps';
 import { isDamaged } from './damage';
 import { announcement } from './describe';
@@ -30,8 +30,15 @@ export function useAres() {
   const account = useAccount(announce, setFailure);
   const { refresh: refreshAccount, refreshStartup } = account;
   const apps = useMemo(
-    () => ({ ...listed, value: listed.value && withLicense(listed.value, account.value) }),
-    [listed, account.value],
+    // Until the license is known, nothing may look protected.
+    () => ({
+      ...listed,
+      value:
+        listed.value && (account.value || account.error !== undefined)
+          ? withLicense(listed.value, account.value)
+          : undefined,
+    }),
+    [listed, account.value, account.error],
   );
   const names = useRef(namesOf());
   names.current = namesOf(apps.value);
@@ -215,6 +222,7 @@ export function useAres() {
     news,
     announce,
     dismissFailure: () => setFailure(''),
+    blocks: status.value?.blocking === true && !isLeftOut(account.value, 'prompt_blocking'),
     success,
     dismissSuccess: () => setSuccess(''),
     account,
