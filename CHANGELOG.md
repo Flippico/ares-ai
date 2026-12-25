@@ -11,7 +11,7 @@
 - Approving many skills first shows how many have medium findings and what is left out. Changed skills are never included.
 - Settings is split into prompts, files and command output, skills, and your rules, and says what is not checked or hidden.
 - **Check a text** has a page of its own, with results that say what was found or that nothing was found, never that a text is safe.
-- A first start that explains what Ares AI does, turns on protection and shows the skills on this Mac.
+- A first start that explains what Ares AI does, turns on protection and shows the skills on this Mac. **Not now** opens the app with protection off, and the app says so.
 - Protection that is off, needs repair or can't read its settings says so in the sidebar and the overview, and never shows something as checked.
 - The tools of a connected service are listed with the service, and a rule that can't be saved says so next to the choice.
 - Search in activity, skills and rules, and arrow keys to move through the lists.

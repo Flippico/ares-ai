@@ -125,6 +125,7 @@ export function bulkApproval(skills: SkillSummary[]) {
   }
   const leftOut =
     parts.length > 0 && `Left out: ${parts.join(' and ')}. Open ${looks.length === 1 ? 'it' : 'them'} to decide.`;
+  const unchecked = skills.filter((skill) => skill.state === 'unchecked' && !needsLook(skill) && !skill.turnedOff).length;
   const isOne = covered.length === 1;
   return {
     title: `Approve ${amount(covered.length)}?`,
@@ -140,6 +141,11 @@ export function bulkApproval(skills: SkillSummary[]) {
         ? 'It starts without a warning until one of its files changes.'
         : 'They start without a warning until one of their files changes.',
       ...(leftOut ? [leftOut] : []),
+      ...(unchecked > 0
+        ? [
+            `${count(unchecked, 'skill', 'skills')} can’t be checked, so ${unchecked === 1 ? 'it' : 'they'} can’t be approved.`,
+          ]
+        : []),
     ],
   };
 }

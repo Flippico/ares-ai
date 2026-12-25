@@ -46,8 +46,19 @@ const features: { icon: 'lock' | 'shield' | 'cross'; title: string; text: string
   { icon: 'cross', title: 'Follows your rules', text: `You choose what ${ai.model} may use.` },
 ];
 
-function Welcome({ ares, onNext }: { ares: Ares; onNext: () => void }) {
+interface WelcomeProps {
+  ares: Ares;
+  onNext: () => void;
+  onSkip: () => void;
+}
+
+function Welcome({ ares, onNext, onSkip }: WelcomeProps) {
   const [hasTried, setHasTried] = useState(false);
+  const skip = (
+    <FlpButton size="l" variant="text" onClick={onSkip}>
+      Not now
+    </FlpButton>
+  );
   if (!ares.status.value?.claudeFound) {
     return (
       <Frame
@@ -58,17 +69,19 @@ function Welcome({ ares, onNext }: { ares: Ares; onNext: () => void }) {
           </p>
         }
       >
-        <FlpButton
-          className="first-action"
-          size="l"
-          variant="primary"
-          onClick={() => {
-            setHasTried(false);
-            void ares.retryStatus().then(() => setHasTried(true));
-          }}
-        >
-          Try again
-        </FlpButton>
+        <div className="first-action first-actions">
+          <FlpButton
+            size="l"
+            variant="primary"
+            onClick={() => {
+              setHasTried(false);
+              void ares.retryStatus().then(() => setHasTried(true));
+            }}
+          >
+            Try again
+          </FlpButton>
+          {skip}
+        </div>
         <p className="muted small first-note" role="status">
           {hasTried && 'Still not found.'}
         </p>
@@ -93,14 +106,16 @@ function Welcome({ ares, onNext }: { ares: Ares; onNext: () => void }) {
           </li>
         ))}
       </ul>
-      <FlpButton
-        className="first-action"
-        size="l"
-        variant="primary"
-        onClick={() => void ares.protect(true).then((saved) => saved && onNext())}
-      >
-        Turn on protection
-      </FlpButton>
+      <div className="first-action first-actions">
+        <FlpButton
+          size="l"
+          variant="primary"
+          onClick={() => void ares.protect(true).then((saved) => saved && onNext())}
+        >
+          Turn on protection
+        </FlpButton>
+        {skip}
+      </div>
       <p className="muted small first-note">
         Ares AI adds its checks to your {ai.app} settings. You can turn them off at any time.
       </p>
@@ -194,7 +209,7 @@ interface Props extends SkillsProps {
 
 export function FirstStart({ step, ares, onNext, onLook, onDone }: Props) {
   return step === 'welcome' ? (
-    <Welcome ares={ares} onNext={onNext} />
+    <Welcome ares={ares} onNext={onNext} onSkip={onDone} />
   ) : (
     <FoundSkills ares={ares} onLook={onLook} onDone={onDone} />
   );

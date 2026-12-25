@@ -13,14 +13,15 @@ interface Missing {
   opens?: Page;
   retry?: () => Promise<boolean>;
   retryLabel?: string;
+  isOff?: boolean;
 }
 
 function noticesOf({ status, alerts, policy, skills, ...ares }: Ares): Missing[] {
   const notices: Missing[] = [];
   const { state, title, text, action } = describeProtection(status);
-  if (status.value && state === 'attention') {
+  if (status.value && (state === 'attention' || state === 'off')) {
     const repair = action?.on === true ? () => ares.protect(true) : undefined;
-    notices.push({ text: title, detail: text, retry: repair, retryLabel: action?.label });
+    notices.push({ text: title, detail: text, isOff: state === 'off', retry: repair, retryLabel: action?.label });
   }
   const add = (error: string | undefined, text: string, retry: () => Promise<boolean>, page?: Page) => {
     if (error === undefined) return;
@@ -39,8 +40,8 @@ export function Notices({ ares, nav }: { ares: Ares; nav: Nav }) {
   const notices = noticesOf(ares);
   return (
     <div role="status">
-      {notices.map(({ text, detail, opens, retry, retryLabel = 'Try again' }) => (
-        <Notice key={text} title={text} text={detail}>
+      {notices.map(({ text, detail, opens, retry, retryLabel = 'Try again', isOff }) => (
+        <Notice key={text} title={text} text={detail} isOff={isOff}>
           {opens && (
             <FlpButton size="s" data-key={`notice:${opens}`} onClick={() => nav.open({ page: opens })}>
               Details
