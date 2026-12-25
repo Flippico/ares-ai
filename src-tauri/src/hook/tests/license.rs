@@ -97,9 +97,10 @@ fn every_reason_has_its_own_message() {
 fn says_that_it_is_off_where_an_app_can_show_it() {
     let permit = Permit::from(Decision::NoLicense);
     let text = notice::off(Decision::NoLicense);
+    let shown = json!({ "systemMessage": text });
     for (app, event_name, expected) in [
-        (AppId::Codex, "PreToolUse", json!({ "systemMessage": text })),
-        (AppId::Gemini, "BeforeTool", json!({ "systemMessage": text })),
+        (AppId::Codex, "PreToolUse", shown.clone()),
+        (AppId::Gemini, "BeforeTool", shown),
         (AppId::Kimi, "PreToolUse", Value::Null),
         (AppId::Kimi, "UserPromptSubmit", json!({ "message": text })),
         (AppId::Opencode, "UserPromptSubmit", Value::Null),
@@ -165,7 +166,7 @@ fn warns_once_a_day_before_protection_stops() {
     assert!(say(&permit).is_none());
     permit.time += 24 * DAY;
     let opencode = answer(&run("ls"), AppId::Opencode, dir.path(), &permit);
-    assert!(opencode.is_none(), "it can't show it, so it must not use it up");
+    assert!(opencode.is_none(), "it must not use the warning up");
     let warning = say(&permit).unwrap();
     let text = warning["systemMessage"].as_str().unwrap();
     assert!(text.contains("needs to connect by"));
