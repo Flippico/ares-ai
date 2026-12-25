@@ -20,6 +20,8 @@ pub struct Config {
     pub skill_block: bool,
     /// The list of skills was shown once. Until then, only critical findings matter.
     pub skills_opened: bool,
+    /// The user has answered whether Ares AI may start at login.
+    pub startup_asked: bool,
 }
 
 impl Default for Config {
@@ -31,6 +33,7 @@ impl Default for Config {
             skill_checks: true,
             skill_block: false,
             skills_opened: false,
+            startup_asked: false,
         }
     }
 }

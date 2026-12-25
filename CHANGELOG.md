@@ -15,6 +15,10 @@
 - Several AI tools: a page shows which ones are on this Mac, which are protected, and what works in each. You turn protection on or off for each of them, or for all at once.
 - Tools that need your approval, an update or a repair, or whose settings can't be read, show up in Activity with what to do.
 - Alerts, rules and skills name the AI tool, and Activity can show one tool only. Where a tool can't ask you or can't stop a skill, the app says so.
+- Checks a signed license on the Mac and decides whether Ares AI may run. It is not connected yet, so nothing changes. Warns seven days before protection would stop because the Mac was offline.
+- Can start at login, when you agree: at the first start, or in Settings.
+- Account in Settings: your plan, license and Mac, signing out, and taking Ares AI out of your AI tools. The license key shows only its end, and can be copied. A version without a license service shows none of this.
+- When the license doesn't allow checks, the app says that protection is off, why, and what to do. In the last seven days before protection would stop, it asks you to connect.
 - The first start lets you choose the tools to protect. Turning protection on again brings back the tools that were protected before.
 
 ## 0.4.0 (unreleased)

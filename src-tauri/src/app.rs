@@ -2,9 +2,10 @@ use tauri::menu::MenuBuilder;
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
 
+use crate::account::Accounts;
 use crate::policy::Places;
 use crate::skills::{self, Library};
-use crate::{commands, paths, sessions, watcher};
+use crate::{account, commands, paths, sessions, watcher};
 
 const MAIN_WINDOW: &str = "main";
 
@@ -14,7 +15,9 @@ pub fn run() {
             show_main_window(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(account::startup::plugin())
         .manage(Library::default())
+        .manage(Accounts::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::set_protection,
@@ -41,15 +44,34 @@ pub fn run() {
             commands::token_pages,
             commands::open_token_page,
             commands::check_text,
+            account::commands::get_account,
+            account::commands::start_sign_in,
+            account::commands::cancel_sign_in,
+            account::commands::enter_license_key,
+            account::commands::refresh_license,
+            account::commands::remove_mac,
+            account::commands::set_device_name,
+            account::commands::sign_out,
+            account::commands::copy_license_key,
+            account::commands::open_renew_page,
+            account::commands::open_support_page,
+            account::startup::get_startup,
+            account::startup::set_startup,
         ])
         .setup(|app| {
             create_tray(app.handle())?;
-            if let Some(dir) = paths::data_dir() {
+            account::startup::repair(app.handle());
+            let dir = paths::data_dir();
+            account::start(app.handle(), dir.as_deref())?;
+            if let Some(dir) = dir {
                 sessions::clean(&dir);
                 if let Some(places) = Places::current(&dir) {
                     skills::spawn(app.handle().clone(), places)?;
                 }
                 watcher::spawn(app.handle().clone(), dir)?;
+            }
+            if !account::startup::was_started_at_login() {
+                show_main_window(app.handle());
             }
             Ok(())
         })
