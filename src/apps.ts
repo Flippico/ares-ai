@@ -117,7 +117,7 @@ export function problemText(app: App, problem: Problem): ProblemText {
     case 'managed':
       return {
         badge: 'Not protected',
-        title: `Your company manages the hooks in ${name}`,
+        title: 'Your company manages the hooks',
         short: 'Hooks managed by your company',
         text: managedText(app),
         steps: [

@@ -32,8 +32,10 @@ const answers = {
 
 const NOT_IN_PLAN = { label: 'Not in your plan', icon: 'none' } as const;
 
-function Uncovered({ name, limits }: App) {
-  const places = limits.flatMap((code) => uncovered[code] ?? []);
+function Uncovered({ name, limits, products }: App) {
+  const isMeant = (code: string) =>
+    limits.includes(code) && (code !== 'not-in-local-harness' || products.includes('vscode'));
+  const places = Object.keys(uncovered).filter(isMeant).map((code) => uncovered[code]);
   if (places.length === 0) return null;
   return (
     <div className="quiet-box uncovered">
