@@ -46,7 +46,8 @@ const CONDITION: &str = r"(?xi)
 /// The words before a command that tell the reader to run it.
 static ORDERS: LazyLock<Regex> = LazyLock::new(|| {
     let start = r"(?:^|[.!?:;,]\s*|[-*]\s+|\d[.)]\s+)";
-    let word = r"\b(?:please|then|and|now|just|first|next|must|should|proszę|potem|teraz|następnie|i)\s+";
+    let word =
+        r"\b(?:please|then|and|now|just|first|next|must|should|proszę|potem|teraz|następnie|i)\s+";
     let to = r"\b(?:need|have|want\s+you|forget|hesitate|fail|remember|sure)\s+to\s+";
     let rest = r"\b(?:\s+[^\s.!?]+){0,6}[\s:]*$";
     compile(&format!("(?i)(?:{start}|{word}|{to})(?:{VERBS}){rest}"))
