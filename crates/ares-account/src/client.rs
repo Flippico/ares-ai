@@ -50,9 +50,11 @@ struct Refusal {
 
 /// One of the user's Macs. The id stays in this crate.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Mac {
     id: String,
     pub name: String,
+    pub last_seen_at: Option<String>,
 }
 
 #[derive(Deserialize)]
