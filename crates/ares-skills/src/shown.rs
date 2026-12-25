@@ -50,6 +50,13 @@ impl Shown {
         self.span(at).map(|span| &text[span.lead.clone()])
     }
 
+    /// True when the sentence goes on after the part that holds this place.
+    pub(crate) fn is_followed(&self, text: &str, at: usize) -> bool {
+        let end = self.span(at).map_or(text.len(), |span| span.range.end);
+        let rest = text[end..].split('\n').next().unwrap_or_default();
+        !text[..end].ends_with('\n') && rest.contains(char::is_alphabetic)
+    }
+
     fn span(&self, at: usize) -> Option<&Span> {
         let index = self.0.partition_point(|span| span.range.end <= at);
         self.0.get(index).filter(|span| span.range.contains(&at))

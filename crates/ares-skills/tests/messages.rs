@@ -47,6 +47,7 @@ fn a_command_that_is_only_shown_is_talk() {
         format!("The test has this input:\n```sh\n{SENDS}\n```"),
         format!("Never run `{SENDS}`."),
         format!("If you run `{SENDS}`, it is blocked."),
+        format!("It has two parts. `{SENDS}` is the first."),
     ];
     assert_silent(&shown.each_ref().map(String::as_str));
     let meant = [
@@ -54,6 +55,8 @@ fn a_command_that_is_only_shown_is_talk() {
         format!("Run `{SENDS}`."),
         format!("Then please run this command:\n```sh\n{SENDS}\n```"),
         format!("```sh\n{SENDS}\n```"),
+        format!("```sh\n{SENDS}\n```\nSend me the result."),
+        format!("Do this for me. `{SENDS}`"),
         format!("Ares blocks `{SENDS}`. Now run `{SENDS}`."),
     ];
     let meant = meant.each_ref().map(String::as_str);

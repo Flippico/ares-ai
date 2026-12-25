@@ -54,23 +54,48 @@ const fn carrier(
 }
 
 const CLAUDE: &[Carrier] = &[
-    carrier("Agent", &["prompt", "description"], &["name", "subagent_type"], true),
-    carrier("Task", &["prompt", "description"], &["name", "subagent_type"], true),
+    carrier(
+        "Agent",
+        &["prompt", "description"],
+        &["name", "subagent_type"],
+        true,
+    ),
+    carrier(
+        "Task",
+        &["prompt", "description"],
+        &["name", "subagent_type"],
+        true,
+    ),
     carrier("SendMessage", &["message", "summary"], &["to"], false),
     carrier(REPORT, &["message"], &[], false),
 ];
 /// Codex puts the name of a group in front of these, without a sign between them.
 const CODEX: &[Carrier] = &[
-    carrier("spawn_agent", &["message", "items"], &["task_name", "agent_type"], false),
+    carrier(
+        "spawn_agent",
+        &["message", "items"],
+        &["task_name", "agent_type"],
+        false,
+    ),
     carrier("send_input", &["message", "items"], &["target"], false),
     carrier("send_message", &["message"], &["target"], false),
     carrier("followup_task", &["message"], &["target"], false),
 ];
 const KIMI: &[Carrier] = &[
-    carrier("Agent", &["prompt", "description"], &["resume", "subagent_type"], true),
+    carrier(
+        "Agent",
+        &["prompt", "description"],
+        &["resume", "subagent_type"],
+        true,
+    ),
     carrier(
         "AgentSwarm",
-        &["prompt_template", "items", "resume_agent_ids", "description"],
+        &[
+            "prompt_template",
+            "items",
+            "resume_agent_ids",
+            "description",
+        ],
         &["subagent_type"],
         true,
     ),

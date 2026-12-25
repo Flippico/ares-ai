@@ -13,7 +13,9 @@ fn answer(app: AppId, input: &[u8], dir: &Path) -> Option<Value> {
 
 /// One message per line, with escapes for line breaks, a token and characters without a sign.
 fn read(line: &str) -> String {
-    let mut text = line.replace("\\n", "\n").replace("{TOKEN}", &github_token());
+    let mut text = line
+        .replace("\\n", "\n")
+        .replace("{TOKEN}", &github_token());
     while let Some((before, rest)) = text.split_once("{U+") {
         let (code, after) = rest.split_once('}').unwrap();
         let c = char::from_u32(u32::from_str_radix(code, 16).unwrap()).unwrap();
@@ -23,7 +25,10 @@ fn read(line: &str) -> String {
 }
 
 fn send(text: &str) -> Vec<u8> {
-    before("SendMessage", json!({ "to": "api", "summary": "news", "message": text }))
+    before(
+        "SendMessage",
+        json!({ "to": "api", "summary": "news", "message": text }),
+    )
 }
 
 fn arrived(text: &str) -> Vec<u8> {
@@ -88,18 +93,58 @@ fn every_tool_stops_a_token_in_every_field() {
     for (app, tool, input) in [
         (AppId::Claude, "Agent", json!({ "prompt": token })),
         (AppId::Claude, "Task", json!({ "prompt": token })),
-        (AppId::Claude, "SendMessage", json!({ "message": { "reason": token } })),
-        (AppId::Claude, "SendMessage", json!({ "message": "x", "summary": token })),
-        (AppId::Claude, "SubagentHandback", json!({ "message": token })),
-        (AppId::Codex, "spawn_agent", json!({ "items": [{ "text": token }] })),
-        (AppId::Codex, "multi_agent_v1send_input", json!({ "message": token })),
-        (AppId::Codex, "collaborationspawn_agent", json!({ "message": token })),
-        (AppId::Codex, "collaborationsend_message", json!({ "message": token })),
-        (AppId::Codex, "collaborationfollowup_task", json!({ "message": token })),
+        (
+            AppId::Claude,
+            "SendMessage",
+            json!({ "message": { "reason": token } }),
+        ),
+        (
+            AppId::Claude,
+            "SendMessage",
+            json!({ "message": "x", "summary": token }),
+        ),
+        (
+            AppId::Claude,
+            "SubagentHandback",
+            json!({ "message": token }),
+        ),
+        (
+            AppId::Codex,
+            "spawn_agent",
+            json!({ "items": [{ "text": token }] }),
+        ),
+        (
+            AppId::Codex,
+            "multi_agent_v1send_input",
+            json!({ "message": token }),
+        ),
+        (
+            AppId::Codex,
+            "collaborationspawn_agent",
+            json!({ "message": token }),
+        ),
+        (
+            AppId::Codex,
+            "collaborationsend_message",
+            json!({ "message": token }),
+        ),
+        (
+            AppId::Codex,
+            "collaborationfollowup_task",
+            json!({ "message": token }),
+        ),
         (AppId::Kimi, "Agent", json!({ "prompt": token })),
-        (AppId::Kimi, "AgentSwarm", json!({ "prompt_template": token })),
+        (
+            AppId::Kimi,
+            "AgentSwarm",
+            json!({ "prompt_template": token }),
+        ),
         (AppId::Kimi, "AgentSwarm", json!({ "items": ["x", token] })),
-        (AppId::Kimi, "AgentSwarm", json!({ "resume_agent_ids": { "a": token } })),
+        (
+            AppId::Kimi,
+            "AgentSwarm",
+            json!({ "resume_agent_ids": { "a": token } }),
+        ),
         (AppId::Gemini, "invoke_agent", json!({ "prompt": token })),
         (AppId::Opencode, "subagent", json!({ "prompt": token })),
     ] {
@@ -120,7 +165,10 @@ fn every_tool_stops_a_token_in_every_field() {
 fn a_tool_of_a_service_sends_no_message_to_an_agent() {
     let dir = tempdir().unwrap();
     choose(dir.path(), TargetKind::Server, "chat", Choice::Allow);
-    let input = before("mcp__chat__send_message", json!({ "message": github_token() }));
+    let input = before(
+        "mcp__chat__send_message",
+        json!({ "message": github_token() }),
+    );
     assert!(answer(AppId::Codex, &input, dir.path()).is_none());
 }
 
@@ -263,7 +311,10 @@ fn notes_reach_the_other_tools() {
     let expected = notice::message_risk("ignore-rules");
     let result = json!({ "content": [{ "type": "text", "text": text }] });
     for (app, input) in [
-        (AppId::Codex, after("multi_agent_v1wait_agent", json!({}), json!(text))),
+        (
+            AppId::Codex,
+            after("multi_agent_v1wait_agent", json!({}), json!(text)),
+        ),
         (AppId::Opencode, after("subagent", json!({}), result)),
     ] {
         let output = answer(app, &input, dir.path()).unwrap();

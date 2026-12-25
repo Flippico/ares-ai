@@ -10,14 +10,18 @@ const NAMES: &str = "teammate-message|cross-session-message|agent-message|task-n
 static TAG: LazyLock<Regex> = LazyLock::new(|| {
     let open = format!(r"<(?:system-reminder|{NAMES})(?:\s[^<>\n]*)?>");
     let close = format!(r"</(?:system-reminder|subagent|{NAMES})\s*>");
-    compile(&format!(r"(?i){open}|<subagent\s+sessionID=[^<>\n]*>|{close}"))
+    compile(&format!(
+        r"(?i){open}|<subagent\s+sessionID=[^<>\n]*>|{close}"
+    ))
 });
 
 /// The start of a message from another agent.
 static START: LazyLock<Regex> = LazyLock::new(|| {
     let from = r#"\s(?:[^<>\n]*?\s)?(?:teammate_id|from|sessionID)="(?P<from>[^"<>\n]*)""#;
     let rest = r"[^<>\n]*";
-    compile(&format!(r"(?i)<(?:subagent|{NAMES})(?:{from}{rest}|\s{rest})?>"))
+    compile(&format!(
+        r"(?i)<(?:subagent|{NAMES})(?:{from}{rest}|\s{rest})?>"
+    ))
 });
 
 fn compile(pattern: &str) -> Regex {

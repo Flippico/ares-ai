@@ -209,7 +209,9 @@ pub fn notification_title(alert: &Alert) -> String {
         Action::Blocked if alert.source.kind == SourceKind::Message => {
             "Message between agents blocked".to_owned()
         }
-        _ if alert.source.kind == SourceKind::Message => "Check a message between agents".to_owned(),
+        _ if alert.source.kind == SourceKind::Message => {
+            "Check a message between agents".to_owned()
+        }
         Action::Warned => format!("Sensitive data in a {model} prompt"),
         Action::Blocked => format!("{model} prompt blocked"),
         Action::Masked => format!("Sensitive data hidden from {model}"),

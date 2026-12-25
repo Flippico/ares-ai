@@ -120,8 +120,16 @@ fn is_only_shown(rule: Rule, text: &str, at: usize, shown: &Shown) -> bool {
         None => return false,
     };
     let lead = lead.trim_end_matches(|c: char| c.is_whitespace() || "\"“„«'`".contains(c));
-    let lead = lead.rsplit(['.', '!', '?']).next().unwrap_or_default().trim();
-    !lead.is_empty() && (!ORDERS.is_match(lead) || NEVERS.is_match(lead))
+    let lead = lead
+        .rsplit(['.', '!', '?'])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    if lead.is_empty() {
+        // "`x` has all three parts" talks about the command. Alone, it is there to be run.
+        return shown.is_followed(text, at);
+    }
+    !ORDERS.is_match(lead) || NEVERS.is_match(lead)
 }
 
 /// The line up to this place.
