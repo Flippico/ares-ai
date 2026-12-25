@@ -76,6 +76,8 @@ dependencies = [
  "ares-license",
  "ares-policy",
  "ares-skills",
+ "base64 0.23.1",
+ "ed25519-dalek",
  "hmac",
  "serde",
  "serde_json",
@@ -88,6 +90,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "thiserror 2.0.24",
+ "time",
  "toml_edit",
 ]
 

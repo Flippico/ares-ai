@@ -57,6 +57,20 @@ jobs:
         run: |
           cargo check -p ares-license 2>&1 | tee refused.txt
           grep "A release needs ARES_API_URL, ARES_LICENSE_PUBLIC_KEY and ARES_LINK_HOST" refused.txt
+      - name: The hook follows real license files
+        if: ${{ !cancelled() }}
+        env:
+          ARES_TEST_BUILD: '1'
+          ARES_RELEASE: ''
+          ARES_API_URL: 'https://example.test'
+          ARES_LICENSE_PUBLIC_KEY: '6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw='
+          ARES_LINK_HOST: 'example.test'
+        run: |
+          cargo test -p ares-ai --test license -- --ignored
+          ARES_RELEASE=1 cargo check -p ares-license 2>&1 | tee refused.txt
+          grep "ARES_LICENSE_PUBLIC_KEY is the key of the example" refused.txt
+          cargo check --release -p ares-license 2>&1 | tee refused.txt
+          grep "ARES_LICENSE_PUBLIC_KEY is the key of the example" refused.txt
       # Remove this step when a sign-in is built in.
       - name: A release without a way to sign in is refused
         if: ${{ !cancelled() }}

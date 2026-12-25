@@ -110,7 +110,9 @@ pub fn reset_damaged() -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn list_skills(library: State<'_, Library>) -> Result<Skills, String> {
-    library.list(&places()?).map_err(skills_error)
+    let places = places()?;
+    let permit = ares_license::permit(&places.data);
+    library.list(&places, &permit).map_err(skills_error)
 }
 
 /// For the moment when the user sees the list. From then on, new skills matter too. This is not
