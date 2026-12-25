@@ -148,9 +148,8 @@ fn without_a_valid_license_every_call_goes_through() {
         (Mac::new(), "this Mac has no license"),
     ] {
         let said = calls().map(|call| mac.hook(&call));
-        let text = format!(
-            "Ares AI is off: {reason}. Nothing is checked. Open Ares AI to change that."
-        );
+        let text =
+            format!("Ares AI is off: {reason}. Nothing is checked. Open Ares AI to change that.");
         assert_eq!(said, [Some(json!({ "systemMessage": text })), None, None]);
         assert!(!mac.has("alerts.jsonl") && !mac.has("usage.json"));
     }
