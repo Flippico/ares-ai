@@ -6,7 +6,7 @@ use toml_edit::{
 };
 
 use super::edit::Installed;
-use super::{AppId, Error, TIMEOUT_SECONDS, command, settings};
+use super::{AppId, Error, command, settings};
 use crate::files;
 
 const APP: AppId = AppId::Kimi;
@@ -103,7 +103,7 @@ fn add(document: &mut DocumentMut, event: &str, command: &str) -> Result<(), Err
     let fields = [
         ("event", Value::from(event)),
         ("command", Value::from(command)),
-        ("timeout", Value::from(TIMEOUT_SECONDS)),
+        ("timeout", Value::from(APP.timeout())),
     ];
     if let Some(tables) = hooks.as_array_of_tables_mut() {
         tables.push(Table::from_iter(fields));

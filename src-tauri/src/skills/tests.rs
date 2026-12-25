@@ -111,6 +111,10 @@ impl Mac {
         Some((verdict.level, verdict.reason))
     }
 
+    fn resolve_in_gemini(&self, cwd: &str, name: &str) -> Resolved {
+        resolve(&self.places, &start(AppId::Gemini, &self.path(cwd), name))
+    }
+
     fn resolve_in_kimi(&self, name: &str, path: Option<&str>) -> Resolved {
         let shop = self.path("shop");
         let path = path.map(|path| self.path(path));
@@ -302,6 +306,28 @@ fn finds_the_skills_of_kimi() {
     ] {
         assert_eq!(mac.resolve_in_kimi(name, path), expected);
     }
+}
+
+#[test]
+fn finds_the_skills_of_gemini() {
+    let mac = Mac::new();
+    mac.skill(".gemini/skills/mine");
+    mac.skill("shop/.gemini/skills/mine");
+    mac.write(".gemini/skills/x/SKILL.md", "---\nname: a:b\n---\n");
+    mac.scan();
+    assert_eq!(mac.list().len(), 3);
+    let place = |resolved: Resolved| match resolved {
+        Resolved::One(skill) => Some(skill.place),
+        _ => None,
+    };
+    let in_shop = Some(mac.path("shop/.gemini/skills/mine"));
+    assert_eq!(place(mac.resolve_in_gemini("shop", "mine")), in_shop);
+    let personal = Some(mac.path(".gemini/skills/mine"));
+    assert_eq!(place(mac.resolve_in_gemini("shop/src", "mine")), personal);
+    let renamed = Some(mac.path(".gemini/skills/x"));
+    assert_eq!(place(mac.resolve_in_gemini("shop", "a-b")), renamed);
+    let built_in = mac.resolve_in_gemini("shop", "skill-creator");
+    assert_eq!(built_in, Resolved::BuiltIn);
 }
 
 #[test]

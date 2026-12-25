@@ -159,6 +159,31 @@ fn reports_disabled_hooks() {
 }
 
 #[test]
+fn installs_gemini_with_its_own_events_and_unit() {
+    let mac = Mac::new();
+    let app = AppId::Gemini;
+    mac.install(app);
+    assert_eq!(mac.state(app), Protection::On);
+    let mut settings = mac.settings(app);
+    for event in ["BeforeAgent", "BeforeTool", "AfterTool"] {
+        let hook = &settings["hooks"][event][0]["hooks"][0];
+        assert_eq!(hook["timeout"], 10_000);
+        assert!(hook["command"].as_str().unwrap().ends_with("' hook gemini"));
+    }
+    let command = settings["hooks"]["BeforeTool"][0]["hooks"][0]["command"].clone();
+    for (config, expected) in [
+        (json!({ "enabled": true, "disabled": ["other"] }), false),
+        (json!({ "enabled": false }), true),
+        (json!({ "disabled": [command] }), true),
+    ] {
+        settings["hooksConfig"] = config;
+        fs::write(mac.file(app), settings.to_string()).unwrap();
+        let state = inspect(app, &mac.places, &mac.exe).unwrap();
+        assert_eq!(state.hooks_disabled, expected);
+    }
+}
+
+#[test]
 fn damaged_settings_of_one_app_do_not_affect_the_others() {
     let mac = Mac::new();
     mac.install(AppId::Claude);

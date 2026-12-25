@@ -2,7 +2,7 @@ use std::mem;
 
 use serde_json::{Value, json};
 
-use super::{AppId, Error, TIMEOUT_SECONDS, command};
+use super::{AppId, Error, command};
 
 pub struct Installed {
     pub executables: Vec<String>,
@@ -72,7 +72,7 @@ fn install_event(
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     let hooks = hooks.as_object_mut().ok_or(Error::Shape)?;
     let groups = hooks.entry(event).or_insert_with(|| json!([]));
-    let hook = json!({ "type": "command", "command": command, "timeout": TIMEOUT_SECONDS });
+    let hook = json!({ "type": "command", "command": command, "timeout": app.timeout() });
     let group = json!({ "hooks": [hook] });
     groups.as_array_mut().ok_or(Error::Shape)?.push(group);
     Ok(())

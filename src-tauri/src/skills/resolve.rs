@@ -66,6 +66,8 @@ const BUILT_IN_KIMI: [&str; 8] = [
     "write-goal",
 ];
 
+const BUILT_IN_GEMINI: [&str; 2] = ["antigravity-support", "skill-creator"];
+
 pub fn resolve(places: &Places, start: &Start) -> Resolved {
     match start.app {
         AppId::Claude => for_claude(places, start.cwd, start.name),
@@ -73,12 +75,15 @@ pub fn resolve(places: &Places, start: &Start) -> Resolved {
     }
 }
 
-/// The order is the one of Kimi Code: project, then personal. Upper and lower case are the same.
+/// The other apps take the skill of a project first. Upper and lower case are the same.
 fn for_other(places: &Places, start: &Start) -> Resolved {
     let folders = find::project_folders(places, start.cwd);
     let mut folders = folders.iter().map(PathBuf::as_path);
-    let project = folders.find(|folder| folder.join(".git").exists());
-    let project = project.unwrap_or(start.cwd);
+    let repository = folders.find(|folder| folder.join(".git").exists());
+    let project = match start.app {
+        AppId::Gemini => start.cwd,
+        _ => repository.unwrap_or(start.cwd),
+    };
     let mut levels = [
         find::of_project(&[start.app], project),
         find::of_user(&[start.app], places),
@@ -90,14 +95,22 @@ fn for_other(places: &Places, start: &Start) -> Resolved {
         return only(all).unwrap_or(Resolved::Unknown);
     }
     for level in &mut levels {
-        let is_named = |name: &String| name.eq_ignore_ascii_case(start.name);
+        let is_named = |name: &String| {
+            // Gemini CLI replaces these characters in a name.
+            let clean = name.replace([':', '\\', '/', '<', '>', '*', '?', '"', '|'], "-");
+            name.eq_ignore_ascii_case(start.name) || clean.eq_ignore_ascii_case(start.name)
+        };
         level.retain(|skill| skill.names.iter().any(is_named));
         if let Some(resolved) = only(mem::take(level)) {
             return resolved;
         }
     }
     let built_in = start.name.split('.').next().unwrap_or_default();
-    match BUILT_IN_KIMI.contains(&built_in) {
+    let all_built_in: &[&str] = match start.app {
+        AppId::Gemini => &BUILT_IN_GEMINI,
+        _ => &BUILT_IN_KIMI,
+    };
+    match all_built_in.contains(&built_in) {
         true => Resolved::BuiltIn,
         false => Resolved::Unknown,
     }

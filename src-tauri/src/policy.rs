@@ -42,6 +42,7 @@ pub struct Places {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub kimi: PathBuf,
+    pub gemini: PathBuf,
     pub data: PathBuf,
     /// Where a company installs settings and skills.
     pub managed: PathBuf,
@@ -66,6 +67,7 @@ impl Places {
             claude: paths::claude_dir()?,
             codex: paths::codex_dir()?,
             kimi: paths::kimi_dir()?,
+            gemini: paths::gemini_dir()?,
             data: data.to_owned(),
             managed: PathBuf::from(MANAGED_FOLDER),
         })
@@ -79,6 +81,7 @@ impl Places {
             claude: home.join(".claude"),
             codex: home.join(".codex"),
             kimi: home.join(".kimi-code"),
+            gemini: home.join(".gemini"),
             data: home.join("ares"),
             managed: home.join("managed"),
         }
@@ -212,6 +215,9 @@ fn built_in(places: &Places) -> Vec<BuiltIn> {
             let file = places.shorten(&folder.join(file).to_string_lossy());
             rules.push(path(file, true));
         }
+        if let Some(file) = app.project_settings() {
+            rules.push(path(file.to_owned(), true));
+        }
     }
     rules.extend(project);
     rules.push(path(data, true));
@@ -321,6 +327,10 @@ mod tests {
             assert_eq!(touches(&places, &file, true), Some(Choice::Ask));
             assert_eq!(touches(&places, &file, false), None);
         }
+        let in_project = "~/shop/.gemini/settings.json";
+        assert_eq!(touches(&places, in_project, true), None);
+        fs::create_dir(&places.gemini).unwrap();
+        assert_eq!(touches(&places, in_project, true), Some(Choice::Ask));
     }
 
     #[test]

@@ -21,6 +21,11 @@ pub fn kimi_dir() -> Option<PathBuf> {
     dir_from("KIMI_CODE_HOME", ".kimi-code")
 }
 
+/// Unlike the other variables, this one stands for the home folder.
+pub fn gemini_dir() -> Option<PathBuf> {
+    Some(dir_from("GEMINI_CLI_HOME", "")?.join(".gemini"))
+}
+
 fn dir_from(variable: &str, folder: &str) -> Option<PathBuf> {
     match std::env::var_os(variable) {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),

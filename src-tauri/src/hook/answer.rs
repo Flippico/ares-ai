@@ -10,6 +10,7 @@ pub fn for_app(app: AppId, event: &str, answer: Value) -> Option<Value> {
         AppId::Claude => Some(answer),
         AppId::Codex => Some(for_codex(answer)),
         AppId::Kimi => for_kimi(event, &answer),
+        AppId::Gemini => Some(for_gemini(answer)),
     }
 }
 
@@ -43,6 +44,28 @@ fn replace_output(fields: &mut Map<String, Value>, output: Value, context: &Valu
     fields.insert("hookSpecificOutput".to_owned(), specific);
 }
 
+/// Gemini CLI has one way to block for every event. After a call, the reason replaces the output.
+fn for_gemini(mut answer: Value) -> Value {
+    let specific = answer["hookSpecificOutput"].take();
+    let reason = match specific.get("updatedToolOutput") {
+        Some(output) => {
+            let context = specific["additionalContext"].as_str().unwrap_or_default();
+            let output = text(output.clone());
+            Some(format!("{output}\n\n{context} {}", notice::HAS_RUN))
+        }
+        None => block_reason(&answer, &specific).map(str::to_owned),
+    };
+    let mut fields = Map::new();
+    if let Some(message) = answer.get("systemMessage") {
+        fields.insert("systemMessage".to_owned(), message.clone());
+    }
+    if let Some(reason) = reason {
+        fields.insert("decision".to_owned(), Value::from("deny"));
+        fields.insert("reason".to_owned(), Value::from(reason));
+    }
+    Value::Object(fields)
+}
+
 /// Kimi Code shows a message only for a prompt, and only without a block. After a call it takes
 /// nothing but the new output.
 fn for_kimi(event: &str, answer: &Value) -> Option<Value> {
@@ -53,11 +76,7 @@ fn for_kimi(event: &str, answer: &Value) -> Option<Value> {
         let output = format!("{}\n\n{context}", text(output.clone()));
         return Some(json!({ "hookSpecificOutput": { "updatedToolOutput": output } }));
     }
-    let reason = match answer["decision"].as_str() {
-        Some("block") => &answer["reason"],
-        _ => &specific["permissionDecisionReason"],
-    };
-    if let Some(reason) = reason.as_str() {
+    if let Some(reason) = block_reason(answer, specific) {
         let reason: Vec<&str> = [reason].into_iter().chain(message).collect();
         return Some(json!({
             "hookSpecificOutput": {
@@ -70,9 +89,21 @@ fn for_kimi(event: &str, answer: &Value) -> Option<Value> {
     Some(json!({ "message": message }))
 }
 
+fn block_reason<'a>(answer: &'a Value, specific: &'a Value) -> Option<&'a str> {
+    let reason = match answer["decision"].as_str() {
+        Some("block") => &answer["reason"],
+        _ => &specific["permissionDecisionReason"],
+    };
+    reason.as_str()
+}
+
 fn text(output: Value) -> String {
     match output {
         Value::String(text) => text,
+        Value::Array(parts) if parts.iter().all(|part| part["text"].is_string()) => {
+            let texts = parts.iter().filter_map(|part| part["text"].as_str());
+            texts.collect::<Vec<_>>().join("\n")
+        }
         other => other.to_string(),
     }
 }

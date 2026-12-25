@@ -10,6 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::events;
 use crate::policy::Places;
@@ -28,6 +29,7 @@ pub enum AppId {
     Claude,
     Codex,
     Kimi,
+    Gemini,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -107,13 +109,14 @@ pub struct App {
 }
 
 impl AppId {
-    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Kimi];
+    pub const ALL: [Self; 4] = [Self::Claude, Self::Codex, Self::Kimi, Self::Gemini];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Kimi => "kimi",
+            Self::Gemini => "gemini",
         }
     }
 
@@ -126,6 +129,7 @@ impl AppId {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
             Self::Kimi => "Kimi Code",
+            Self::Gemini => "Gemini CLI",
         }
     }
 
@@ -135,6 +139,7 @@ impl AppId {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
             Self::Kimi => "Kimi",
+            Self::Gemini => "Gemini",
         }
     }
 
@@ -164,6 +169,16 @@ impl AppId {
                 // Only when the AI starts them, not when the user types their name.
                 check_skills: Ability::Partly,
             },
+            Self::Gemini => Abilities {
+                // Newer versions can, but the documentation does not say so. An older one would
+                // run the call without a question.
+                ask: Ability::No,
+                hide_output: Ability::Yes,
+                // A tool that stops with an exception does not reach the hook.
+                hide_failed_output: Ability::Partly,
+                subagents: Ability::Yes,
+                check_skills: Ability::Partly,
+            },
         }
     }
 
@@ -174,7 +189,7 @@ impl AppId {
     /// How much of an output reaches the hook, in UTF-16 units.
     pub fn output_limit(self) -> Option<usize> {
         match self {
-            Self::Claude | Self::Codex => None,
+            Self::Claude | Self::Codex | Self::Gemini => None,
             Self::Kimi => Some(2000),
         }
     }
@@ -182,7 +197,7 @@ impl AppId {
     /// Whether the user sees the message of a hook for this event.
     pub fn shows_messages(self, event: &str) -> bool {
         match self {
-            Self::Claude | Self::Codex => true,
+            Self::Claude | Self::Codex | Self::Gemini => true,
             Self::Kimi => event == events::PROMPT,
         }
     }
@@ -193,6 +208,7 @@ impl AppId {
             Self::Claude => ".claude/skills",
             Self::Codex => ".codex/skills",
             Self::Kimi => ".kimi-code/skills",
+            Self::Gemini => ".gemini/skills",
         }
     }
 
@@ -207,6 +223,15 @@ impl AppId {
                 events::AFTER_TOOL,
                 events::AFTER_FAILURE,
             ],
+            Self::Gemini => &events::GEMINI,
+        }
+    }
+
+    /// In the unit of the app: Gemini CLI counts in milliseconds.
+    fn timeout(self) -> i64 {
+        match self {
+            Self::Gemini => TIMEOUT_SECONDS * 1000,
+            _ => TIMEOUT_SECONDS,
         }
     }
 
@@ -215,12 +240,13 @@ impl AppId {
             Self::Claude => &places.claude,
             Self::Codex => &places.codex,
             Self::Kimi => &places.kimi,
+            Self::Gemini => &places.gemini,
         }
     }
 
     fn settings_file(self) -> &'static str {
         match self {
-            Self::Claude => "settings.json",
+            Self::Claude | Self::Gemini => "settings.json",
             Self::Codex => "hooks.json",
             Self::Kimi => "config.toml",
         }
@@ -229,9 +255,19 @@ impl AppId {
     /// The files that could turn protection off, inside the folder of the app.
     pub fn protected_files(self) -> &'static [&'static str] {
         match self {
-            Self::Claude => &["settings.json"],
+            Self::Claude | Self::Gemini => &["settings.json"],
             Self::Codex => &["hooks.json", "config.toml"],
             Self::Kimi => &["config.toml"],
+        }
+    }
+
+    /// The file with which a project can turn hooks off. The rules always cover the ones of
+    /// Claude Code.
+    pub fn project_settings(self) -> Option<&'static str> {
+        match self {
+            Self::Claude | Self::Kimi => None,
+            Self::Codex => Some("**/.codex/config.toml"),
+            Self::Gemini => Some("**/.gemini/settings.json"),
         }
     }
 
@@ -284,6 +320,10 @@ pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> 
                 hooks_disabled: config.disables_hooks(),
             }
         }
+        AppId::Gemini => State {
+            protection,
+            hooks_disabled: disables_gemini(&settings["hooksConfig"]),
+        },
         _ => State {
             protection,
             hooks_disabled: settings["disableAllHooks"] == true,
@@ -313,6 +353,14 @@ pub fn uninstall(app: AppId, places: &Places) -> Result<(), Error> {
         AppId::Kimi => kimi::uninstall(&path),
         _ => settings::update(&path, |settings| edit::uninstall(settings, app)),
     }
+}
+
+/// Gemini CLI can turn off all hooks, or single ones by their command.
+fn disables_gemini(config: &Value) -> bool {
+    let commands = config["disabled"].as_array().into_iter().flatten();
+    let mut commands = commands.filter_map(Value::as_str);
+    let is_own = |command| command::executable(command, AppId::Gemini).is_some();
+    config["enabled"] == false || commands.any(is_own)
 }
 
 fn protection(installed: &Installed, exe: &Path) -> Protection {

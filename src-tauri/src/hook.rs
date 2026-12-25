@@ -95,9 +95,8 @@ fn respond(mut input: impl Read, limit: u64, app: AppId, places: &Places) -> Opt
         return evaluate(&start, app, places);
     }
     let call = serde_json::from_reader(start.as_slice().chain(input));
-    let mut call: Call = call.unwrap_or_default();
-    call.app = app;
-    check_without_body(&call, places)
+    let call: Call = call.unwrap_or_default();
+    check_without_body(&call.for_app(app), places)
 }
 
 fn evaluate(input: &[u8], app: AppId, places: &Places) -> Option<Value> {
@@ -147,7 +146,10 @@ fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option
         events::AFTER_TOOL => {
             let body = body_to_mask::<Response>(input, dir)?;
             control::record(&call, dir);
-            body.and_then(|body| mask(&call, body.tool_response, dir))
+            body.and_then(|body| {
+                let response = seen_by_model(app, body.tool_response);
+                mask(&call, response, dir)
+            })
         }
         events::AFTER_FAILURE => {
             let body = body_to_mask::<Failure>(input, dir)?;
@@ -251,6 +253,20 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
             "additionalContext": context
         }
     }))
+}
+
+/// Gemini CLI also sends what the user sees. After an error, its model gets only the message.
+fn seen_by_model(app: AppId, mut response: Value) -> Value {
+    if app != AppId::Gemini {
+        return response;
+    }
+    let has = |place: &&str| {
+        let value = response.pointer(place);
+        value.is_some_and(|value| !value.is_null())
+    };
+    let place = ["/error/message", "/llmContent"].into_iter().find(has);
+    let seen = place.and_then(|place| response.pointer_mut(place));
+    seen.map(Value::take).unwrap_or_default()
 }
 
 /// True when only the start of an output has reached the hook.
