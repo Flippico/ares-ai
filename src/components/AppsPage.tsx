@@ -22,6 +22,8 @@ const answers = {
   no: { label: 'Not possible', icon: 'none' },
 } as const satisfies Record<Ability, { label: string; icon: string }>;
 
+const NOT_IN_PLAN = { label: 'Not in your plan', icon: 'none' } as const;
+
 function WhatWorks({ id: app, name, can, leftOut, limits, hasLicense }: App & { hasLicense: boolean }) {
   return (
     <section className="detail-section">
@@ -29,19 +31,16 @@ function WhatWorks({ id: app, name, can, leftOut, limits, hasLicense }: App & { 
       <ul className="found-rows abilities" role="list">
         {abilities.map(({ id, title, no, partly }) => {
           const answer = can[id];
-          const { label, icon } = answers[answer];
+          const isLeftOut = leftOut?.includes(id) ?? false;
+          const { label, icon } = isLeftOut ? NOT_IN_PLAN : answers[answer];
           return (
             <li key={id} data-answer={answer}>
               <Icon name={icon} />
               <div className="grow">
                 {title}
-                {answer !== 'yes' && (
+                {answer !== 'yes' && !isLeftOut && (
                   <p className="muted small">
-                    {leftOut?.includes(id)
-                      ? 'Your plan doesn’t include this.'
-                      : answer === 'partly'
-                        ? (partly?.[app] ?? 'Not in every case.')
-                        : no(name)}
+                    {answer === 'partly' ? (partly?.[app] ?? 'Not in every case.') : no(name)}
                   </p>
                 )}
               </div>
@@ -63,6 +62,8 @@ function WhatWorks({ id: app, name, can, leftOut, limits, hasLicense }: App & { 
     </section>
   );
 }
+
+const isLimited = ({ can, leftOut = [] }: App) => can.hideOutput !== 'yes' || leftOut.length > 0;
 
 function Detail({ app, ares }: { app: App; ares: Ares }) {
   const { id, name, found } = app;
@@ -91,7 +92,9 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
   const isOn = app.protection === 'on' && !isPaused;
   const isOld = !isOn && isTooOld(app);
   const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
-  const more = isOnlyInTrusted(app) ? ` Only in folders that you trust in ${name}.` : used;
+  const lead = isOnlyInTrusted(app)
+    ? `Protected. Only in folders that you trust in ${name}.`
+    : `${isLimited(app) ? 'Protected, with limits' : 'Protected'}.${used}`;
   return (
     <article className="rule-detail">
       <div className="title-row">
@@ -104,7 +107,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
           />
         )}
       </div>
-      <p className="muted lead">{isOn ? `Protected.${more}` : `Off. Nothing is checked in ${name}.`}</p>
+      <p className="muted lead">{isOn ? lead : `Off. Nothing is checked in ${name}.`}</p>
       {isOn ? (
         <WhatWorks {...app} hasLicense={hasAccount(ares.account.value)} />
       ) : (
@@ -126,9 +129,9 @@ function stateOf(app: App) {
   if (!app.found) return { icon: 'none', text: 'Not found on this Mac' } as const;
   const limited = isOnlyInTrusted(app)
     ? 'Protected in trusted folders'
-    : app.can.hideOutput === 'yes'
-      ? 'Protected'
-      : 'Protected, with limits';
+    : isLimited(app)
+      ? 'Protected, with limits'
+      : 'Protected';
   return app.protection === 'on' && !app.isPaused
     ? ({ icon: 'check', text: limited } as const)
     : ({ icon: 'off', text: 'Off' } as const);

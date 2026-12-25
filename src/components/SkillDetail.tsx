@@ -1,5 +1,6 @@
 import { FlpButton } from '@flippico/design-system/button';
 
+import { isLeftOut } from '../account';
 import { whenUsed } from '../advice';
 import type { SkillDetail as Skill, SkillSummary, Skills } from '../api';
 import { canStop, inWords, isWorking, namesOf, ofSkill } from '../apps';
@@ -22,7 +23,7 @@ import { SkillFindings } from './SkillFindings';
 const order = Object.keys(severities);
 const changes = { added: 'Added', changed: 'Changed', removed: 'Removed' } as const;
 
-function stateText(skill: Skill, isBlocked: boolean, isLicensed: boolean) {
+function stateText(skill: Skill, isBlocked: boolean, notChecked?: string) {
   const { state, approvedAt, uncheckedReason, changes: files } = skill;
   const date = approvedAt === null ? '' : ` on ${dateAndTime(approvedAt)}`;
   const blocked = isBlocked ? ' It stays blocked until you do.' : '';
@@ -37,9 +38,7 @@ function stateText(skill: Skill, isBlocked: boolean, isLicensed: boolean) {
       }${isBlocked ? ' It is blocked until you approve it again.' : ''}`;
     case 'approved':
       return `You approved this skill${date}. ${
-        isLicensed
-          ? 'Its files haven’t changed since then.'
-          : 'Ares AI isn’t checking right now if its files change.'
+        notChecked ?? 'Its files haven’t changed since then.'
       }`;
     case 'unchecked':
       return `Ares AI can’t check this skill. ${uncheckedReason ?? ''}`.trim();
@@ -203,6 +202,11 @@ export function SkillDetail({ summary, list, ares }: Props) {
     findings: value.findings.toSorted((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)),
   };
   const isOpenQuestion = needsLook(summary);
+  const notChecked = list.licensed
+    ? undefined
+    : isLeftOut(ares.account.value, 'skill_scanner')
+      ? 'Your plan doesn’t include checking it for changes.'
+      : 'Ares AI isn’t checking right now if its files change.';
   const apps = ares.apps.value;
   const isBlocked = isOpenQuestion && isHeld(summary, list, canStop(apps, list, summary));
   // Apps that load the skill, but don't say when it starts.
@@ -233,7 +237,7 @@ export function SkillDetail({ summary, list, ares }: Props) {
       ) : (
         <>
           <p className="muted lead">
-            {stateText(skill, isBlocked, list.licensed)}
+            {stateText(skill, isBlocked, notChecked)}
             {isBlocked &&
               blind.length > 0 &&
               ` It can still start in ${inWords(blind.map(({ name }) => name))}.`}

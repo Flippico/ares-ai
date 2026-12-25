@@ -1,5 +1,5 @@
 import { inWords, isOff, isWorking, problemOf, problemText } from './apps';
-import { describeLicense } from './account';
+import { describeLicense, leftOutOf } from './account';
 import type { Account, App, AppId, Status } from './api';
 import { describeDamage, isDamaged } from './damage';
 import type { Loaded } from './loaded';
@@ -122,6 +122,10 @@ export function describeProtection(
       isListed: true,
       hasSwitch: true,
     };
+  }
+  if (working === found.length && leftOutOf(account).length > 0) {
+    const label = 'On, with limits';
+    return { state: 'protected', label, title: 'Protection is on, with limits', hasSwitch: true };
   }
   return working === found.length
     ? { state: 'protected', label: 'On', title: 'Protection is on', hasSwitch: true }

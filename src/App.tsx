@@ -2,7 +2,7 @@ import { FlpAlert } from '@flippico/design-system/alert';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-import { gateOf } from './account';
+import { gateOf, leftOutOf } from './account';
 import { activityOf } from './activity';
 import { AccountGate } from './components/AccountGate';
 import { AppsPage } from './components/AppsPage';
@@ -74,9 +74,9 @@ export function App() {
   const isOverview = isQuiet && place.page === 'activity' && !place.history && !isChosen;
   const rows = useMemo(
     () => (status && policy && skills && alerts && apps
-        ? overviewRows({ status: { ...status, blocking: blocks }, policy, skills, alerts, apps })
+        ? overviewRows({ status: { ...status, blocking: blocks }, policy, skills, alerts, apps, leftOut: leftOutOf(account) })
         : undefined),
-    [status, blocks, policy, skills, alerts, apps],
+    [status, blocks, policy, skills, alerts, apps, account],
   );
 
   const titleOf = ({ page, history: isHistory }: Place) => {

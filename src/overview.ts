@@ -1,6 +1,7 @@
 import { alertText } from './alertText';
 import type { IconName } from './alertText';
 import { alertKey } from './activity';
+import type { Feature } from './account';
 import type { Alert, App, Policy, Skills, Status } from './api';
 import { coverage, isActive, namesOf } from './apps';
 import { splitTool } from './describe';
@@ -29,6 +30,8 @@ interface Data {
   skills: Skills;
   alerts: Alert[];
   apps: App[];
+  // What the plan leaves out.
+  leftOut: Feature[];
 }
 
 const PARTLY: [string, string] = ['Checked, with some limits', 'Checked, with limits'];
@@ -92,12 +95,24 @@ function groupRule(policy: Policy, group: GroupId, entries: Entry[]): [string, s
 const isDenied = ({ action }: Alert) => action === 'denied';
 const isContent = ({ action }: Alert) => action === 'masked' || action === 'exposed';
 
-export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
+export function overviewRows({ status, policy, skills, alerts, apps, leftOut }: Data) {
   const nameOf = namesOf(apps);
   const active = isActive(apps);
   // Some checks can still run while protection needs repair.
   const last = isOnlyRepair(apps) ? 'May not be checked' : 'Not checked';
   const now = { icon: 'none', last } as const;
+  // Old alerts stay in History, so that nothing here looks as if it still worked.
+  const inPlan = (each: OverviewRow, feature: Feature): OverviewRow =>
+    leftOut.includes(feature)
+      ? {
+          ...each,
+          ...now,
+          rule: 'Not in your plan',
+          shortRule: 'Not in your plan',
+          lastDetail: undefined,
+          lastOpens: undefined,
+        }
+      : each;
   const entries = entriesOf(policy);
   const newestFirst = alerts.toSorted((a, b) => b.at - a.at);
 
@@ -133,7 +148,7 @@ export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
     row('output', 'Command output', maskRule(status, apps), { page: 'settings', item: 'files' }, (each) =>
       (each.source.kind === 'command' || each.source.kind === 'tool') && isContent(each),
     ),
-  ];
+  ] as const;
   const uses = [
     {
       ...row('skills', 'Skills', skillRule(skills, apps), { page: 'skills' }, () => false),
@@ -152,6 +167,11 @@ export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
     group('tools', 'Other actions', 'tools', ({ source }) =>
       source.kind === 'tool' && splitTool(source.name) === undefined,
     ),
-  ];
-  return { sees, uses };
+  ] as const;
+  const [prompts, files, output] = sees;
+  const [skillRow, ...groups] = uses;
+  return {
+    sees: [inPlan(prompts, 'prompt_check'), inPlan(files, 'masking'), inPlan(output, 'masking')],
+    uses: [inPlan(skillRow, 'skill_scanner'), ...groups],
+  };
 }

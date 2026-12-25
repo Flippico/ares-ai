@@ -1,5 +1,6 @@
 import { FlpButton } from '@flippico/design-system/button';
 
+import { leftOutOf } from '../account';
 import { inWords, isOff, isWorking, trustedNote } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
@@ -59,12 +60,14 @@ function Line({ row, nav, isNarrow }: { row: OverviewRow; nav: Nav; isNarrow: bo
 }
 
 // What is checked right now, in which apps.
-function whatIsChecked({ apps: { value: apps = [] }, status }: Ares, isNarrow: boolean) {
+function whatIsChecked({ apps: { value: apps = [] }, status, account }: Ares, isNarrow: boolean) {
+  const limit = leftOutOf(account.value).length > 0 ? 'Your plan doesn’t include every check.' : '';
   const off = apps.filter(isOff).map(({ name }) => name);
   if (off.length > 0) {
     const on = apps.filter(isWorking).map(({ name }) => name);
-    return `Ares AI checks ${inWords(on)}. Nothing is checked in ${inWords(off)}.`;
+    return `Ares AI checks ${inWords(on)}. Nothing is checked in ${inWords(off)}. ${limit}`.trim();
   }
+  if (limit) return limit;
   if (!status.value?.masking) return 'Your prompts are checked. Files and command output are not.';
   return isNarrow
     ? 'Ares AI checks what your AI tools see and use.'

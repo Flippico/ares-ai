@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyResult } from '../api';
 import type { Ares } from '../useAres';
 import { ConfirmDialog } from './Confirm';
+import { FieldNote } from './FieldNote';
 import { Frame } from './Frame';
 
 const LENGTH = 20;
@@ -72,7 +73,6 @@ export function LicenseKey({ ares, onBack, onDone }: Props) {
           ref={input}
           className="key-field"
           label="License key"
-          helpText={error || 'For example ARES-XXXXX-XXXXX-XXXXX-XXXXX'}
           invalid={error !== ''}
           spellCheck="false"
           autoCapitalize="characters"
@@ -83,7 +83,9 @@ export function LicenseKey({ ares, onBack, onDone }: Props) {
             setKey(event.currentTarget.value);
             setError('');
           }}
-        />
+        >
+          <FieldNote error={error} help="For example ARES-XXXXX-XXXXX-XXXXX-XXXXX" />
+        </FlpInput>
         <span className="sr-only" role="status">
           {error}
         </span>
@@ -101,8 +103,8 @@ export function LicenseKey({ ares, onBack, onDone }: Props) {
       {isReplacing && (
         <ConfirmDialog
           title="Replace your license?"
-          lines={['This account already has a license. The new key takes its place.']}
-          confirm="Replace"
+          lines={['This account already has a license. The new one replaces it.']}
+          confirm="Replace license"
           onConfirm={() => void send(true)}
           onClosed={() => setIsReplacing(false)}
         />

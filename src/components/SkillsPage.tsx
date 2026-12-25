@@ -199,9 +199,23 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
           </span>
           <div role="status">
             {isNotIncluded && (
-              <Notice title="Skill checks aren’t in your plan" text="Skills start without a check." />
+              <Notice isInfo title="Skill checks aren’t in your plan" text="Skills start without a check.">
+                {offer?.canRenew && (
+                  <FlpButton
+                    size="s"
+                    data-key="plans"
+                    onClick={() =>
+                      offer.plans.length > 0
+                        ? open({ page: 'activity', item: 'plans' })
+                        : void account.openRenewPage()
+                    }
+                  >
+                    See plans
+                  </FlpButton>
+                )}
+              </Notice>
             )}
-            {value && !value.enabled && (
+            {value && !value.enabled && !isNotIncluded && (
               <Notice isOff title="Skill checks are off" text="Skills start without a check.">
                 <FlpButton size="s" onClick={() => thenFocusHeading(ares.setSkillChecks(true))}>
                   Turn on
@@ -230,6 +244,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
                   groups={groups}
                   rules={rules}
                   note={skillNote(apps)}
+                  canApprove={!isNotIncluded}
                   skills={value.skills}
                   selected={isNarrow ? undefined : (skill?.id ?? rule?.key)}
                   isSearching={query !== ''}

@@ -86,7 +86,7 @@ function SignOut({ ares }: { ares: Ares }) {
         <ConfirmDialog
           title="Sign out only on this Mac?"
           lines={[
-            'Ares AI can’t reach its server. You can sign out here, but this Mac still counts for your license until you remove it from your account.',
+            'Ares AI can’t reach its server. You can sign out here, but this Mac still counts for your license until you remove it.',
           ]}
           confirm="Sign out here"
           onConfirm={() => void signOut(true)}

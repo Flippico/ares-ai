@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import type { Choice, Target } from '../api';
 import { choices } from './ChoiceControl';
 import type { Choose } from './ChoiceControl';
+import { FieldNote } from './FieldNote';
 
 export type AddedKind = 'command' | 'path';
 
@@ -75,7 +76,6 @@ export function AddRule({ kind, onAdd, onClosed }: Props) {
             ref={input}
             data-autofocus=""
             label={label}
-            helpText={error || help}
             invalid={error !== ''}
             spellCheck="false"
             autoCapitalize="none"
@@ -85,7 +85,9 @@ export function AddRule({ kind, onAdd, onClosed }: Props) {
               setName(event.currentTarget.value);
               setError('');
             }}
-          />
+          >
+            <FieldNote error={error} help={help} />
+          </FlpInput>
           <div className="add-choice">
             <strong>{when}</strong>
             <FlpSegmented

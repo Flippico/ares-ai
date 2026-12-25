@@ -72,6 +72,8 @@ interface Props {
   rules: Entry[];
   // Where a skill can't be stopped.
   note: string;
+  // False while approvals have no effect.
+  canApprove: boolean;
   skills: SkillSummary[];
   selected?: string;
   isSearching: boolean;
@@ -81,7 +83,7 @@ interface Props {
 }
 
 export function SkillList(props: Props) {
-  const { looks, groups, rules, note, skills, selected, isSearching, isScanning, onOpen, onApprove } = props;
+  const { looks, groups, rules, note, canApprove, skills, selected, isSearching, isScanning, onOpen, onApprove } = props;
   const onlyNew = skills.filter(isOnlyNew).length;
   const approvals = approvalsFor(skills);
   const shown = groups.reduce((sum, { size }) => sum + size, 0);
@@ -113,7 +115,7 @@ export function SkillList(props: Props) {
           </ul>
         </>
       )}
-      {onlyNew > 0 && !isSearching && (
+      {onlyNew > 0 && !isSearching && canApprove && (
         <>
           {heading('New, nothing serious found', onlyNew)}
           <div className="bulk">
