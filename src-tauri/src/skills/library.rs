@@ -7,6 +7,7 @@ use ares_skills::{Change, Finding, Rule, Severity, compare, excerpt, lookalikes}
 use serde::{Deserialize, Serialize};
 
 use super::approvals::{self, Approvals, Approved};
+use super::check::is_quiet;
 use super::find::{self, Found, Source, SourceKind};
 use super::problem::{has_checksum, problem};
 use super::record::{self, Record};
@@ -36,6 +37,8 @@ pub struct Skills {
     mode: Mode,
     enabled: bool,
     scanning: bool,
+    /// Only critical findings count for now.
+    pub quiet: bool,
     pub skills: Vec<Summary>,
 }
 
@@ -185,6 +188,7 @@ impl Library {
             },
             enabled: config.skill_checks,
             scanning: self.scanning.load(Ordering::Acquire) || !self.has_scanned(),
+            quiet: is_quiet(&config, places),
             skills: skills.collect(),
         })
     }

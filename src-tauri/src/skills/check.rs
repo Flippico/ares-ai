@@ -3,7 +3,7 @@ use std::path::Path;
 use super::problem::{Problem, UNCHECKED, problem};
 use super::resolve::{Resolved, resolve};
 use super::{Ratings, approvals, findings_of, record};
-use crate::config;
+use crate::config::{self, Config};
 use crate::policy::Places;
 
 /// What to do with a call, from the least to the most strict.
@@ -19,6 +19,11 @@ pub enum Level {
 pub struct Verdict {
     pub level: Level,
     pub reason: &'static str,
+}
+
+/// Until the user has seen the list or approved a skill, only critical findings count.
+pub fn is_quiet(config: &Config, places: &Places) -> bool {
+    !config.skills_opened && !approvals::exist(&places.data)
 }
 
 /// Checks a skill at the moment it starts. Says nothing about one that may run.
@@ -46,10 +51,9 @@ pub fn check(places: &Places, cwd: &Path, name: &str, is_typed: bool) -> Option<
             problem(approvals.get(&skill.id), &record, &findings)?
         }
     };
-    let has_started = config.skills_opened || is_damaged || approvals::exist(&places.data);
     let level = match reason {
         _ if is_critical => Level::Block,
-        _ if !has_started => return None,
+        _ if !is_damaged && is_quiet(&config, places) => return None,
         _ if config.skill_block => Level::Block,
         UNCHECKED => Level::Warn,
         _ if is_typed => Level::Warn,

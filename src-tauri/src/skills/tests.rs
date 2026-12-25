@@ -466,6 +466,7 @@ fn only_critical_findings_matter_before_the_first_look() {
     let mac = Mac::new();
     mac.skill(".claude/skills/mine");
     mac.write(".claude/skills/bad/SKILL.md", "zero\u{202E}width");
+    assert!(mac.library.list(&mac.places).unwrap().quiet);
     assert_eq!(mac.check("mine", false), None);
     assert_eq!(mac.check("from-a-service", false), None);
     let blocked = Some((Level::Block, "hidden-text"));
@@ -474,6 +475,7 @@ fn only_critical_findings_matter_before_the_first_look() {
 
     mac.scan();
     mac.approve(&["bad"]);
+    assert!(!mac.library.list(&mac.places).unwrap().quiet);
     assert_eq!(mac.check("bad", false), None);
     assert_eq!(mac.check("mine", false), Some((Level::Ask, "new")));
 }
