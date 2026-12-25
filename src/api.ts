@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-export type AppId = 'claude' | 'codex' | 'kimi' | 'gemini' | 'opencode';
+export type AppId = 'claude' | 'codex' | 'kimi' | 'gemini' | 'opencode' | 'copilot';
+export type Product = 'cli' | 'vscode';
 export type Ability = 'yes' | 'partly' | 'no';
 
 export interface Abilities {
@@ -27,6 +28,10 @@ export interface App {
   // 'too-old': it was on, but Ares AI doesn't support this version.
   protection: 'on' | 'off' | 'broken' | 'needs-approval' | 'too-old';
   hooksDisabled: boolean;
+  // A company allows only its own hooks, so the user can't change it.
+  hooksManaged: boolean;
+  // For Copilot. VS Code has it built in, which doesn't say that it is used there.
+  products: Product[];
   // Its settings can't be read, or the last change failed.
   error: string | null;
   errorKind: 'damaged' | 'comments' | 'too-old' | 'other' | null;
@@ -36,6 +41,7 @@ export interface App {
   settingsFile: string;
   lastUsed: number | null;
   version: string | null;
+  // Both are about Copilot CLI in Copilot.
   oldestVersion: string | null;
   // Set by the interface: the license doesn't allow checks now.
   isPaused?: boolean;

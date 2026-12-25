@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { hasAccount, isLeftOut, leftOutTexts } from '../account';
 import type { Feature } from '../account';
 import type { Account, App, Status } from '../api';
-import { coverage, hidingNote, isActive, promptNote } from '../apps';
+import { coverage, hidingNote, isActive, promptDifferences } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
@@ -57,7 +57,7 @@ const checks = [
   },
   {
     title: 'Asks you first',
-    text: 'Orders to ignore rules, hide something from you, or download and run a program. Only Claude Code and opencode can ask. The other tools block the message.',
+    text: 'Orders to ignore rules, hide something from you, or download and run a program. Only Claude Code, opencode and GitHub Copilot can ask. The other tools block the message.',
   },
   {
     title: 'Let through',
@@ -150,9 +150,11 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
           {!isMissing('prompt_check') && (
             <>
               <Box title="Not checked">Images, and files you attach with @.</Box>
-              {promptNote(ares.apps.value) && (
-                <Box title="Different in opencode">{promptNote(ares.apps.value)}</Box>
-              )}
+              {promptDifferences(ares.apps.value).map(({ name, text }) => (
+                <Box key={name} title={`Different in ${name}`}>
+                  {text}
+                </Box>
+              ))}
             </>
           )}
         </>

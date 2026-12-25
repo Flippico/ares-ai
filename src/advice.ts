@@ -1,5 +1,5 @@
 import { isCredential, nounOf, sourceName, whatWasFound } from './alertText';
-import type { Alert, App, Choice, Finding } from './api';
+import type { Alert, App, AppId, Choice, Finding } from './api';
 import { askNote, codexNote, isWorking, skillNote } from './apps';
 import type { NameOf } from './apps';
 import { isUnchecked, readable, splitTool } from './describe';
@@ -51,6 +51,9 @@ export function tokenLinks(findings: Finding[], pages: string[]) {
   return [...links].map(([site, kind]) => ({ site, kind }));
 }
 
+// The others can only say it in Ares AI.
+const showsWarnings = (app: AppId) => app !== 'opencode' && app !== 'copilot';
+
 export function explain(alert: Alert, nameOf: NameOf) {
   const app = nameOf(alert.app);
   const { action, source, findings, done, skillReason } = alert;
@@ -80,7 +83,9 @@ export function explain(alert: Alert, nameOf: NameOf) {
     case 'blocked':
       return `The prompt contained ${whatWasFound(findings)}, so it was not sent to the AI.`;
     case 'warned':
-      return `The prompt contained ${whatWasFound(findings)}. It was sent to the AI, and ${app} showed you a warning.`;
+      return `The prompt contained ${whatWasFound(findings)}. It was sent to the AI. ${
+        showsWarnings(alert.app) ? `${app} showed you a warning.` : `${app} can’t show warnings, so you see this only here.`
+      }`;
     case 'denied':
       return source.kind === 'command'
         ? 'Your rule doesn’t allow this command, so it did not run.'

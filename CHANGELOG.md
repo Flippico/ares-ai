@@ -9,6 +9,7 @@
 - Protects opencode 2 with a plugin: prompts, output, your rules and skills. It can ask you about a call.
 - Protects GitHub Copilot, in Copilot CLI and in the Copilot harness of VS Code, with one file of its own: prompts, output, your rules and skills. It can ask you about a call. If Ares AI is missing or fails, Copilot keeps working.
 - Shows which of the two Copilot products is on this Mac, and when your company or your settings turn its hooks off.
+- The page of Copilot says where it isn't protected, such as the Copilot agent on GitHub's servers. A warning about a prompt in opencode or Copilot no longer says that the tool showed it.
 - Codex, Kimi Code and Gemini CLI can't ask you about a call. Where your rules say to ask, the call is blocked, and the message says that you can allow it in Ares AI.
 - Shows when a coding tool is too old to be protected, and what doesn't work in each one.
 - A rule for a skill now covers it under all its names, such as with and without the name of its plugin.

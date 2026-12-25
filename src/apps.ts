@@ -1,4 +1,4 @@
-import type { Abilities, App, AppId, Skills, SkillSummary } from './api';
+import type { Abilities, App, AppId, Product, Skills, SkillSummary } from './api';
 
 export type NameOf = (id: AppId) => string;
 export const namesOf =
@@ -10,15 +10,16 @@ const list = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 export const inWords = (names: string[]) => list.format(names);
 const listed = (apps: App[]) => inWords(apps.map(({ name }) => name));
 
-export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks' | 'old';
+export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks' | 'managed' | 'old';
 
 // What keeps an app from being protected, although it was not turned off.
-export function problemOf({ found, error, protection, hooksDisabled, isPaused }: App): Problem | undefined {
+export function problemOf({ found, error, protection, hooksDisabled, hooksManaged, isPaused }: App): Problem | undefined {
   // While the license stops everything, nothing here would help.
   if (!found || isPaused) return undefined;
   if (protection === 'off') return undefined;
   if (protection === 'broken') return error === null ? 'repair' : 'unreadable';
   if (protection === 'too-old') return 'old';
+  if (hooksManaged) return 'managed';
   if (hooksDisabled) return 'hooks';
   return protection === 'needs-approval' ? 'approval' : undefined;
 }
@@ -30,8 +31,30 @@ export const isTooOld = ({ protection, version, oldestVersion }: App) =>
     oldestVersion !== null &&
     version.localeCompare(oldestVersion, 'en', { numeric: true }) < 0);
 
-export const updateText = ({ name, version, oldestVersion }: App) =>
-  `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. This Mac has ${version ?? 'an older version'}.`;
+// Turning it on would change nothing, or fail.
+export const isLockedOut = (app: App) => app.hooksManaged || isTooOld(app);
+
+// Only the CLI of Copilot has a version that Ares AI knows.
+const versioned = ({ id, name }: App) => (id === 'copilot' ? 'Copilot CLI' : name);
+
+export const managedText = ({ name }: App) =>
+  `Your company allows only its own hooks, and Ares AI needs hooks for its checks. Nothing is checked in ${name}, and you can’t change this here.`;
+
+const products: Record<Product, string> = { cli: 'Copilot CLI', vscode: 'VS Code' };
+
+// Which products of an app are on this Mac, where there are several.
+export function productText(app: App) {
+  if (app.id !== 'copilot') return '';
+  const [first, ...others] = app.products;
+  if (!first) return 'Ares AI found settings of Copilot on this Mac, but neither Copilot CLI nor VS Code.';
+  if (first === 'vscode') return 'On this Mac: VS Code, which has Copilot built in.';
+  return `On this Mac: ${inWords([first, ...others].map((each) => products[each]))}.`;
+}
+
+export const updateText = (app: App) => {
+  const { version, oldestVersion } = app;
+  return `Ares AI needs ${versioned(app)} ${oldestVersion ?? ''} or newer. This Mac has ${version ?? 'an older version'}.`;
+};
 
 export const isOnlyInTrusted = ({ limits }: App) => limits.includes('trusted-folders-only');
 
@@ -80,15 +103,26 @@ export function problemText(app: App, problem: Problem): ProblemText {
     case 'old':
       return {
         badge: 'Needs update',
-        title: `${name} is too old`,
+        title: `${versioned(app)} is too old`,
         short: `Needs ${oldestVersion ?? 'a newer version'}${oldestVersion ? ' or newer' : ''}`,
         text:
           id === 'kimi'
             ? `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. Until you update it, Ares AI can’t hide keys and passwords from ${name}.`
             : 'This version isn’t supported. Checks may not work until you update it.',
         steps: [
-          `Update ${name}${oldestVersion ? ` to version ${oldestVersion} or newer` : ''}.`,
+          `Update ${versioned(app)}${oldestVersion ? ` to version ${oldestVersion} or newer` : ''}.`,
           'Come back here and check again.',
+        ],
+      };
+    case 'managed':
+      return {
+        badge: 'Not protected',
+        title: `Your company manages the hooks in ${name}`,
+        short: 'Hooks managed by your company',
+        text: managedText(app),
+        steps: [
+          'Ask your company if it can allow the hooks of Ares AI.',
+          `Or turn protection off for ${name}, so that Ares AI stops reminding you.`,
         ],
       };
     case 'hooks': {
@@ -102,7 +136,7 @@ export function problemText(app: App, problem: Problem): ProblemText {
           ? `Ares AI needs its plugin for the checks. While it is off, nothing is checked in ${name}.`
           : `Ares AI needs hooks for its checks. While they are off, nothing is checked in ${name}.`,
         steps: [
-          id === 'claude'
+          id === 'claude' || id === 'copilot'
             ? `Remove disableAllHooks from the settings of ${name}.`
             : `Turn ${isPlugin ? 'the plugin' : 'hooks'} on again in the settings of ${name}.`,
           'Come back here and check again.',
@@ -151,7 +185,7 @@ export function askNote(all: App[] = [], what = 'the call') {
   const sometimes = withAnswer(apps, 'ask', 'partly');
   return sentences([
     never.length > 0 && `${listed(never)} can’t ask, so Ares AI blocks ${what} there.`,
-    sometimes.length > 0 && `Some calls in ${listed(sometimes)} can’t ask, so Ares AI blocks those.`,
+    sometimes.length > 0 && `When ${listed(sometimes)} works without you, as in autopilot, nobody can answer, so ${what} is blocked.`,
   ]);
 }
 
@@ -181,10 +215,19 @@ export function hidingNote(all: App[] = []) {
   ]);
 }
 
-export const promptNote = (all: App[] = []) =>
-  inUse(all).some(({ id }) => id === 'opencode')
-    ? 'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced there by a message that says why.'
-    : '';
+const promptNotes: Partial<Record<AppId, string>> = {
+  opencode:
+    'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced there by a message that says why.',
+  copilot:
+    'GitHub Copilot doesn’t show warnings, so you see them only in Ares AI. The model gets a message instead of a blocked prompt, but you still see your own text in the chat.',
+};
+
+// Where blocking a prompt works in another way.
+export const promptDifferences = (all: App[] = []) =>
+  inUse(all).flatMap(({ id, name }) => {
+    const text = promptNotes[id];
+    return text ? [{ name, text }] : [];
+  });
 
 // What a rule doesn't cover in Codex.
 export function codexNote(all: App[] = [], what: 'path' | 'search') {

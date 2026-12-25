@@ -180,7 +180,7 @@ export function useAres() {
       if (!on) return !isOff(app);
       if (isOnlyRepair(found)) return problemOf(app) === 'repair';
       if (found.every(isOff) && found.some(isLast)) return isLast(app);
-      return !isWorking(app) && app.protection !== 'needs-approval';
+      return !isWorking(app) && !app.hooksManaged && app.protection !== 'needs-approval';
     };
     const ids = found.filter(isMeant).map(({ id }) => id);
     if (!on) rememberProtected(ids);

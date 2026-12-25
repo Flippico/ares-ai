@@ -160,7 +160,11 @@ export function explainMessage(alert: MessageAlert, app: string) {
         orders.has(reason)
           ? `One agent wanted to tell another ${orderOf(message).order}.`
           : contentOf(alert, app)
-      } ${app} asked you first. Ares AI doesn’t know what you answered.`;
+      } ${
+        alert.app === 'copilot'
+          ? `${app} asked you first, or blocked it if it was working without you. Ares AI doesn’t know which.`
+          : `${app} asked you first. Ares AI doesn’t know what you answered.`
+      }`;
     case 'blocked': {
       const content =
         reason === 'secret' && step === 'sent'

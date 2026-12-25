@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { hasAccount } from '../account';
 import type { IconName } from '../alertText';
 import type { App, AppId, SkillSummary } from '../api';
-import { approvalCommand, inWords, isActive, isTooOld, updateText } from '../apps';
+import { approvalCommand, inWords, isActive, isLockedOut, isTooOld, updateText } from '../apps';
 import { approvalsFor, bulkApproval, count, formatNumber, isSerious, needsLook } from '../skills';
 import type { Ares } from '../useAres';
 import type { FirstStep } from '../useFirstStart';
@@ -107,7 +107,7 @@ function ChooseApps({ ares, onNext, onSkip }: StepProps) {
   const [left, setLeft] = useState<AppId[]>([]);
   const [atLogin, setAtLogin] = useState(false);
   const { startup, setAtLogin: saveAtLogin, value: account } = ares.account;
-  const chosen = found.filter((app) => !isTooOld(app) && !left.includes(app.id)).map(({ id }) => id);
+  const chosen = found.filter((app) => !isLockedOut(app) && !left.includes(app.id)).map(({ id }) => id);
   const start = async () => {
     if (!(await ares.protect(chosen, true))) return;
     // When this fails, the app says so, and Settings has it too.
@@ -115,6 +115,7 @@ function ChooseApps({ ares, onNext, onSkip }: StepProps) {
     onNext();
   };
   const noteOf = (app: App) => {
+    if (app.hooksManaged) return 'Your company allows only its own hooks there, so Ares AI can’t protect it.';
     if (isTooOld(app)) return `${updateText(app)} Update it to protect it.`;
     const command = approvalCommand[app.id];
     return command && `After this, type ${command} in ${app.name} and approve the checks from Ares AI.`;
@@ -130,7 +131,7 @@ function ChooseApps({ ares, onNext, onSkip }: StepProps) {
             <li key={id}>
               <FlpCheckbox
                 checked={chosen.includes(id)}
-                disabled={isTooOld(app)}
+                disabled={isLockedOut(app)}
                 aria-describedby={note ? `note-${id}` : undefined}
                 onFlpChange={(event) =>
                   setLeft(
@@ -169,7 +170,7 @@ function ChooseApps({ ares, onNext, onSkip }: StepProps) {
           </p>
         </div>
       )}
-      <div className="first-action first-actions">
+      <div className="first-action first-actions stays">
         <FlpButton
           size="l"
           variant="primary"

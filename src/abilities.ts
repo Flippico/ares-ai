@@ -15,7 +15,11 @@ export const abilities: AbilityText[] = [
     id: 'checkPrompts',
     title: 'Checks your prompts',
     no: (name) => `Ares AI can’t check what you write in ${name}.`,
-    partly: { opencode: 'A blocked prompt is replaced with a note. Warnings show only in Ares AI.' },
+    partly: {
+      opencode: 'A blocked prompt is replaced with a note. Warnings show only in Ares AI.',
+      copilot:
+        'The model gets a note instead of a blocked prompt, but you still see your own text in the chat. Warnings show only in Ares AI.',
+    },
   },
   {
     id: 'followRules',
@@ -23,12 +27,15 @@ export const abilities: AbilityText[] = [
     no: (name) => `Your rules don’t count in ${name}.`,
     partly: {
       codex: 'Folder rules don’t cover files that Codex reads through a command. Web searches aren’t checked.',
+      copilot:
+        'Copilot doesn’t say where the name of a connected service ends, so you can be asked again about one that you allowed.',
     },
   },
   {
     id: 'ask',
     title: 'Asks you first',
     no: (name) => `${name} can’t ask you first. Ares AI blocks the call instead.`,
+    partly: { copilot: 'When Copilot works without you, as in autopilot, the call is blocked instead.' },
   },
   {
     id: 'hideOutput',
@@ -38,6 +45,7 @@ export const abilities: AbilityText[] = [
       codex: 'Not in web search results, and not while a command is still running.',
       kimi: 'Only in the first 2,000 characters. Kimi Code can see values after that.',
       opencode: 'Not in the output of background commands.',
+      copilot: 'Only in text, and not when a call runs out of time.',
     },
   },
   {
@@ -63,6 +71,7 @@ export const abilities: AbilityText[] = [
       claude: 'Messages that an agent sends, and answers of helpers. Not every message that arrives by itself.',
       kimi: 'Messages that an agent sends, and the first 2,000 characters of an answer. Not reports from the background.',
       opencode: 'Messages that an agent sends, and answers. Not reports from the background.',
+      copilot: 'Messages that an agent sends, and answers. Not reports from the background.',
     },
   },
   {
@@ -74,6 +83,14 @@ export const abilities: AbilityText[] = [
       kimi: 'Only when Kimi Code starts the skill, not when you type its name.',
       gemini: 'Only when Gemini CLI starts the skill.',
       opencode: 'Only when opencode starts the skill, or when you attach it to a prompt.',
+      copilot: 'Only when Copilot starts the skill, not when you type its name.',
     },
   },
 ];
+
+// Where an app isn't covered at all, by the codes in its limits.
+export const uncovered: Record<string, string> = {
+  'not-in-cloud-agent': 'The Copilot agent on GitHub’s servers. It doesn’t use the settings on your Mac.',
+  'not-in-local-harness': 'The older choice “Local” in VS Code.',
+  'not-in-sandbox': 'Sessions in Copilot’s own sandbox. Ares AI may not work there.',
+};

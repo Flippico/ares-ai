@@ -1,9 +1,17 @@
 import { FlpButton } from '@flippico/design-system/button';
 
-import { abilities } from '../abilities';
+import { abilities, uncovered } from '../abilities';
 import { hasAccount, isLeftOut } from '../account';
 import type { Ability, Account, App } from '../api';
-import { isOnlyInTrusted, isTooOld, problemOf, problemText, updateText } from '../apps';
+import {
+  isOnlyInTrusted,
+  isTooOld,
+  managedText,
+  problemOf,
+  problemText,
+  productText,
+  updateText,
+} from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
@@ -23,6 +31,21 @@ const answers = {
 } as const satisfies Record<Ability, { label: string; icon: string }>;
 
 const NOT_IN_PLAN = { label: 'Not in your plan', icon: 'none' } as const;
+
+function Uncovered({ name, limits }: App) {
+  const places = limits.flatMap((code) => uncovered[code] ?? []);
+  if (places.length === 0) return null;
+  return (
+    <div className="quiet-box uncovered">
+      <strong>Where {name} isn’t protected</strong>
+      <ul className="muted">
+        {places.map((place) => (
+          <li key={place}>{place}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function WhatWorks({ id: app, name, can, leftOut, limits, account }: App & { account?: Account }) {
   const isScanned = !isLeftOut(account, 'skill_scanner');
@@ -94,6 +117,8 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
   const { isPaused = false } = app;
   const isOn = app.protection === 'on' && !isPaused;
   const isOld = !isOn && isTooOld(app);
+  const isManaged = !isOn && app.hooksManaged;
+  const productNote = productText(app);
   const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
   const lead = isOnlyInTrusted(app)
     ? `Protected. Only in folders that you trust in ${name}.`
@@ -102,7 +127,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
     <article className="rule-detail">
       <div className="title-row">
         {title}
-        {!isOld && !isPaused && (
+        {!isOld && !isManaged && !isPaused && (
           <Switch
             label={`Protect ${name}`}
             checked={isOn}
@@ -111,15 +136,21 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
         )}
       </div>
       <p className="muted lead">{isOn ? lead : `Off. Nothing is checked in ${name}.`}</p>
+      {productNote && <p className="muted found-on">{productNote}</p>}
       {isOn ? (
-        <WhatWorks {...app} account={ares.account.value} />
+        <>
+          <WhatWorks {...app} account={ares.account.value} />
+          <Uncovered {...app} />
+        </>
       ) : (
         <p className="muted kept-note">
           {isPaused
             ? 'Protection is off for all AI tools because of your license. Your rules and approvals are kept.'
-            : isOld
-              ? `${updateText(app)} Update it to protect it here.`
-              : 'Your rules and approvals are kept. They count again when you turn it on.'}
+            : isManaged
+              ? managedText(app)
+              : isOld
+                ? `${updateText(app)} Update it to protect it here.`
+                : 'Your rules and approvals are kept. They count again when you turn it on.'}
         </p>
       )}
     </article>
@@ -137,7 +168,7 @@ function stateOf(app: App) {
       : 'Protected';
   return app.protection === 'on' && !app.isPaused
     ? ({ icon: 'check', text: limited } as const)
-    : ({ icon: 'off', text: 'Off' } as const);
+    : ({ icon: 'off', text: app.hooksManaged && !app.isPaused ? 'Off, hooks managed by your company' : 'Off' } as const);
 }
 
 interface Props {
