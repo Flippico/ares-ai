@@ -2,6 +2,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
+use ares_license::{Decision, Permit};
 use ares_skills::{Rule, Severity};
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -21,6 +22,10 @@ fn start<'s>(app: AppId, cwd: &'s Path, name: &'s str) -> Start<'s> {
         path: None,
         is_typed: false,
     }
+}
+
+fn unchecked() -> Permit {
+    Decision::NotChecked.into()
 }
 
 /// A home folder with a repository in `~/shop`.
@@ -81,7 +86,8 @@ impl Mac {
     }
 
     fn list(&self) -> Vec<Summary> {
-        self.library.list(&self.places).unwrap().skills
+        let listed = self.library.list(&self.places, &unchecked());
+        listed.unwrap().skills
     }
 
     fn get(&self, name: &str) -> Summary {
@@ -230,6 +236,17 @@ fn a_worktree_uses_the_skills_of_the_repository() {
     mac.write("fix/.git", &link);
     let skill = Some(mac.path("shop/.claude/skills/theirs"));
     assert_eq!(mac.resolve("fix", "theirs"), skill);
+}
+
+#[test]
+fn a_list_without_a_license_does_not_wait_for_a_scan() {
+    let mac = Mac::new();
+    let list = |permit: &Permit| mac.library.list(&mac.places, permit).unwrap();
+    let waiting = list(&unchecked());
+    assert!(waiting.scanning && waiting.licensed);
+    let stopped = list(&Decision::Ended.into());
+    assert!(!stopped.scanning && !stopped.licensed);
+    assert!(list(&unchecked()).scanning, "it starts again by itself");
 }
 
 #[test]
@@ -453,7 +470,8 @@ fn an_approval_does_not_trust_stored_hashes() {
     fs::write(&record, stored.replace(&hash, &other)).unwrap();
     let library = Library::default();
     library.scan(&mac.places);
-    let wrong = library.list(&mac.places).unwrap().skills.remove(0);
+    let listed = library.list(&mac.places, &unchecked());
+    let wrong = listed.unwrap().skills.remove(0);
     let item = Item {
         id,
         checksum: wrong.checksum.unwrap(),
@@ -628,7 +646,7 @@ fn only_critical_findings_matter_before_the_first_look() {
     let mac = Mac::new();
     mac.skill(".claude/skills/mine");
     mac.write(".claude/skills/bad/SKILL.md", "zero\u{202E}width");
-    assert!(mac.library.list(&mac.places).unwrap().quiet);
+    assert!(mac.library.list(&mac.places, &unchecked()).unwrap().quiet);
     assert_eq!(mac.check("mine", false), None);
     assert_eq!(mac.check("from-a-service", false), None);
     let blocked = Some((Level::Block, "hidden-text"));
@@ -637,7 +655,7 @@ fn only_critical_findings_matter_before_the_first_look() {
 
     mac.scan();
     mac.approve(&["bad"]);
-    assert!(!mac.library.list(&mac.places).unwrap().quiet);
+    assert!(!mac.library.list(&mac.places, &unchecked()).unwrap().quiet);
     assert_eq!(mac.check("bad", false), None);
     assert_eq!(mac.check("mine", false), Some((Level::Ask, "new")));
 }
@@ -678,7 +696,7 @@ fn damaged_approvals_are_copied_and_reset() {
     let file = mac.path("ares/skills/approvals.json");
     let id = mac.get("mine").id;
     fs::write(&file, "{").unwrap();
-    assert!(mac.library.list(&mac.places).is_err());
+    assert!(mac.library.list(&mac.places, &unchecked()).is_err());
     let detail = mac.library.detail(&mac.places, &id);
     let is_damage = |error: &std::io::Error| crate::files::is_damaged(error);
     assert!(matches!(detail, Err(Error::Io(error)) if is_damage(&error)));

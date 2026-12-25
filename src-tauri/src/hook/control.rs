@@ -1,6 +1,7 @@
 use std::cmp::{Ordering, Reverse};
 use std::path::{Path, PathBuf};
 
+use ares_license::{Feature, Permit};
 use ares_policy::{Choice, Commands, Decision, Target, TargetKind};
 use serde_json::{Value, json};
 
@@ -22,10 +23,13 @@ struct Answer {
 }
 
 /// Applies the rules to a tool call, and checks a skill. Without a reason it says nothing, so
-/// that the app's own permissions decide.
-pub fn check(call: &Call, places: &Places) -> Option<Value> {
+/// that the app's own permissions decide. No feature of the license stands for the rules, so they
+/// apply whenever Ares AI may run.
+pub fn check(call: &Call, places: &Places, permit: &Permit) -> Option<Value> {
     let skill = match call.subject() {
-        Subject::Skill(name) => check_skill(call, places, name, false),
+        Subject::Skill(name) if permit.allows(Feature::SkillScanner) => {
+            check_skill(call, places, name, false)
+        }
         _ => None,
     };
     let answer = strictest(answer_from_rules(call, places), skill)?;
@@ -44,11 +48,12 @@ pub fn check(call: &Call, places: &Places) -> Option<Value> {
 }
 
 /// Claude Code cannot ask about a skill that the user types, so asking becomes a warning.
-pub fn check_typed_skill(call: &Call, places: &Places) -> Option<Value> {
+pub fn check_typed_skill(call: &Call, places: &Places, permit: &Permit) -> Option<Value> {
     let name = call.typed_skill()?;
-    let skill = match call.is_built_in() {
-        true => None,
-        false => check_skill(call, places, name, true),
+    let is_checked = !call.is_built_in() && permit.allows(Feature::SkillScanner);
+    let skill = match is_checked {
+        true => check_skill(call, places, name, true),
+        false => None,
     };
     let answer = strictest(answer_for_typed(call, places, name), skill);
     let is_blocked = answer.as_ref().is_some_and(|a| a.level == Level::Block);

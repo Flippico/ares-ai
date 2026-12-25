@@ -29,5 +29,10 @@ tempfile.workspace = true
 thiserror.workspace = true
 toml_edit.workspace = true
 
+[dev-dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+time.workspace = true
+
 [lints]
 workspace = true

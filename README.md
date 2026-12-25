@@ -174,7 +174,9 @@ If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when ope
 
 The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service.
 
-**This is not connected yet.** `crates/ares-license` answers the question and `crates/ares-account` talks to the service, but nothing in the app or the hook uses them. A license can also leave out single parts, such as masking.
+The hook asks once with every call. Without a valid license it checks nothing, blocks nothing and records nothing. It only says so, once per session. In Kimi Code this message comes with your next prompt, and opencode can't show it: there, only the app says that Ares AI is off. The app also stops scanning skills and reporting changes in them, and starts again within a minute after the license is valid.
+
+A license can also leave out single parts: checking prompts, blocking them, masking, and checking skills. Your rules (Allow, Ask, Block) are not such a part: they work whenever Ares AI may run.
 
 | Answer | When |
 | --- | --- |
@@ -199,7 +201,7 @@ Ares AI can start at login, so that the license is renewed also when you don't o
 
 This Mac signs in with its own key, which is in the login keychain. Ares AI never sends it anywhere, and it isn't synchronised with iCloud. Moving to a new Mac or restoring a backup can still copy it. The stricter keychain that prevents this needs an app that is signed with a developer account; Ares AI will use it from then on. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
 
-Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
+Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them, and as long as nobody can sign in. `ARES_TEST_BUILD=1` allows the public key of the example, for a test that runs the hook with real license files. An optimized build and a release refuse that key. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
 
 ## Development
 

@@ -1,7 +1,7 @@
 use super::*;
 
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    super::super::evaluate(input, AppId::Opencode, &places(dir))
+    super::super::evaluate(input, AppId::Opencode, &places(dir), &unchecked())
 }
 
 fn reason(output: Option<Value>) -> String {

@@ -91,7 +91,11 @@ impl AppId {
             Self::Codex => &["no-web-search"],
             Self::Kimi => &["first-2000-characters"],
             Self::Gemini => &["trusted-folders-only"],
-            Self::Opencode => &["warnings-only-in-ares", "no-background-output"],
+            Self::Opencode => &[
+                "warnings-only-in-ares",
+                "no-background-output",
+                "stops-silently-without-license",
+            ],
         }
     }
 }

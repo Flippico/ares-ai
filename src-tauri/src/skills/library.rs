@@ -3,6 +3,7 @@ use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use ares_license::Permit;
 use ares_skills::{Change, Finding, Rule, Severity, compare, excerpt, lookalikes};
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,7 @@ use super::check::is_quiet;
 use super::find::{self, Found, Source, SourceKind};
 use super::problem::{has_checksum, problem};
 use super::record::{self, Record};
+use super::watch::may_scan;
 use super::{Error, Ratings, findings_of, turned_off};
 use crate::apps::AppId;
 use crate::claude::{self, Overrides};
@@ -37,7 +39,9 @@ pub enum State {
 pub struct Skills {
     mode: Mode,
     enabled: bool,
-    scanning: bool,
+    pub scanning: bool,
+    /// False when the license does not let Ares AI scan and check skills.
+    pub licensed: bool,
     /// Only critical findings count for now.
     pub quiet: bool,
     pub skills: Vec<Summary>,
@@ -175,7 +179,8 @@ impl Library {
         Some(news)
     }
 
-    pub fn list(&self, places: &Places) -> Result<Skills, Error> {
+    pub fn list(&self, places: &Places, permit: &Permit) -> Result<Skills, Error> {
+        let licensed = may_scan(permit);
         let config = config::load(&places.data)?;
         let context = Context::load(places)?;
         let known = self.lock().clone();
@@ -189,7 +194,9 @@ impl Library {
                 false => Mode::Warn,
             },
             enabled: config.skill_checks,
-            scanning: self.scanning.load(Ordering::Acquire) || !self.has_scanned(),
+            // Without a license, the first scan may never come.
+            scanning: licensed && (self.scanning.load(Ordering::Acquire) || !self.has_scanned()),
+            licensed,
             quiet: is_quiet(&config, places),
             skills: skills.collect(),
         })
