@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::alerts::{self, Alert};
-use crate::claude::{self, Protection};
+use crate::apps::{self, App, AppId, Protection};
 use crate::config;
 use crate::files;
 use crate::paths;
@@ -31,27 +31,43 @@ pub struct Status {
 #[tauri::command(async)]
 pub fn get_status() -> Result<Status, String> {
     let config = config::load(&data_dir()?).map_err(storage_error)?;
-    let claude_dir = claude_dir()?;
-    let state = claude::inspect(&claude_dir, &current_exe()?).map_err(|e| e.to_string())?;
+    let places = places()?;
+    let state = apps::inspect(AppId::Claude, &places, &current_exe()?);
+    let state = state.map_err(|e| e.to_string())?;
     Ok(Status {
         protection: state.protection,
         blocking: config.blocking,
         masking: config.masking,
-        claude_found: claude_dir.is_dir(),
+        claude_found: places.claude.is_dir(),
         hooks_disabled: state.hooks_disabled,
     })
 }
 
 #[tauri::command(async)]
 pub fn set_protection(on: bool) -> Result<Status, String> {
-    let dir = claude_dir()?;
-    let result = if on {
-        claude::install(&dir, &current_exe()?)
-    } else {
-        claude::uninstall(&dir)
+    let result = match on {
+        true => apps::install(AppId::Claude, &places()?, &current_exe()?),
+        false => apps::uninstall(AppId::Claude, &places()?),
     };
-    result.map_err(|e| e.to_string())?;
+    result.map_err(|error| error.to_string())?;
     get_status()
+}
+
+#[tauri::command(async)]
+pub fn list_apps() -> Result<Vec<App>, String> {
+    Ok(apps::list(&places()?, &current_exe()?))
+}
+
+#[tauri::command(async)]
+pub fn set_app_protection(ids: Vec<AppId>, on: bool) -> Result<Vec<App>, String> {
+    let exe = current_exe()?;
+    Ok(apps::set_protection(&ids, on, &places()?, &exe))
+}
+
+#[tauri::command(async)]
+pub fn show_app_settings(id: AppId) -> Result<(), String> {
+    let result = apps::show_settings(id, &places()?);
+    result.map_err(|error| format!("Ares AI could not open Finder: {error}"))
 }
 
 #[tauri::command(async)]
@@ -194,10 +210,6 @@ fn data_dir() -> Result<PathBuf, String> {
 
 fn places() -> Result<Places, String> {
     Places::current(&data_dir()?).ok_or_else(|| NO_HOME.to_owned())
-}
-
-fn claude_dir() -> Result<PathBuf, String> {
-    paths::claude_dir().ok_or_else(|| NO_HOME.to_owned())
 }
 
 fn current_exe() -> Result<PathBuf, String> {

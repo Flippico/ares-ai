@@ -9,8 +9,19 @@ use tempfile::{TempDir, tempdir};
 use super::library::{News, State, Summary};
 use super::resolve::{Resolved, resolve};
 use super::*;
+use crate::apps::AppId;
 use crate::config;
 use crate::policy::Places;
+
+fn start<'s>(app: AppId, cwd: &'s Path, name: &'s str) -> Start<'s> {
+    Start {
+        app,
+        cwd,
+        name,
+        path: None,
+        is_typed: false,
+    }
+}
 
 /// A home folder with a repository in `~/shop`.
 struct Mac {
@@ -23,12 +34,7 @@ impl Mac {
     fn new() -> Self {
         let dir = tempdir().unwrap();
         let home = fs::canonicalize(dir.path()).unwrap();
-        let places = Places {
-            claude: home.join(".claude"),
-            data: home.join("ares"),
-            managed: home.join("managed"),
-            home,
-        };
+        let places = Places::in_home(&home);
         let mac = Self {
             _dir: dir,
             places,
@@ -64,7 +70,7 @@ impl Mac {
     }
 
     fn resolve(&self, cwd: &str, name: &str) -> Option<PathBuf> {
-        match resolve(&self.places, &self.path(cwd), name) {
+        match resolve(&self.places, &start(AppId::Claude, &self.path(cwd), name)) {
             Resolved::One(skill) => Some(skill.place),
             _ => None,
         }
@@ -98,8 +104,23 @@ impl Mac {
     }
 
     fn check(&self, name: &str, is_typed: bool) -> Option<(Level, &'static str)> {
-        let verdict = check(&self.places, &self.path("shop"), name, is_typed)?;
+        let shop = self.path("shop");
+        let mut start = start(AppId::Claude, &shop, name);
+        start.is_typed = is_typed;
+        let verdict = check(&self.places, &start)?;
         Some((verdict.level, verdict.reason))
+    }
+
+    fn resolve_in_gemini(&self, cwd: &str, name: &str) -> Resolved {
+        resolve(&self.places, &start(AppId::Gemini, &self.path(cwd), name))
+    }
+
+    fn resolve_in_kimi(&self, name: &str, path: Option<&str>) -> Resolved {
+        let shop = self.path("shop");
+        let path = path.map(|path| self.path(path));
+        let mut start = start(AppId::Kimi, &shop, name);
+        start.path = path.as_deref();
+        resolve(&self.places, &start)
     }
 
     fn configure(&self, change: impl FnOnce(&mut config::Config)) {
@@ -167,7 +188,8 @@ fn finds_a_skill_by_the_name_in_its_settings() {
     assert_eq!(mac.resolve("shop", "release"), folder);
     assert_eq!(mac.resolve("shop", "deploy"), folder);
     mac.skill(".claude/skills/release");
-    let resolved = resolve(&mac.places, &mac.path("shop"), "release");
+    let shop = mac.path("shop");
+    let resolved = resolve(&mac.places, &start(AppId::Claude, &shop, "release"));
     assert_eq!(resolved, Resolved::Several);
 }
 
@@ -211,6 +233,145 @@ fn a_worktree_uses_the_skills_of_the_repository() {
 }
 
 #[test]
+fn knows_every_name_of_a_skill() {
+    let mac = Mac::new();
+    mac.install_plugin("tools@market", "plugins/tools");
+    let tidy = "---\nname: tidy\n---\n";
+    mac.write("plugins/tools/skills/lint/SKILL.md", tidy);
+    mac.write(".claude/skills/folder/SKILL.md", "---\nname: title\n---\n");
+    let names = |name: &str| {
+        let shop = mac.path("shop");
+        names(&mac.places, &start(AppId::Claude, &shop, name))
+    };
+    let of_plugin = ["tidy", "tools:lint", "tools:tidy"];
+    for name in of_plugin {
+        assert_eq!(names(name), of_plugin);
+    }
+    for name in ["folder", "title"] {
+        assert_eq!(names(name), ["folder", "title"]);
+    }
+    assert_eq!(names("other"), ["other"]);
+    mac.skill("shop/.claude/skills/tidy");
+    assert_eq!(names("tidy"), of_plugin);
+}
+
+#[test]
+fn finds_the_skills_of_codex() {
+    let mac = Mac::new();
+    mac.skill(".agents/skills/shared");
+    mac.skill(".agents/skills/only-codex");
+    mac.skill(".codex/skills/old");
+    mac.skill("shop/.agents/skills/in-shop");
+    fs::create_dir_all(mac.path(".claude/skills")).unwrap();
+    let shared = mac.path(".agents/skills/shared");
+    symlink(shared, mac.path(".claude/skills/shared")).unwrap();
+    mac.scan();
+
+    let listed = mac.list();
+    assert_eq!(listed.len(), 4);
+    for (name, apps, can_turn_off) in [
+        ("shared", json!(["claude", "codex"]), true),
+        ("only-codex", json!(["codex"]), false),
+        ("old", json!(["codex"]), false),
+        ("in-shop", json!(["codex"]), false),
+    ] {
+        let skill = listed.iter().find(|skill| skill.name == name).unwrap();
+        let skill = serde_json::to_value(skill).unwrap();
+        assert_eq!(skill["source"]["apps"], apps, "{name}");
+        assert_eq!(skill["canTurnOff"], can_turn_off, "{name}");
+    }
+    assert_eq!(mac.resolve("shop", "only-codex"), None);
+}
+
+#[test]
+fn finds_the_skills_of_kimi() {
+    let mac = Mac::new();
+    mac.skill(".agents/skills/shared");
+    mac.skill(".agents/skills/group/deep");
+    mac.skill(".kimi-code/skills/twin");
+    mac.skill("shop/.kimi-code/skills/twin");
+    mac.write(".kimi-code/skills/commit.md", "---\ndescription: x\n---\n");
+    mac.write(".kimi-code/skills/README.md", "# About\n");
+    mac.scan();
+    let listed = mac.list();
+    let mut names: Vec<&str> = listed.iter().map(|skill| skill.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["commit", "deep", "shared", "twin", "twin"]);
+    for skill in &listed {
+        let skill = serde_json::to_value(skill).unwrap();
+        assert_eq!(skill["source"]["apps"], json!(["kimi"]));
+        assert_eq!(skill["canTurnOff"], false);
+    }
+
+    let place = |resolved: Resolved| match resolved {
+        Resolved::One(skill) => Some(skill.place),
+        _ => None,
+    };
+    let in_shop = Some(mac.path("shop/.kimi-code/skills/twin"));
+    assert_eq!(place(mac.resolve_in_kimi("Twin", None)), in_shop);
+    let personal = ".kimi-code/skills/twin";
+    let main_file = format!("{personal}/SKILL.md");
+    let chosen = mac.resolve_in_kimi("twin", Some(&main_file));
+    assert_eq!(place(chosen), Some(mac.path(personal)));
+    let single = Some(mac.path(".kimi-code/skills/commit.md"));
+    assert_eq!(place(mac.resolve_in_kimi("commit", None)), single);
+    for (name, path, expected) in [
+        ("update-config", None, Resolved::BuiltIn),
+        ("sub-skill.review", None, Resolved::BuiltIn),
+        ("from-a-plugin", None, Resolved::Unknown),
+        ("twin", Some("elsewhere/SKILL.md"), Resolved::Unknown),
+    ] {
+        assert_eq!(mac.resolve_in_kimi(name, path), expected);
+    }
+}
+
+#[test]
+fn finds_the_skills_of_gemini() {
+    let mac = Mac::new();
+    mac.skill(".gemini/skills/mine");
+    mac.skill("shop/.gemini/skills/mine");
+    mac.write(".gemini/skills/x/SKILL.md", "---\nname: a:b\n---\n");
+    mac.scan();
+    assert_eq!(mac.list().len(), 3);
+    let place = |resolved: Resolved| match resolved {
+        Resolved::One(skill) => Some(skill.place),
+        _ => None,
+    };
+    let in_shop = Some(mac.path("shop/.gemini/skills/mine"));
+    assert_eq!(place(mac.resolve_in_gemini("shop", "mine")), in_shop);
+    let personal = Some(mac.path(".gemini/skills/mine"));
+    assert_eq!(place(mac.resolve_in_gemini("shop/src", "mine")), personal);
+    let renamed = Some(mac.path(".gemini/skills/x"));
+    assert_eq!(place(mac.resolve_in_gemini("shop", "a-b")), renamed);
+    let built_in = mac.resolve_in_gemini("shop", "skill-creator");
+    assert_eq!(built_in, Resolved::BuiltIn);
+}
+
+#[test]
+fn opencode_also_reads_the_skills_of_claude_code() {
+    let mac = Mac::new();
+    mac.skill(".claude/skills/both");
+    mac.skill(".config/opencode/skill/own");
+    mac.skill("shop/.opencode/skills/own");
+    mac.scan();
+    let listed = mac.list();
+    assert_eq!(listed.len(), 3);
+    let both = listed.iter().find(|skill| skill.name == "both").unwrap();
+    let both = serde_json::to_value(both).unwrap();
+    assert_eq!(both["source"]["apps"], json!(["claude", "opencode"]));
+    assert_eq!(both["canTurnOff"], true);
+
+    let resolved = |cwd: &str, name: &str| {
+        let cwd = mac.path(cwd);
+        resolve(&mac.places, &start(AppId::Opencode, &cwd, name))
+    };
+    assert!(matches!(resolved("shop", "both"), Resolved::One(_)));
+    assert!(matches!(resolved("other", "own"), Resolved::One(_)));
+    assert_eq!(resolved("shop", "own"), Resolved::Several);
+    assert_eq!(resolved("shop", "report"), Resolved::BuiltIn);
+}
+
+#[test]
 fn a_change_ends_an_approval() {
     let mac = Mac::new();
     mac.skill(".claude/skills/mine");
@@ -222,6 +383,7 @@ fn a_change_ends_an_approval() {
     let expected = News {
         name: "mine".to_owned(),
         reason: "changed".to_owned(),
+        app: AppId::Claude,
     };
     assert_eq!(news, [expected]);
     assert_eq!(mac.scan(), None);

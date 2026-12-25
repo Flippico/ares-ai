@@ -3,6 +3,15 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 const MAX_LINKS: usize = 40;
+/// In the home folder, apart from the last two.
+const PROGRAM_FOLDERS: [&str; 6] = [
+    ".local/bin",
+    ".kimi-code/bin",
+    ".opencode/bin",
+    ".bun/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+];
 
 pub fn data_dir() -> Option<PathBuf> {
     let home = std::env::home_dir()?;
@@ -10,9 +19,47 @@ pub fn data_dir() -> Option<PathBuf> {
 }
 
 pub fn claude_dir() -> Option<PathBuf> {
-    match std::env::var_os("CLAUDE_CONFIG_DIR") {
+    dir_from("CLAUDE_CONFIG_DIR", ".claude")
+}
+
+pub fn codex_dir() -> Option<PathBuf> {
+    dir_from("CODEX_HOME", ".codex")
+}
+
+pub fn kimi_dir() -> Option<PathBuf> {
+    dir_from("KIMI_CODE_HOME", ".kimi-code")
+}
+
+/// Unlike the other variables, this one stands for the home folder.
+pub fn gemini_dir() -> Option<PathBuf> {
+    Some(dir_from("GEMINI_CLI_HOME", "")?.join(".gemini"))
+}
+
+pub fn opencode_dir() -> Option<PathBuf> {
+    match std::env::var_os("OPENCODE_CONFIG_DIR") {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-        _ => Some(std::env::home_dir()?.join(".claude")),
+        _ => Some(dir_from("XDG_CONFIG_HOME", ".config")?.join("opencode")),
+    }
+}
+
+/// An app that starts from Finder has a short search path, so the usual places are added.
+pub fn program_folders() -> Option<Vec<PathBuf>> {
+    let home = std::env::home_dir()?;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut folders: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    folders.extend(PROGRAM_FOLDERS.map(|folder| home.join(folder)));
+    let versions = fs::read_dir(home.join(".nvm/versions/node"));
+    let versions = versions.into_iter().flatten().flatten();
+    folders.extend(versions.map(|version| version.path().join("bin")));
+    folders.sort();
+    folders.dedup();
+    Some(folders)
+}
+
+fn dir_from(variable: &str, folder: &str) -> Option<PathBuf> {
+    match std::env::var_os(variable) {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => Some(std::env::home_dir()?.join(folder)),
     }
 }
 

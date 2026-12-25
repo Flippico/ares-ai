@@ -9,27 +9,28 @@ use super::*;
 use crate::alerts::{Alert, SourceKind};
 use crate::policy;
 
+mod codex;
+mod gemini;
+mod kimi;
+mod opencode;
+
 const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 const PESEL: &str = "44051401359";
 const MASK: &str = "[ares:github-token:1]";
 
 /// A Mac whose home folder is in the test folder, so that nothing real is read.
 fn places(dir: &Path) -> Places {
-    let home = dir.join("home");
-    Places {
-        claude: home.join(".claude"),
-        data: dir.to_owned(),
-        managed: home.join("managed"),
-        home,
-    }
+    let mut places = Places::in_home(&dir.join("home"));
+    places.data = dir.to_owned();
+    places
 }
 
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    super::evaluate(input, &places(dir))
+    super::evaluate(input, AppId::Claude, &places(dir))
 }
 
 fn respond(input: &[u8], limit: u64, dir: &Path) -> Option<Value> {
-    super::respond(input, limit, &places(dir))
+    super::respond(input, limit, AppId::Claude, &places(dir))
 }
 
 fn github_token() -> String {
@@ -382,7 +383,12 @@ fn stops_calls_that_contain_a_mask() {
 
 #[test]
 fn notices_do_not_look_like_masks() {
-    for text in [notice::MASKED, notice::GUARDED, notice::UNCHECKED] {
+    for text in [
+        notice::MASKED,
+        notice::GUARDED,
+        notice::UNCHECKED,
+        notice::CUT,
+    ] {
         assert!(!marker::is_in(&json!(text)));
     }
 }
@@ -691,6 +697,23 @@ fn start_skill(cwd: &Value) -> Vec<u8> {
 fn type_skill(cwd: &Value) -> Vec<u8> {
     let fields = json!({ "command_name": "ares-test-skill", "cwd": cwd });
     event("UserPromptExpansion", fields)
+}
+
+#[test]
+fn a_rule_for_one_name_covers_the_skill_under_all() {
+    for (ruled, called) in [("folder", "title"), ("title", "folder")] {
+        let dir = tempdir().unwrap();
+        let folder = places(dir.path()).claude.join("skills/folder");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("SKILL.md"), "---\nname: title\n---\n").unwrap();
+        choose(dir.path(), TargetKind::Skill, ruled, Choice::Block);
+        let started = before("Skill", json!({ "skill": called }));
+        assert_eq!(decision(evaluate(&started, dir.path())), "deny");
+        let typed = evaluate(&typed(called, "slash_command"), dir.path());
+        assert_eq!(typed.unwrap()["decision"], "block");
+        choose(dir.path(), TargetKind::Skill, called, Choice::Allow);
+        assert_eq!(decision(evaluate(&started, dir.path())), "deny");
+    }
 }
 
 #[test]

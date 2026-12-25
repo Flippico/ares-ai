@@ -3,6 +3,7 @@ use std::path::Path;
 use super::problem::{Problem, UNCHECKED, problem};
 use super::resolve::{Resolved, resolve};
 use super::{Ratings, approvals, findings_of, record};
+use crate::apps::AppId;
 use crate::config::{self, Config};
 use crate::policy::Places;
 
@@ -12,6 +13,16 @@ pub enum Level {
     Warn,
     Ask,
     Block,
+}
+
+/// A skill that is about to start.
+pub struct Start<'s> {
+    pub app: AppId,
+    pub cwd: &'s Path,
+    pub name: &'s str,
+    /// Says which one, when an app knows several with this name.
+    pub path: Option<&'s Path>,
+    pub is_typed: bool,
 }
 
 /// Why a skill should not simply run. For the reason, see [`Problem`].
@@ -27,7 +38,7 @@ pub fn is_quiet(config: &Config, places: &Places) -> bool {
 }
 
 /// Checks a skill at the moment it starts. Says nothing about one that may run.
-pub fn check(places: &Places, cwd: &Path, name: &str, is_typed: bool) -> Option<Verdict> {
+pub fn check(places: &Places, start: &Start) -> Option<Verdict> {
     let stored = config::load(&places.data);
     let is_damaged = stored.is_err();
     let config = stored.unwrap_or_default();
@@ -37,7 +48,7 @@ pub fn check(places: &Places, cwd: &Path, name: &str, is_typed: bool) -> Option<
     let Problem {
         reason,
         is_critical,
-    } = match resolve(places, cwd, name) {
+    } = match resolve(places, start) {
         Resolved::BuiltIn => return None,
         Resolved::Several | Resolved::Unknown => Problem {
             reason: UNCHECKED,
@@ -56,7 +67,7 @@ pub fn check(places: &Places, cwd: &Path, name: &str, is_typed: bool) -> Option<
         _ if !is_damaged && is_quiet(&config, places) => return None,
         _ if config.skill_block => Level::Block,
         UNCHECKED => Level::Warn,
-        _ if is_typed => Level::Warn,
+        _ if start.is_typed => Level::Warn,
         _ => Level::Ask,
     };
     Some(Verdict { level, reason })

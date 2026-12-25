@@ -40,14 +40,20 @@ impl Rules {
         decide(self.named(TargetKind::Tool, name))
     }
 
-    /// A skill that Claude starts. For one that the user types, see [`Rules::typed_skill`].
-    pub fn skill(&self, name: &str) -> Option<Decision> {
+    /// A skill that Claude starts, by all its names. The strictest rule for any of them applies.
+    /// For one that the user types, see [`Rules::typed_skill`].
+    pub fn skill(&self, names: &[impl AsRef<str>]) -> Option<Decision> {
         let tool = || self.named(TargetKind::Tool, SKILL_TOOL);
-        decide(self.named(TargetKind::Skill, name).or_else(tool))
+        decide(self.skill_rule(names).or_else(tool))
     }
 
-    pub fn typed_skill(&self, name: &str) -> Option<Decision> {
-        decide(self.named(TargetKind::Skill, name))
+    pub fn typed_skill(&self, names: &[impl AsRef<str>]) -> Option<Decision> {
+        decide(self.skill_rule(names))
+    }
+
+    fn skill_rule(&self, names: &[impl AsRef<str>]) -> Option<&Rule> {
+        let names = names.iter();
+        strictest(names.filter_map(|name| self.named(TargetKind::Skill, name.as_ref())))
     }
 
     /// One tool, then its service, then the rule for new services. `is_new` is only called when

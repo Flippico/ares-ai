@@ -1,3 +1,4 @@
+mod answer;
 mod call;
 mod control;
 mod damage;
@@ -16,6 +17,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::alerts::{self, Action};
+use crate::apps::AppId;
 use crate::policy::Places;
 use crate::{config, events, notice, paths};
 use call::Call;
@@ -26,7 +28,21 @@ const MAX_INPUT: u64 = 16 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Prompt {
-    prompt: String,
+    prompt: Text,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Text {
+    Plain(String),
+    /// Kimi Code sends a prompt in parts. An image has no text.
+    Parts(Vec<Part>),
+}
+
+#[derive(Deserialize)]
+struct Part {
+    #[serde(default)]
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -37,46 +53,59 @@ struct Request {
 
 #[derive(Deserialize)]
 struct Response {
-    #[serde(default)]
+    #[serde(default, alias = "tool_output")]
     tool_response: Value,
 }
 
 #[derive(Deserialize)]
 struct Failure {
     #[serde(default)]
-    error: String,
+    error: Value,
 }
 
-/// Fails open: whatever goes wrong, the process exits 0 and Claude Code continues.
-pub fn run() {
+impl Text {
+    fn join(self) -> String {
+        match self {
+            Self::Plain(text) => text,
+            Self::Parts(parts) => {
+                let texts: Vec<String> = parts.into_iter().map(|part| part.text).collect();
+                texts.join("\n")
+            }
+        }
+    }
+}
+
+/// Fails open: whatever goes wrong, the process exits 0 and the app continues.
+pub fn run(app: AppId) {
     panic::set_hook(Box::new(|_| {}));
     let _ = panic::catch_unwind(|| {
         let places = paths::data_dir().and_then(|dir| Places::current(&dir));
-        let output = places.and_then(|p| respond(io::stdin().lock(), MAX_INPUT, &p));
+        let output = places.and_then(|p| respond(io::stdin().lock(), MAX_INPUT, app, &p));
         if let Some(output) = output {
             let _ = io::stdout().write_all(format!("{output}\n").as_bytes());
         }
     });
 }
 
-fn respond(mut input: impl Read, limit: u64, places: &Places) -> Option<Value> {
+fn respond(mut input: impl Read, limit: u64, app: AppId, places: &Places) -> Option<Value> {
     let mut start = Vec::new();
     let mut limited = input.by_ref().take(limit + 1);
     limited.read_to_end(&mut start).ok()?;
     if start.len() as u64 <= limit {
-        return evaluate(&start, places);
+        return evaluate(&start, app, places);
     }
     let call = serde_json::from_reader(start.as_slice().chain(input));
-    check_without_body(&call.unwrap_or_default(), places)
+    let call: Call = call.unwrap_or_default();
+    check_without_body(&call.for_app(app), places)
 }
 
-fn evaluate(input: &[u8], places: &Places) -> Option<Value> {
-    let output = check(input, places).or_else(|_| {
+fn evaluate(input: &[u8], app: AppId, places: &Places) -> Option<Value> {
+    let output = check(input, app, places).or_else(|_| {
         let repaired = repair::replace_lone_surrogates(input);
-        check(&repaired, places)
+        check(&repaired, app, places)
     });
     output.unwrap_or_else(|_| {
-        let call: Call = serde_json::from_slice(input).ok()?;
+        let call = Call::read(input, app).ok()?;
         if !events::ALL.contains(&call.hook_event_name.as_str()) {
             return None;
         }
@@ -96,17 +125,18 @@ fn check_without_body(call: &Call, places: &Places) -> Option<Value> {
         }
         _ => report_unchecked(call, dir),
     };
-    damage::add_notice(call, dir, output)
+    let output = damage::add_notice(call, dir, output)?;
+    answer::for_app(call.app, &call.hook_event_name, output)
 }
 
 /// Returns an error only before it has recorded anything.
-fn check(input: &[u8], places: &Places) -> serde_json::Result<Option<Value>> {
-    let call: Call = serde_json::from_slice(input)?;
+fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option<Value>> {
+    let call = Call::read(input, app)?;
     let dir = places.data.as_path();
     let output = match call.hook_event_name.as_str() {
         events::PROMPT => {
             let body: Prompt = serde_json::from_slice(input)?;
-            check_prompt(&call, &body.prompt, dir)
+            check_prompt(&call, &body.prompt.join(), dir)
         }
         events::TYPED_SKILL => control::check_typed_skill(&call, places),
         events::BEFORE_TOOL => {
@@ -116,7 +146,10 @@ fn check(input: &[u8], places: &Places) -> serde_json::Result<Option<Value>> {
         events::AFTER_TOOL => {
             let body = body_to_mask::<Response>(input, dir)?;
             control::record(&call, dir);
-            body.and_then(|body| mask(&call, body.tool_response, dir))
+            body.and_then(|body| {
+                let response = seen_by_model(app, body.tool_response);
+                mask(&call, response, dir)
+            })
         }
         events::AFTER_FAILURE => {
             let body = body_to_mask::<Failure>(input, dir)?;
@@ -125,7 +158,10 @@ fn check(input: &[u8], places: &Places) -> serde_json::Result<Option<Value>> {
         }
         _ => None,
     };
-    Ok(damage::add_notice(&call, dir, output))
+    let Some(output) = damage::add_notice(&call, dir, output) else {
+        return Ok(None);
+    };
+    Ok(answer::for_app(app, &call.hook_event_name, output))
 }
 
 fn body_to_mask<T: DeserializeOwned>(input: &[u8], dir: &Path) -> serde_json::Result<Option<T>> {
@@ -195,26 +231,67 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
         .iter()
         .map(|secret| (secret.value.as_str(), reporter.mask(secret)))
         .collect();
-    reporter.report(Action::Masked, &hidden);
+    let action = match call.can_replace_output() {
+        true => Action::Masked,
+        false => Action::Exposed,
+    };
+    reporter.report(action, &hidden);
     reporter.report(Action::Exposed, &shown);
     reporter.finish();
     if masks.is_empty() {
         return None;
     }
 
+    let is_cut = is_cut(call.app, &response);
     masking::hide(&mut response, &found, &masks);
+    let mut context = notice::MASKED.to_owned();
+    if is_cut {
+        response = without_last_word(response);
+        context.push(' ');
+        context.push_str(notice::CUT);
+    }
     Some(json!({
         "hookSpecificOutput": {
             "hookEventName": events::AFTER_TOOL,
             "updatedToolOutput": response,
-            "additionalContext": notice::MASKED
+            "additionalContext": context
         }
     }))
 }
 
-/// Claude Code does not let a hook replace the output of a failed call.
-fn report_failure(call: &Call, error: String, dir: &Path) -> Option<Value> {
-    let found = masking::find(&mut Value::String(error));
+/// Gemini CLI also sends what the user sees. After an error, its model gets only the message.
+fn seen_by_model(app: AppId, mut response: Value) -> Value {
+    if app != AppId::Gemini {
+        return response;
+    }
+    let has = |place: &&str| {
+        let value = response.pointer(place);
+        value.is_some_and(|value| !value.is_null())
+    };
+    let place = ["/error/message", "/llmContent"].into_iter().find(has);
+    let seen = place.and_then(|place| response.pointer_mut(place));
+    seen.map(Value::take).unwrap_or_default()
+}
+
+/// True when only the start of an output has reached the hook.
+fn is_cut(app: AppId, response: &Value) -> bool {
+    let text = response.as_str().unwrap_or_default();
+    let limit = app.output_limit();
+    limit.is_some_and(|limit| text.encode_utf16().count() >= limit)
+}
+
+/// The cut can go through a secret, and no rule finds the first half of one.
+fn without_last_word(response: Value) -> Value {
+    let Value::String(text) = response else {
+        return response;
+    };
+    let end = text.rfind(char::is_whitespace).unwrap_or_default();
+    Value::from(&text[..end])
+}
+
+/// No app with this event lets a hook replace the output of a failed call.
+fn report_failure(call: &Call, mut error: Value, dir: &Path) -> Option<Value> {
+    let found = masking::find(&mut error);
     if found.secrets.is_empty() {
         return None;
     }
@@ -223,7 +300,7 @@ fn report_failure(call: &Call, error: String, dir: &Path) -> Option<Value> {
     let fresh = reporter.report(Action::Exposed, &secrets);
     reporter.finish();
     let has_credential = fresh.iter().any(|finding| finding.kind.is_credential());
-    has_credential.then(|| json!({ "systemMessage": notice::exposure(&fresh) }))
+    has_credential.then(|| json!({ "systemMessage": notice::exposure(&fresh, call.app) }))
 }
 
 /// With masking off, only prompts create this alert.

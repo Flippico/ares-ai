@@ -44,7 +44,7 @@ fn scan(app: &AppHandle, places: &Places, is_requested: bool) {
     if is_requested || news.is_some() {
         let _ = app.emit(CHANGED_EVENT, ());
     }
-    for News { name, reason } in news.unwrap_or_default() {
-        let _ = alerts::append(&places.data, &Alert::about_skill(&name, reason));
+    for News { name, reason, app } in news.unwrap_or_default() {
+        let _ = alerts::append(&places.data, &Alert::about_skill(&name, reason, app));
     }
 }

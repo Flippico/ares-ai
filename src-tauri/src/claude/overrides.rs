@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use super::Error;
+use crate::apps::Error;
 
 const KEY: &str = "skillOverrides";
 

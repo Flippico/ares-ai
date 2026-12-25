@@ -2,6 +2,7 @@ use ares_detect::Finding;
 use ares_policy::{Decision, TargetKind};
 
 use crate::alerts::{Action, Alert, SourceKind};
+use crate::apps::AppId;
 use crate::skills::Level;
 
 const MAX_LISTED: usize = 3;
@@ -15,12 +16,20 @@ pub const MASKED: &str = "Ares AI, a privacy tool on this Mac, replaced sensitiv
     followed by empty lines. A tool call that contains a placeholder is stopped, so edits need to \
     leave out the lines that contain one.";
 
+/// For an app that lets Ares AI see only the start of an output.
+pub const CUT: &str = "Only the start of this output is shown, because the rest could not be \
+    checked. To see more, read it in parts of less than 2,000 characters, and do not repeat a \
+    command that changes something.";
+
+/// For an app that shows a new output like the message of a failed call.
+pub const HAS_RUN: &str = "The call itself has run. This text is its output, not an error.";
+
 pub const GUARDED: &str = "Ares AI stopped this call because it contains an Ares AI placeholder \
     instead of the real value, and running it could replace a real secret. Leave out the parts \
     with placeholders, or ask the user to make this change.";
 
 pub const UNCHECKED: &str = "Ares AI could not check this data, because it is too large or not \
-    readable. Nothing in it was hidden from Claude.";
+    readable. Nothing in it was hidden.";
 
 pub fn warning(findings: &[Finding]) -> String {
     let what = describe(findings);
@@ -33,12 +42,13 @@ pub fn refusal(findings: &[Finding]) -> String {
     format!("Ares AI stopped this prompt: it contains {what}. Remove it and send again.")
 }
 
-pub fn exposure(findings: &[Finding]) -> String {
+pub fn exposure(findings: &[Finding], app: AppId) -> String {
     let what = describe(findings);
     let advice = advice(findings);
+    let (model, app) = (app.model(), app.name());
     format!(
         "Ares AI: a failed tool call returned sensitive data: {what}. It was NOT hidden from \
-         Claude, because Claude Code does not allow that for failed calls. {advice}"
+         {model}, because {app} does not allow that for failed calls. {advice}"
     )
 }
 
@@ -66,8 +76,18 @@ pub fn subject(decision: &Decision, service: &str, name: &str) -> String {
     }
 }
 
-pub fn question(subject: &str) -> String {
-    format!("Ares AI: your rules say to ask before Claude uses {subject}.")
+pub fn question(subject: &str, app: AppId) -> String {
+    let model = app.model();
+    format!("Ares AI: your rules say to ask before {model} uses {subject}.")
+}
+
+/// For an app where a hook cannot ask the user.
+pub fn cannot_ask(subject: &str, app: AppId) -> String {
+    let app = app.name();
+    format!(
+        "Ares AI blocked this call: the rules of the user say to ask before {subject} is used, \
+         and {app} can't ask. Only the user can allow it, in Ares AI."
+    )
 }
 
 pub fn denial(subject: &str) -> String {
@@ -106,16 +126,19 @@ pub fn clean(name: &str) -> String {
     name.map(|c| if is_safe(c) { c } else { '_' }).collect()
 }
 
-pub fn notification_title(alert: &Alert) -> &'static str {
+pub fn notification_title(alert: &Alert) -> String {
+    let model = alert.app.model();
     match alert.action {
-        Action::Warned => "Sensitive data in a Claude prompt",
-        Action::Blocked => "Claude prompt blocked",
-        Action::Masked => "Sensitive data hidden from Claude",
-        Action::Exposed if alert.findings.is_empty() => "Data for Claude was not checked",
-        Action::Exposed => "Sensitive data was NOT hidden from Claude",
-        Action::Denied => "Blocked by your rules",
-        Action::SkillBlocked => "Skill blocked",
-        Action::SkillWarned => "A skill needs your review",
+        Action::Warned => format!("Sensitive data in a {model} prompt"),
+        Action::Blocked => format!("{model} prompt blocked"),
+        Action::Masked => format!("Sensitive data hidden from {model}"),
+        Action::Exposed if alert.findings.is_empty() => {
+            format!("Data for {model} was not checked")
+        }
+        Action::Exposed => format!("Sensitive data was NOT hidden from {model}"),
+        Action::Denied => "Blocked by your rules".to_owned(),
+        Action::SkillBlocked => "Skill blocked".to_owned(),
+        Action::SkillWarned => "A skill needs your review".to_owned(),
     }
 }
 
@@ -214,7 +237,7 @@ mod tests {
 
     #[test]
     fn says_that_a_value_was_not_hidden() {
-        let message = exposure(&scan(&github_token('a')));
+        let message = exposure(&scan(&github_token('a')), AppId::Claude);
         assert!(message.contains("GitHub token (ghp_••••)"));
         assert!(message.contains("NOT hidden"));
         let mut alert = sample("a");
@@ -242,7 +265,7 @@ mod tests {
         let expected = "Ares AI: the skill deploy has a critical finding (hidden-text) and is not \
                         approved. It did not run. Only the user can approve it, in Ares AI.";
         assert_eq!(message, expected);
-        let mut alert = Alert::about_skill("deploy", "changed".to_owned());
+        let mut alert = Alert::about_skill("deploy", "changed".to_owned(), AppId::Claude);
         assert_eq!(notification_title(&alert), "A skill needs your review");
         assert_eq!(notification_body(&alert), "A skill");
         alert.project = "shop".to_owned();

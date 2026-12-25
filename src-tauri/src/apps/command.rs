@@ -1,24 +1,36 @@
 use std::path::Path;
 
+use super::AppId;
+
 const EXE_NAME: &str = "ares-ai";
 const GUARD: &str = "test ! -x ";
 const OR: &str = " || ";
 const HOOK_ARG: &str = " hook";
 
-/// Does nothing when the app is gone, so a deleted app never disturbs Claude Code.
-pub fn build(exe: &str) -> String {
+/// Does nothing when the app is gone, so a deleted Ares AI never disturbs the other app.
+/// Codex ties an approval to this text, so it must stay the same.
+pub fn build(exe: &str, app: AppId) -> String {
     let exe = quote(exe);
-    format!("{GUARD}{exe}{OR}{exe}{HOOK_ARG}")
+    format!("{GUARD}{exe}{OR}{exe}{}", argument(app))
+}
+
+/// Settings from before the other apps have no name in the command.
+fn argument(app: AppId) -> String {
+    match app {
+        AppId::Claude => HOOK_ARG.to_owned(),
+        _ => format!("{HOOK_ARG} {}", app.id()),
+    }
 }
 
 /// Returns the executable of a command written by [`build`], and `None` for any other command.
-pub fn executable(command: &str) -> Option<String> {
-    let rest = command.strip_prefix(GUARD)?.strip_suffix(HOOK_ARG)?;
+pub fn executable(command: &str, app: AppId) -> Option<String> {
+    let argument = argument(app);
+    let rest = command.strip_prefix(GUARD)?.strip_suffix(&argument)?;
     let quoted = rest.get(..rest.len().checked_sub(OR.len())? / 2)?;
     let inner = quoted.strip_prefix('\'')?.strip_suffix('\'')?;
     let exe = inner.replace(r"'\''", "'");
     let is_ours = Path::new(&exe).file_name()? == EXE_NAME;
-    (is_ours && build(&exe) == command).then_some(exe)
+    (is_ours && build(&exe, app) == command).then_some(exe)
 }
 
 fn quote(text: &str) -> String {
@@ -34,7 +46,8 @@ mod tests {
         let expected = "test ! -x '/Applications/Ares AI.app/Contents/MacOS/ares-ai' \
                         || '/Applications/Ares AI.app/Contents/MacOS/ares-ai' hook";
         let exe = "/Applications/Ares AI.app/Contents/MacOS/ares-ai";
-        assert_eq!(build(exe), expected);
+        assert_eq!(build(exe, AppId::Claude), expected);
+        assert_eq!(build(exe, AppId::Codex), format!("{expected} codex"));
     }
 
     #[test]
@@ -43,7 +56,14 @@ mod tests {
             "/Applications/Ares AI.app/Contents/MacOS/ares-ai",
             "/Users/o'neil/a || b/$(x)/ares-ai",
         ] {
-            assert_eq!(executable(&build(exe)).as_deref(), Some(exe));
+            for app in AppId::ALL {
+                let command = build(exe, app);
+                assert_eq!(executable(&command, app).as_deref(), Some(exe));
+                let others = AppId::ALL.into_iter().filter(|other| *other != app);
+                for other in others {
+                    assert_eq!(executable(&command, other), None);
+                }
+            }
         }
     }
 
@@ -57,7 +77,7 @@ mod tests {
             "test ! -x '/a/ares-ai' || '/b/ares-ai' hook",
             "test ! -x '/a/ares-ai' || '/a/ares-ai' hook --verbose",
         ] {
-            assert_eq!(executable(command), None, "{command}");
+            assert_eq!(executable(command, AppId::Claude), None, "{command}");
         }
     }
 }

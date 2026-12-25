@@ -1,4 +1,4 @@
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::path::{Path, PathBuf};
 
 use ares_policy::{Choice, Commands, Decision, Target, TargetKind};
@@ -8,9 +8,12 @@ use super::call::{Call, Subject, without_secrets};
 use super::report::Reporter;
 use crate::alerts::Action;
 use crate::policy::{self, Places};
-use crate::skills::Level;
+use crate::skills::{Level, Start};
 use crate::usage::{self, Use};
 use crate::{config, events, notice, paths, skills};
+
+/// What the first use of a connected service means where an app can't ask: `Block` or `Allow`.
+const NEW_SERVICE_WITHOUT_QUESTION: Choice = Choice::Block;
 
 /// What Ares AI says about a call, and how strict it is.
 struct Answer {
@@ -19,7 +22,7 @@ struct Answer {
 }
 
 /// Applies the rules to a tool call, and checks a skill. Without a reason it says nothing, so
-/// that Claude Code's own permissions decide.
+/// that the app's own permissions decide.
 pub fn check(call: &Call, places: &Places) -> Option<Value> {
     let skill = match call.subject() {
         Subject::Skill(name) => check_skill(call, places, name, false),
@@ -50,7 +53,7 @@ pub fn check_typed_skill(call: &Call, places: &Places) -> Option<Value> {
     let answer = strictest(answer_for_typed(call, places, name), skill);
     let is_blocked = answer.as_ref().is_some_and(|a| a.level == Level::Block);
     if !is_blocked && is_enabled(&places.data) {
-        save(&places.data, vec![used(TargetKind::Skill, name)]);
+        save(&places.data, vec![used(call, TargetKind::Skill, name)]);
     }
     let text = answer?.text;
     Some(match is_blocked {
@@ -82,11 +85,19 @@ fn answer_from_rules(call: &Call, places: &Places) -> Option<Answer> {
         _ => String::new(),
     };
     let subject = notice::subject(&decision, &clean(&service), &clean(&decision.target.name));
+    if !call.app.can_ask() && decision.choice == Choice::Ask {
+        let is_new_service = decision.target.kind == TargetKind::NewServer;
+        if is_new_service && NEW_SERVICE_WITHOUT_QUESTION == Choice::Allow {
+            return None;
+        }
+    }
+    let blocked = |text: String| denied(call, &places.data, &decision, text);
     Some(match decision.choice {
-        Choice::Block => denied(call, &places.data, &decision, &subject),
+        Choice::Block => blocked(notice::denial(&subject)),
+        _ if !call.app.can_ask() => blocked(notice::cannot_ask(&subject, call.app)),
         _ => Answer {
             level: Level::Ask,
-            text: notice::question(&subject),
+            text: notice::question(&subject, call.app),
         },
     })
 }
@@ -95,10 +106,11 @@ fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> 
     if !is_enabled(&places.data) {
         return None;
     }
-    let decision = policy::active(places).typed_skill(name)?;
+    let names = skills::names(places, &start(call, name, true));
+    let decision = policy::active(places).typed_skill(&names)?;
     let subject = notice::subject(&decision, "", &clean(name));
     Some(match decision.choice {
-        Choice::Block => denied(call, &places.data, &decision, &subject),
+        Choice::Block => denied(call, &places.data, &decision, notice::denial(&subject)),
         _ => Answer {
             level: Level::Warn,
             text: notice::reminder(&subject),
@@ -106,20 +118,34 @@ fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> 
     })
 }
 
-fn denied(call: &Call, dir: &Path, decision: &Decision, subject: &str) -> Answer {
+fn denied(call: &Call, dir: &Path, decision: &Decision, text: String) -> Answer {
     let mut reporter = Reporter::new(dir, call);
     reporter.report_denied(decision);
     reporter.finish();
     Answer {
         level: Level::Block,
-        text: notice::denial(subject),
+        text,
+    }
+}
+
+fn start<'c>(call: &'c Call, name: &'c str, is_typed: bool) -> Start<'c> {
+    Start {
+        app: call.app,
+        cwd: call.cwd(),
+        name,
+        path: call.skill_path(),
+        is_typed,
     }
 }
 
 /// Compares the skill on disk with what the user approved.
 fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Option<Answer> {
-    let verdict = skills::check(places, call.cwd(), name, is_typed)?;
-    let action = match verdict.level {
+    let verdict = skills::check(places, &start(call, name, is_typed))?;
+    let level = match verdict.level {
+        Level::Ask if !call.app.can_ask() => Level::Block,
+        level => level,
+    };
+    let action = match level {
         Level::Block => Action::SkillBlocked,
         Level::Warn | Level::Ask => Action::SkillWarned,
     };
@@ -127,8 +153,8 @@ fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Opti
     reporter.report_skill(action, verdict.reason);
     reporter.finish();
     Some(Answer {
-        level: verdict.level,
-        text: notice::skill(&clean(name), verdict.reason, verdict.level),
+        level,
+        text: notice::skill(&clean(name), verdict.reason, level),
     })
 }
 
@@ -137,14 +163,14 @@ pub fn record(call: &Call, dir: &Path) {
     if !is_enabled(dir) {
         return;
     }
-    let mut uses = vec![used(TargetKind::Tool, call.tool())];
+    let mut uses = vec![used(call, TargetKind::Tool, call.tool())];
     match call.subject() {
-        Subject::Skill(name) => uses.push(used(TargetKind::Skill, name)),
+        Subject::Skill(name) => uses.push(used(call, TargetKind::Skill, name)),
         Subject::Shell(command) => {
             let programs = Commands::read(command).programs.into_iter();
-            uses.extend(programs.map(|program| used(TargetKind::Command, &program.name)));
+            uses.extend(programs.map(|program| used(call, TargetKind::Command, &program.name)));
         }
-        Subject::Service(server, origin) => uses.push(service(server, origin)),
+        Subject::Service(server, origin) => uses.push(service(call, server, origin)),
         Subject::Reads(_) | Subject::Writes(_) | Subject::Other => {}
     }
     save(dir, uses);
@@ -162,16 +188,25 @@ fn decide(call: &Call, places: &Places) -> Option<Decision> {
         rules.files(tool, &spellings.collect::<Vec<_>>(), writes)
     };
     match call.subject() {
-        Subject::Skill(name) => rules.skill(name),
+        Subject::Skill(name) => rules.skill(&skills::names(places, &start(call, name, false))),
         Subject::Shell(command) => {
             let mut commands = Commands::read(command);
             commands.unclear |= tool == "PowerShell";
             rules.command(tool, &commands)
         }
         Subject::Reads(paths) => files(&paths, false),
-        Subject::Writes(paths) => files(&paths, true),
+        Subject::Writes(paths) => {
+            // A patch does the work of two tools of Claude Code, so their rules cover it too.
+            let same: &[&str] = match tool {
+                "apply_patch" => &["Edit", "Write"],
+                _ => &[],
+            };
+            let others = same.iter().filter_map(|tool| rules.tool(tool));
+            let all = files(&paths, true).into_iter().chain(others);
+            all.min_by_key(|decision| Reverse(decision.choice))
+        }
         Subject::Service(server, origin) => {
-            let is_new = || !usage::is_known(&places.data, &service(server, origin));
+            let is_new = || !usage::is_known(&places.data, &service(call, server, origin));
             rules.service(tool, server, is_new)
         }
         Subject::Other => rules.tool(tool),
@@ -182,17 +217,18 @@ fn is_enabled(dir: &Path) -> bool {
     config::load(dir).unwrap_or_default().policy
 }
 
-fn used(kind: TargetKind, name: &str) -> Use {
+fn used(call: &Call, kind: TargetKind, name: &str) -> Use {
     Use {
+        app: call.app,
         target: Target::new(kind, name),
         origin: String::new(),
     }
 }
 
-fn service(name: &str, origin: &str) -> Use {
+fn service(call: &Call, name: &str, origin: &str) -> Use {
     Use {
         origin: origin.to_owned(),
-        ..used(TargetKind::Server, name)
+        ..used(call, TargetKind::Server, name)
     }
 }
 

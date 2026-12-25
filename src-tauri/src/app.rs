@@ -18,6 +18,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::set_protection,
+            commands::list_apps,
+            commands::set_app_protection,
+            commands::show_app_settings,
             commands::set_blocking,
             commands::set_masking,
             commands::get_policy,

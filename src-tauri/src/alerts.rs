@@ -9,6 +9,7 @@ use std::{process, thread};
 use ares_detect::Finding;
 use serde::{Deserialize, Serialize};
 
+use crate::apps::AppId;
 use crate::done::{self, Done};
 use crate::files;
 
@@ -23,7 +24,7 @@ pub enum Action {
     Warned,
     Blocked,
     Masked,
-    /// Claude saw it.
+    /// The AI saw it.
     Exposed,
     /// A rule blocked the call.
     Denied,
@@ -56,6 +57,9 @@ pub struct Alert {
     pub project: String,
     pub session_id: String,
     pub action: Action,
+    /// Missing in alerts from before the other apps.
+    #[serde(default)]
+    pub app: AppId,
     /// Missing in alerts from version 0.1, which only checked prompts.
     #[serde(default)]
     pub source: Source,
@@ -81,6 +85,7 @@ impl Alert {
             project: String::new(),
             session_id: String::new(),
             action,
+            app: AppId::default(),
             source,
             findings,
             skill_reason: None,
@@ -89,17 +94,18 @@ impl Alert {
     }
 
     /// For a skill that needs attention while no session uses it.
-    pub fn about_skill(name: &str, reason: String) -> Self {
+    pub fn about_skill(name: &str, reason: String, app: AppId) -> Self {
         let source = Source {
             kind: SourceKind::Skill,
             name: name.to_owned(),
         };
         let mut alert = Self::new(source, Action::SkillWarned, Vec::new());
+        alert.app = app;
         alert.skill_reason = Some(reason);
         alert
     }
 
-    /// Claude saw something that the user should replace or check.
+    /// The AI saw something that the user should replace or check.
     fn needs_user(&self) -> bool {
         self.action == Action::Exposed && !self.findings.is_empty() && !self.done
     }
@@ -226,6 +232,7 @@ pub fn sample(id: &str) -> Alert {
         project: "shop".to_owned(),
         session_id: "s1".to_owned(),
         action: Action::Warned,
+        app: AppId::Claude,
         source: Source::default(),
         findings: ares_detect::scan("PESEL 44051401359"),
         skill_reason: None,
@@ -277,9 +284,11 @@ mod tests {
     }
 
     #[test]
-    fn loads_alerts_without_a_source() {
+    fn loads_alerts_without_a_source_or_app() {
         let mut line = serde_json::to_value(sample("old")).unwrap();
-        line.as_object_mut().unwrap().remove("source").unwrap();
+        for field in ["source", "app"] {
+            line.as_object_mut().unwrap().remove(field).unwrap();
+        }
         let alerts = parse(line.to_string().as_bytes());
         assert_eq!(alerts, [sample("old")]);
         let shown = serde_json::to_value(&alerts[0]).unwrap();
@@ -423,6 +432,7 @@ mod tests {
         let value = serde_json::to_value(sample("a")).unwrap();
         assert_eq!(value["sessionId"], "s1");
         assert_eq!(value["action"], "warned");
+        assert_eq!(value["app"], "claude");
         assert_eq!(value["done"], false);
         assert_eq!(value["source"]["kind"], "prompt");
         assert_eq!(value["source"]["name"], "");

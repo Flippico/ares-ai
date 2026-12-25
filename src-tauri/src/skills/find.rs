@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::mem;
@@ -10,10 +10,13 @@ use ares_skills::Hash;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::apps::AppId;
 use crate::files;
 use crate::policy::Places;
 
 const MAIN_FILE: &str = "SKILL.md";
+/// Several apps read this folder, in the home folder and in projects.
+const SHARED_SKILLS: &str = ".agents/skills";
 const SYNCED: &str = "synced";
 const ACCOUNT_PREFIX: &str = "anthropic-skills";
 const HEAD_LEN: u64 = 16 * 1024;
@@ -34,6 +37,18 @@ pub enum SourceKind {
 pub struct Source {
     pub kind: SourceKind,
     pub label: String,
+    /// The apps that load it from there.
+    pub apps: Vec<AppId>,
+}
+
+impl Source {
+    fn claude(kind: SourceKind, label: String) -> Self {
+        Self {
+            kind,
+            label,
+            apps: vec![AppId::Claude],
+        }
+    }
 }
 
 /// A skill on this Mac.
@@ -52,6 +67,13 @@ pub struct Found {
 }
 
 impl Found {
+    pub fn main_file(&self) -> PathBuf {
+        match self.is_command {
+            true => self.place.clone(),
+            false => self.place.join(MAIN_FILE),
+        }
+    }
+
     fn new(place: PathBuf, source: &Source, names: Vec<String>) -> Self {
         let mut id = String::from(Hash::of(place.as_os_str().as_bytes()));
         id.truncate(ID_LEN);
@@ -67,7 +89,7 @@ impl Found {
     }
 }
 
-/// Every skill that Claude Code can load on this Mac, each place once.
+/// Every skill that an app can load on this Mac, each place once.
 pub fn all(places: &Places) -> Vec<Found> {
     let mut found = managed(places);
     found.extend(personal(places));
@@ -86,14 +108,126 @@ pub fn all(places: &Places) -> Vec<Found> {
     found.extend(synced(places));
     let mut seen = HashSet::new();
     found.retain(|skill| seen.insert(skill.id.clone()));
+    add_others(&mut found, of_other_apps(places, &folders));
+    found
+}
+
+/// A skill that several apps share, often through a link, is listed once.
+fn add_others(found: &mut Vec<Found>, others: Vec<Found>) {
+    let real = |skill: &Found| fs::canonicalize(&skill.place).ok();
+    let mut known: HashMap<PathBuf, usize> = HashMap::new();
+    for (index, skill) in found.iter().enumerate() {
+        if let Some(place) = real(skill) {
+            known.entry(place).or_insert(index);
+        }
+    }
+    for skill in others {
+        let place = real(&skill);
+        let index = place.as_ref().and_then(|place| known.get(place));
+        if let Some(index) = index {
+            let apps = &mut found[*index].source.apps;
+            apps.extend(skill.source.apps);
+            apps.sort_unstable();
+            apps.dedup();
+            continue;
+        }
+        if let Some(place) = place {
+            known.insert(place, found.len());
+        }
+        found.push(skill);
+    }
+}
+
+fn of_other_apps(places: &Places, projects: &BTreeSet<PathBuf>) -> Vec<Found> {
+    let mut apps = AppId::ALL.to_vec();
+    apps.retain(|app| *app != AppId::Claude && app.folder(places).is_dir());
+    if apps.is_empty() {
+        return Vec::new();
+    }
+    let mut found = of_user(&apps, places);
+    for project in projects {
+        found.extend(of_project(&apps, project));
+    }
+    found
+}
+
+/// The personal skills of apps other than Claude Code.
+pub fn of_user(apps: &[AppId], places: &Places) -> Vec<Found> {
+    let mut folders = vec![(places.home.join(SHARED_SKILLS), apps.to_vec())];
+    for app in apps {
+        let own = app.personal_skills(places).into_iter();
+        folders.extend(own.map(|folder| (folder, vec![*app])));
+    }
+    in_folders(folders, SourceKind::Personal, "")
+}
+
+/// The skills in a project for apps other than Claude Code.
+pub fn of_project(apps: &[AppId], project: &Path) -> Vec<Found> {
+    let mut folders = vec![(project.join(SHARED_SKILLS), apps.to_vec())];
+    for app in apps {
+        let own = app.project_skills().iter();
+        folders.extend(own.map(|folder| (project.join(folder), vec![*app])));
+    }
+    in_folders(folders, SourceKind::Project, &name_of(project))
+}
+
+fn in_folders(folders: Vec<(PathBuf, Vec<AppId>)>, kind: SourceKind, label: &str) -> Vec<Found> {
+    let mut found = Vec::new();
+    for (folder, apps) in folders {
+        let mut source = Source {
+            kind,
+            label: label.to_owned(),
+            apps,
+        };
+        found.extend(in_tree(&folder, &source));
+        source.apps.retain(|app| app.has_single_files());
+        if !source.apps.is_empty() {
+            found.extend(single_files(&folder, &source));
+        }
+    }
+    found
+}
+
+/// The other apps also look in the folders inside, but not inside a skill.
+fn in_tree(folder: &Path, source: &Source) -> Vec<Found> {
+    let mut found = Vec::new();
+    let mut folders = vec![(folder.to_owned(), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        for name in names_in(&folder) {
+            let place = folder.join(&name);
+            let is_skipped = name.starts_with('.') || name == "node_modules";
+            if place.join(MAIN_FILE).is_file() {
+                let names = names_of(&place, &name);
+                found.push(Found::new(place, source, names));
+            } else if depth < MAX_DEPTH && !is_skipped && is_real_folder(&place) {
+                folders.push((place, depth + 1));
+            }
+        }
+    }
+    found
+}
+
+/// In some apps, a Markdown file with a header is a skill too.
+fn single_files(folder: &Path, source: &Source) -> Vec<Found> {
+    let mut found = Vec::new();
+    for name in names_in(folder) {
+        let place = folder.join(&name);
+        let stem = name.strip_suffix(".md").filter(|_| name != MAIN_FILE);
+        let Some(stem) = stem.filter(|_| head(&place).starts_with("---")) else {
+            continue;
+        };
+        if !folder.join(stem).join(MAIN_FILE).is_file() {
+            let names = names_from(&place, stem);
+            let mut skill = Found::new(place, source, names);
+            skill.is_command = true;
+            found.push(skill);
+        }
+    }
     found
 }
 
 pub fn managed(places: &Places) -> Vec<Found> {
-    let source = Source {
-        kind: SourceKind::Personal,
-        label: "Your organization".to_owned(),
-    };
+    let source = Source::claude(SourceKind::Personal, "Your organization".to_owned());
     let mut found = in_folder(&places.managed.join(".claude/skills"), &source);
     for skill in &mut found {
         skill.is_managed = true;
@@ -102,18 +236,12 @@ pub fn managed(places: &Places) -> Vec<Found> {
 }
 
 pub fn personal(places: &Places) -> Vec<Found> {
-    let source = Source {
-        kind: SourceKind::Personal,
-        label: String::new(),
-    };
+    let source = Source::claude(SourceKind::Personal, String::new());
     in_folder(&places.claude.join("skills"), &source)
 }
 
 pub fn in_project(folder: &Path) -> Vec<Found> {
-    let source = Source {
-        kind: SourceKind::Project,
-        label: name_of(folder),
-    };
+    let source = Source::claude(SourceKind::Project, name_of(folder));
     in_folder(&folder.join(".claude/skills"), &source)
 }
 
@@ -173,10 +301,7 @@ fn projects(places: &Places) -> Vec<PathBuf> {
 }
 
 pub fn synced(places: &Places) -> Vec<Found> {
-    let source = Source {
-        kind: SourceKind::Synced,
-        label: String::new(),
-    };
+    let source = Source::claude(SourceKind::Synced, String::new());
     let mut found = Vec::new();
     let mut folders = vec![(places.claude.join("skills").join(SYNCED), 0)];
     while let Some((folder, depth)) = folders.pop() {
@@ -251,10 +376,8 @@ impl Plugin {
     }
 
     pub fn skills(&self) -> Vec<Found> {
-        let source = Source {
-            kind: SourceKind::Plugin,
-            label: self.prefixes.first().cloned().unwrap_or_default(),
-        };
+        let label = self.prefixes.first().cloned().unwrap_or_default();
+        let source = Source::claude(SourceKind::Plugin, label);
         let listed = self.paths("skills");
         let folder = self.root.join("skills");
         let mut skills = in_folder(&folder, &source);
@@ -334,10 +457,7 @@ fn is_reserved(name: &str) -> bool {
 }
 
 fn commands_in(folder: &Path, label: String) -> Vec<Found> {
-    let source = Source {
-        kind: SourceKind::Command,
-        label,
-    };
+    let source = Source::claude(SourceKind::Command, label);
     let commands = command_files(folder).into_iter().map(|(place, name)| {
         let mut command = Found::new(place, &source, vec![name]);
         command.is_command = true;
@@ -371,16 +491,23 @@ fn command_files(path: &Path) -> Vec<(PathBuf, String)> {
 
 /// The name in the settings of the skill comes first, then the one of the folder.
 fn names_of(place: &Path, folder: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    if let Ok(file) = fs::File::open(place.join(MAIN_FILE)) {
-        let mut head = Vec::new();
-        let _ = file.take(HEAD_LEN).read_to_end(&mut head);
-        names.extend(ares_skills::skill_name(&String::from_utf8_lossy(&head)));
-    }
+    names_from(&place.join(MAIN_FILE), folder)
+}
+
+fn names_from(file: &Path, folder: &str) -> Vec<String> {
+    let mut names = Vec::from_iter(ares_skills::skill_name(&head(file)));
     if names.first().is_none_or(|name| name != folder) {
         names.push(folder.to_owned());
     }
     names
+}
+
+fn head(file: &Path) -> String {
+    let mut head = Vec::new();
+    if let Ok(file) = fs::File::open(file) {
+        let _ = file.take(HEAD_LEN).read_to_end(&mut head);
+    }
+    String::from_utf8_lossy(&head).into_owned()
 }
 
 fn names_in(folder: &Path) -> Vec<String> {

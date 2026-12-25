@@ -5,6 +5,7 @@ use std::sync::{Mutex, PoisonError};
 use ares_policy::{Active, Choice, InvalidName, Rule, Rules, Target, TargetKind};
 use serde::{Deserialize, Serialize};
 
+use crate::apps::AppId;
 use crate::usage::{self, Seen};
 use crate::{config, files, paths};
 
@@ -39,9 +40,15 @@ pub struct Policy {
 pub struct Places {
     pub home: PathBuf,
     pub claude: PathBuf,
+    pub codex: PathBuf,
+    pub kimi: PathBuf,
+    pub gemini: PathBuf,
+    pub opencode: PathBuf,
     pub data: PathBuf,
     /// Where a company installs settings and skills.
     pub managed: PathBuf,
+    /// The folders where the programs of the apps can be.
+    pub programs: Vec<PathBuf>,
 }
 
 /// A choice of the user, which can also replace the one of a starting rule.
@@ -61,9 +68,30 @@ impl Places {
         Some(Self {
             home: std::env::home_dir()?,
             claude: paths::claude_dir()?,
+            codex: paths::codex_dir()?,
+            kimi: paths::kimi_dir()?,
+            gemini: paths::gemini_dir()?,
+            opencode: paths::opencode_dir()?,
             data: data.to_owned(),
             managed: PathBuf::from(MANAGED_FOLDER),
+            programs: paths::program_folders()?,
         })
+    }
+
+    /// For tests, which must never touch the folders of a real app.
+    #[cfg(test)]
+    pub fn in_home(home: &Path) -> Self {
+        Self {
+            home: home.to_owned(),
+            claude: home.join(".claude"),
+            codex: home.join(".codex"),
+            kimi: home.join(".kimi-code"),
+            gemini: home.join(".gemini"),
+            opencode: home.join(".config/opencode"),
+            data: home.join("ares"),
+            managed: home.join("managed"),
+            programs: vec![home.join("bin")],
+        }
     }
 
     pub fn expand(&self, name: &str) -> PathBuf {
@@ -171,8 +199,6 @@ fn rules(places: &Places, saved: &[Saved]) -> Vec<(Rule, bool)> {
 }
 
 fn built_in(places: &Places) -> Vec<BuiltIn> {
-    let settings = places.claude.join("settings.json");
-    let settings = places.shorten(&settings.to_string_lossy());
     let data = places.shorten(&places.data.to_string_lossy());
     let path = |name: String, writes_only: bool| BuiltIn {
         target: Target::new(TargetKind::Path, name),
@@ -186,7 +212,20 @@ fn built_in(places: &Places) -> Vec<BuiltIn> {
         writes_only: false,
     };
     let mut rules = Vec::from(keys);
-    rules.push(path(settings, true));
+    for app in AppId::ALL {
+        let folder = app.folder(places);
+        // The rules of an app that is not on this Mac would only be in the way.
+        if app != AppId::Claude && !folder.is_dir() {
+            continue;
+        }
+        for file in app.protected_files() {
+            let file = places.shorten(&folder.join(file).to_string_lossy());
+            rules.push(path(file, true));
+        }
+        for file in app.project_settings() {
+            rules.push(path((*file).to_owned(), true));
+        }
+    }
     rules.extend(project);
     rules.push(path(data, true));
     rules.push(new_server);
@@ -216,12 +255,8 @@ mod tests {
     fn setup() -> (TempDir, Places) {
         let dir = tempdir().unwrap();
         let home = fs::canonicalize(dir.path()).unwrap();
-        let places = Places {
-            claude: home.join(".claude"),
-            data: home.join("Library/ares"),
-            managed: home.join("managed"),
-            home,
-        };
+        let mut places = Places::in_home(&home);
+        places.data = home.join("Library/ares");
         (dir, places)
     }
 
@@ -287,6 +322,22 @@ mod tests {
         assert_eq!(touches(&places, "~/a/.claude/settings.json", true), ask);
         assert_eq!(touches(&places, "~/Library/ares/policy.json", true), ask);
         assert_eq!(touches(&places, "~/work/a", true), None);
+    }
+
+    #[test]
+    fn protects_the_settings_of_other_apps_on_this_mac() {
+        let (_dir, places) = setup();
+        assert_eq!(touches(&places, "~/.codex/hooks.json", true), None);
+        fs::create_dir(&places.codex).unwrap();
+        for file in ["hooks.json", "config.toml"] {
+            let file = format!("~/.codex/{file}");
+            assert_eq!(touches(&places, &file, true), Some(Choice::Ask));
+            assert_eq!(touches(&places, &file, false), None);
+        }
+        let in_project = "~/shop/.gemini/settings.json";
+        assert_eq!(touches(&places, in_project, true), None);
+        fs::create_dir(&places.gemini).unwrap();
+        assert_eq!(touches(&places, in_project, true), Some(Choice::Ask));
     }
 
     #[test]

@@ -14,8 +14,9 @@ use std::collections::HashMap;
 use ares_skills::{Finding, Rating};
 
 pub use approvals::{load as load_approvals, reset_damaged};
-pub use check::{Level, check};
+pub use check::{Level, Start, check};
 pub use library::{Detail, Item, Library, Mode, Skills};
+pub use resolve::names;
 pub use watch::{scan_now, spawn};
 
 use record::Record;
@@ -32,7 +33,7 @@ pub enum Error {
     #[error("Claude Code can't turn off this kind of skill. Use /plugin or claude.ai instead.")]
     Fixed,
     #[error(transparent)]
-    Settings(#[from] crate::claude::Error),
+    Settings(#[from] crate::apps::Error),
     #[error("Ares AI could not access its data folder: {0}")]
     Io(#[from] std::io::Error),
 }

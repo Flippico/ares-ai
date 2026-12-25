@@ -8,18 +8,22 @@ use std::path::Path;
 use ares_policy::{Target, TargetKind};
 use serde::{Deserialize, Serialize};
 
+use crate::apps::AppId;
 use crate::{alerts, files};
 
 const FILE: &str = "usage.json";
 const LOCK_FILE: &str = "usage.lock";
 const MAX_PER_KIND: usize = 200;
 
-/// Something that Claude Code used. For a service, `origin` says where it was set up.
+/// Something that an app used. For a service, `origin` says where it was set up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Use {
     pub target: Target,
     #[serde(default)]
     pub origin: String,
+    /// Missing in entries from before the other apps.
+    #[serde(default)]
+    pub app: AppId,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -36,6 +40,7 @@ pub struct Seen {
     pub target: Target,
     pub last_used: u64,
     pub count: u64,
+    pub apps: Vec<AppId>,
 }
 
 pub fn record(dir: &Path, uses: Vec<Use>) -> io::Result<()> {
@@ -64,6 +69,13 @@ pub fn record(dir: &Path, uses: Vec<Use>) -> io::Result<()> {
     files::replace_fast(&dir.join(FILE), &serde_json::to_vec(&entries)?)
 }
 
+/// When an app last used something, as far as Ares AI has seen it.
+pub fn last_used(dir: &Path, app: AppId) -> Option<u64> {
+    let entries = load(dir).unwrap_or_default().into_iter();
+    let own = entries.filter(|entry| entry.used.app == app);
+    own.map(|entry| entry.last).max()
+}
+
 /// An unreadable folder counts as known: a fault in Ares AI must not cause endless questions.
 pub fn is_known(dir: &Path, used: &Use) -> bool {
     match load(dir) {
@@ -72,7 +84,8 @@ pub fn is_known(dir: &Path, used: &Use) -> bool {
     }
 }
 
-/// The newest first. A service that was set up in several places is listed once.
+/// The newest first. What several apps used, or a service that was set up in several
+/// places, is listed once.
 pub fn list(dir: &Path) -> io::Result<Vec<Seen>> {
     let mut seen: Vec<Seen> = Vec::new();
     for entry in load(dir)? {
@@ -81,11 +94,16 @@ pub fn list(dir: &Path) -> io::Result<Vec<Seen>> {
             Some(seen) => {
                 seen.last_used = seen.last_used.max(entry.last);
                 seen.count = seen.count.saturating_add(entry.count);
+                if !seen.apps.contains(&entry.used.app) {
+                    seen.apps.push(entry.used.app);
+                    seen.apps.sort_unstable();
+                }
             }
             None => seen.push(Seen {
                 target,
                 last_used: entry.last,
                 count: entry.count,
+                apps: vec![entry.used.app],
             }),
         }
     }
@@ -123,6 +141,7 @@ mod tests {
         Use {
             target: Target::new(kind, name),
             origin: origin.to_owned(),
+            app: AppId::Claude,
         }
     }
 
@@ -165,6 +184,24 @@ mod tests {
     }
 
     #[test]
+    fn remembers_which_apps_used_something() {
+        let dir = tempdir().unwrap();
+        let old = r#"[{ "target": { "kind": "command", "name": "ls" }, "last": 1, "count": 2 }]"#;
+        fs::write(dir.path().join(FILE), old).unwrap();
+        assert!(is_known(dir.path(), &program("ls")));
+        let mut other = program("ls");
+        other.app = AppId::Codex;
+        assert!(!is_known(dir.path(), &other));
+        record(dir.path(), vec![other]).unwrap();
+        let seen = list(dir.path()).unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].count, 3);
+        assert_eq!(seen[0].apps, [AppId::Claude, AppId::Codex]);
+        assert_eq!(last_used(dir.path(), AppId::Claude), Some(1));
+        assert_eq!(last_used(dir.path(), AppId::Kimi), None);
+    }
+
+    #[test]
     fn many_programs_do_not_push_out_a_service() {
         let dir = tempdir().unwrap();
         let slack = used(TargetKind::Server, "slack", "user");
@@ -193,5 +230,6 @@ mod tests {
         assert_eq!(value[0]["target"]["name"], "ls");
         assert_eq!(value[0]["count"], 1);
         assert!(value[0]["lastUsed"].is_u64());
+        assert_eq!(value[0]["apps"], serde_json::json!(["claude"]));
     }
 }

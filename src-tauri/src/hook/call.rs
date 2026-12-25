@@ -2,24 +2,59 @@ use std::path::{Path, PathBuf};
 
 use ares_detect::Finding;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::alerts::{Action, Alert, Source, SourceKind};
+use crate::apps::AppId;
 use crate::events;
 
+/// The lines of a patch that name a file.
+const PATCH_LINES: [&str; 4] = [
+    "*** Add File: ",
+    "*** Update File: ",
+    "*** Delete File: ",
+    "*** Move to: ",
+];
+/// The tools of other apps that do the same as one of Claude Code. With one name for all, a rule
+/// covers all.
+const GEMINI_TOOLS: [(&str, &str); 9] = [
+    ("run_shell_command", "Bash"),
+    ("read_file", "Read"),
+    ("write_file", "Write"),
+    ("replace", "Edit"),
+    ("grep_search", "Grep"),
+    ("search_file_content", "Grep"),
+    ("glob", "Glob"),
+    ("list_directory", "LS"),
+    ("activate_skill", "Skill"),
+];
+const OPENCODE_TOOLS: [(&str, &str); 8] = [
+    ("shell", "Bash"),
+    ("read", "Read"),
+    ("write", "Write"),
+    ("edit", "Edit"),
+    ("patch", "apply_patch"),
+    ("grep", "Grep"),
+    ("glob", "Glob"),
+    ("skill", "Skill"),
+];
 const HIDDEN: &str = "••••";
 const MAX_PROGRAM_LEN: usize = 64;
 
-/// What a hook input is about, without the data that Claude receives.
+/// What a hook input is about, without the data that the AI receives.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Call {
+    #[serde(skip)]
+    pub app: AppId,
     pub hook_event_name: String,
     pub session_id: Option<String>,
+    agent_id: Option<String>,
     cwd: Option<String>,
     tool_name: Option<String>,
     tool_input: Option<Input>,
     mcp_server: Option<Value>,
+    mcp_context: Option<Value>,
     expansion_type: Option<String>,
     command_name: Option<String>,
     command_source: Option<String>,
@@ -34,6 +69,13 @@ struct Input {
     path: Option<Value>,
     pattern: Option<Value>,
     skill: Option<Value>,
+    /// This and the next two are names of Gemini CLI, the last two of opencode.
+    dir_path: Option<Value>,
+    include: Option<Value>,
+    name: Option<Value>,
+    #[serde(rename = "patchText")]
+    patch: Option<Value>,
+    id: Option<Value>,
 }
 
 /// What a tool call uses.
@@ -49,8 +91,53 @@ pub enum Subject<'c> {
 }
 
 impl Call {
+    pub fn read(input: &[u8], app: AppId) -> serde_json::Result<Self> {
+        let call = serde_json::from_slice::<Self>(input)?;
+        Ok(call.for_app(app))
+    }
+
+    /// Replaces the names of the app by the ones of Claude Code.
+    pub fn for_app(mut self, app: AppId) -> Self {
+        self.app = app;
+        let tools: &[(&str, &str)] = match app {
+            AppId::Gemini => &GEMINI_TOOLS,
+            AppId::Opencode => &OPENCODE_TOOLS,
+            _ => return self,
+        };
+        if let Some(event) = events::from_gemini(&self.hook_event_name) {
+            self.hook_event_name = event.to_owned();
+        }
+        if let Some(context) = &self.mcp_context {
+            let name = |field: &str| context[field].as_str().unwrap_or_default();
+            let server = name("server_name");
+            let tool = plain(name("tool_name"));
+            self.tool_name = Some(format!("mcp__{}__{tool}", plain(server)));
+            self.mcp_server = Some(json!({ "name": server }));
+        } else if let Some(rest) = self.gemini_service() {
+            self.tool_name = Some(format!("mcp__{}", rest.replacen('_', "__", 1)));
+        } else {
+            let tool = tools.iter().find(|(name, _)| *name == self.tool());
+            if let Some((_, tool)) = tool {
+                self.tool_name = Some((*tool).to_owned());
+            }
+        }
+        self
+    }
+
+    /// False for a version of Kimi Code that may ignore a new output. See `version::oldest`.
+    pub fn can_replace_output(&self) -> bool {
+        self.app != AppId::Kimi || self.agent_id.is_some()
+    }
+
+    /// Only for a service that Gemini CLI does not describe.
+    fn gemini_service(&self) -> Option<&str> {
+        let is_gemini = self.app == AppId::Gemini;
+        self.tool().strip_prefix("mcp_").filter(|_| is_gemini)
+    }
+
     pub fn alert(&self, source: Source, action: Action, findings: Vec<Finding>) -> Alert {
         let mut alert = Alert::new(source, action, findings);
+        alert.app = self.app;
         alert.project = project_name(self.cwd.as_deref().unwrap_or_default());
         alert.session_id = self.session_id.clone().unwrap_or_default();
         alert
@@ -69,9 +156,10 @@ impl Call {
         let tool = self.tool();
         let (kind, name) = match tool {
             "Bash" | "PowerShell" | "Monitor" => (SourceKind::Command, self.program()),
-            "Read" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+            "Read" | "ReadMediaFile" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
                 (SourceKind::File, self.path())
             }
+            "apply_patch" => (SourceKind::File, self.patched().next()),
             _ => (SourceKind::Tool, None),
         };
         let kind = match (kind, name) {
@@ -113,21 +201,36 @@ impl Call {
             let value = self.tool_input.as_ref().map(field)?;
             value.as_ref()?.as_str()
         };
+        let folder = || {
+            let folder = input(|input| &input.path);
+            folder.or(input(|input| &input.dir_path)).unwrap_or(".")
+        };
         let (paths, writes): (Vec<&str>, bool) = match self.tool() {
             "Bash" | "PowerShell" | "Monitor" => {
                 let command = input(|input| &input.command);
                 return command.map_or(Subject::Other, Subject::Shell);
             }
-            "Read" => (self.path().into_iter().collect(), false),
+            "Read" | "ReadMediaFile" => (self.path().into_iter().collect(), false),
             "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
                 (self.path().into_iter().collect(), true)
             }
-            "Grep" => (vec![input(|input| &input.path).unwrap_or(".")], false),
+            "apply_patch" => {
+                let paths = self.patched();
+                let paths = paths.flat_map(|path| from_folder(self.cwd(), &[path]));
+                return Subject::Writes(paths.collect());
+            }
+            "Grep" | "LS" => (vec![folder()], false),
             "Glob" => {
-                let folder = input(|input| &input.path).unwrap_or(".");
                 let pattern = input(|input| &input.pattern).unwrap_or_default();
-                let start = pattern.split(['*', '?', '[', '{']).next();
-                (vec![folder, start.unwrap_or_default()], false)
+                (vec![folder(), without_pattern(pattern)], false)
+            }
+            "read_many_files" => {
+                let input = self.tool_input.as_ref();
+                let patterns = input.and_then(|input| input.include.as_ref()?.as_array());
+                let patterns = patterns.into_iter().flatten().filter_map(Value::as_str);
+                let paths = patterns.map(without_pattern);
+                let paths = paths.flat_map(|path| from_folder(self.cwd(), &[path]));
+                return Subject::Reads(paths.collect());
             }
             tool => return self.service(tool).unwrap_or(Subject::Other),
         };
@@ -149,27 +252,50 @@ impl Call {
         if self.tool() != "Skill" {
             return self.typed_skill();
         }
-        let name = self.tool_input.as_ref()?.skill.as_ref()?.as_str()?;
+        let input = self.tool_input.as_ref()?;
+        let name = input.skill.as_ref().or(input.name.as_ref());
+        let name = name.or(input.id.as_ref())?.as_str()?;
         Some(name.trim_start_matches('/'))
+    }
+
+    /// Chooses one of several skills with the same name.
+    pub fn skill_path(&self) -> Option<&Path> {
+        let input = self.tool_input.as_ref()?;
+        let path = input.path.as_ref().filter(|_| self.tool() == "Skill");
+        Some(Path::new(path?.as_str()?))
     }
 
     fn path(&self) -> Option<&str> {
         let input = self.tool_input.as_ref()?;
         let path = input.file_path.as_ref().or(input.notebook_path.as_ref());
-        path?.as_str()
+        path.or(input.path.as_ref())?.as_str()
     }
 
     fn program(&self) -> Option<&str> {
-        program(self.tool_input.as_ref()?.command.as_ref()?.as_str()?)
+        program(self.command()?)
+    }
+
+    fn command(&self) -> Option<&str> {
+        self.tool_input.as_ref()?.command.as_ref()?.as_str()
+    }
+
+    /// The files that a patch of Codex changes.
+    fn patched(&self) -> impl Iterator<Item = &str> {
+        let input = self.tool_input.as_ref();
+        let patch = input.and_then(|input| input.patch.as_ref()?.as_str());
+        let lines = patch.or(self.command()).unwrap_or_default().lines();
+        lines.filter_map(|line| {
+            let mut starts = PATCH_LINES.iter();
+            let path = starts.find_map(|start| line.trim_start().strip_prefix(start))?;
+            Some(path.trim_end())
+        })
     }
 }
 
 /// A name can hold `__` itself, so the name from the settings shows where it ends.
 fn server_in<'t>(tool: &'t str, name: &str) -> Option<&'t str> {
     let rest = tool.strip_prefix("mcp__")?;
-    let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
-    let plain = name.chars().map(|c| if is_plain(c) { c } else { '_' });
-    let plain: String = plain.collect();
+    let plain = plain(name);
     let parts: Vec<&str> = plain.split('_').filter(|part| !part.is_empty()).collect();
     let is_server = |name: &str| {
         let tool = rest.strip_prefix(name);
@@ -182,6 +308,18 @@ fn server_in<'t>(tool: &'t str, name: &str) -> Option<&'t str> {
     }
     let server = rest.split_once("__").map_or(rest, |(server, _)| server);
     (!server.is_empty()).then_some(server)
+}
+
+fn plain(name: &str) -> String {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+    let plain = name.chars().map(|c| if is_plain(c) { c } else { '_' });
+    plain.collect()
+}
+
+/// The part of a search pattern that stands for a folder.
+fn without_pattern(pattern: &str) -> &str {
+    let start = pattern.split(['*', '?', '[', '{']).next();
+    start.unwrap_or_default()
 }
 
 /// Each path is relative to the one before it.
@@ -265,8 +403,6 @@ fn project_name(cwd: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn source(tool: &str, input: Value) -> (SourceKind, String) {
@@ -332,6 +468,27 @@ mod tests {
         ] {
             assert_eq!(server_in(tool, name), expected, "{tool}");
         }
+    }
+
+    #[test]
+    fn finds_every_file_of_a_patch() {
+        let patch = "*** Begin Patch\n*** Add File: a b.txt\n+*** Add File: text\n\
+                     *** Update File: /x/old.rs\n*** Move to: new.rs\n@@\n-a\n+b\n\
+                     *** Delete File: gone\n*** End Patch";
+        let call = json!({
+            "cwd": "/work",
+            "hook_event_name": "PreToolUse",
+            "tool_name": "apply_patch",
+            "tool_input": { "command": patch }
+        });
+        let call = Call::read(call.to_string().as_bytes(), AppId::Codex).unwrap();
+        let Subject::Writes(found) = call.subject() else {
+            panic!("not a change");
+        };
+        let expected = ["/work/a b.txt", "/x/old.rs", "/work/new.rs", "/work/gone"];
+        assert_eq!(found, paths(&expected));
+        assert_eq!(call.source().kind, SourceKind::File);
+        assert_eq!(call.source().name, "a b.txt");
     }
 
     fn paths(names: &[&str]) -> Vec<PathBuf> {
