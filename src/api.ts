@@ -15,10 +15,19 @@ export interface Alert {
   at: number;
   project: string;
   sessionId: string;
-  action: 'warned' | 'blocked' | 'masked' | 'exposed' | 'denied';
+  action:
+    | 'warned'
+    | 'blocked'
+    | 'masked'
+    | 'exposed'
+    | 'denied'
+    | 'skill-blocked'
+    | 'skill-warned';
   source: Source;
-  // Empty on a denied alert, and on an exposed one when the output was too large to check.
+  // Empty on a denied or skill alert, and on an exposed one when the output was too large to check.
   findings: Finding[];
+  // 'new', 'changed', 'new-finding', 'unchecked' or the name of a rule.
+  skillReason?: string | null;
 }
 
 export interface Source {
@@ -58,6 +67,74 @@ export interface Policy {
   rules: Rule[];
   seen: Seen[];
 }
+
+export type SkillSeverity = 'critical' | 'high' | 'medium' | 'info';
+export type SkillMode = 'warn' | 'block';
+
+export interface SkillSource {
+  kind: 'personal' | 'project' | 'plugin' | 'synced' | 'command';
+  label: string;
+}
+
+export interface SkillSummary {
+  id: string;
+  name: string;
+  source: SkillSource;
+  state: 'approved' | 'new' | 'changed' | 'unchecked';
+  // For 'changed': true when the files are the same and only a finding is new.
+  onlyNewFindings?: boolean;
+  worst: SkillSeverity | null;
+  checksum: string | null;
+  findingCount: number;
+  canTurnOff: boolean;
+  turnedOff: boolean;
+}
+
+export interface SkillFinding {
+  rule: string;
+  severity: SkillSeverity;
+  file: string;
+  line: number | null;
+  excerpt: string | null;
+}
+
+export interface SkillChange {
+  path: string;
+  change: 'added' | 'changed' | 'removed';
+}
+
+export interface SkillDetail extends SkillSummary {
+  folder: string;
+  approvedAt: number | null;
+  uncheckedReason: string | null;
+  findings: SkillFinding[];
+  changes: SkillChange[];
+  domains: string[];
+}
+
+export interface Skills {
+  mode: SkillMode;
+  enabled: boolean;
+  scanning: boolean;
+  skills: SkillSummary[];
+}
+
+// The checksum of the version that was shown, so a later version is never approved unseen.
+export interface Approval {
+  id: string;
+  checksum: string;
+}
+
+export const listSkills = () => invoke<Skills>('list_skills');
+export const openSkills = () => invoke<null>('open_skills');
+export const scanSkills = () => invoke<null>('scan_skills');
+export const getSkill = (id: string) => invoke<SkillDetail>('get_skill', { id });
+export const approveSkills = (items: Approval[]) => invoke<Skills>('approve_skills', { items });
+export const setSkillMode = (mode: SkillMode) => invoke<Skills>('set_skill_mode', { mode });
+export const setSkillChecks = (on: boolean) => invoke<Skills>('set_skill_checks', { on });
+export const turnOffSkill = (id: string, off: boolean) =>
+  invoke<Skills>('turn_off_skill', { id, off });
+export const onSkillsChanged = (handler: () => void) => listen('skills-changed', () => handler());
 
 export const getStatus = () => invoke<Status>('get_status');
 export const setProtection = (on: boolean) => invoke<Status>('set_protection', { on });

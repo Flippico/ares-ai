@@ -85,6 +85,7 @@ export function AddChoice({ onAdd }: Props) {
         }}
       />
       <FlpSegmented
+        className="choice"
         size="s"
         label="Choice"
         items={choices}

@@ -10,6 +10,7 @@ use crate::{config, files, paths};
 
 const FILE: &str = "policy.json";
 const MAX_RULES: usize = 500;
+const MANAGED_FOLDER: &str = "/Library/Application Support/ClaudeCode";
 const KEY_FOLDERS: [&str; 4] = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.kube"];
 /// The settings of a project can turn hooks off, so they are protected in every folder.
 const PROJECT_SETTINGS: &str = "**/.claude/settings.json";
@@ -39,6 +40,8 @@ pub struct Places {
     pub home: PathBuf,
     pub claude: PathBuf,
     pub data: PathBuf,
+    /// Where a company installs settings and skills.
+    pub managed: PathBuf,
 }
 
 /// A choice of the user, which can also replace the one of a starting rule.
@@ -59,6 +62,7 @@ impl Places {
             home: std::env::home_dir()?,
             claude: paths::claude_dir()?,
             data: data.to_owned(),
+            managed: PathBuf::from(MANAGED_FOLDER),
         })
     }
 
@@ -66,7 +70,7 @@ impl Places {
         PathBuf::from(ares_policy::expand(name, &self.home.to_string_lossy()))
     }
 
-    fn shorten(&self, path: &str) -> String {
+    pub fn shorten(&self, path: &str) -> String {
         ares_policy::shorten(path, &self.home.to_string_lossy())
     }
 }
@@ -215,6 +219,7 @@ mod tests {
         let places = Places {
             claude: home.join(".claude"),
             data: home.join("Library/ares"),
+            managed: home.join("managed"),
             home,
         };
         (dir, places)

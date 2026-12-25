@@ -10,6 +10,7 @@ mod notice;
 mod paths;
 mod policy;
 mod sessions;
+mod skills;
 mod tail;
 mod usage;
 mod watcher;

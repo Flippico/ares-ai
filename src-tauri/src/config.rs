@@ -14,6 +14,12 @@ pub struct Config {
     pub masking: bool,
     /// Whether the rules for tools and skills apply.
     pub policy: bool,
+    /// Whether skills are checked when they start.
+    pub skill_checks: bool,
+    /// Whether skills that are not approved are blocked. Otherwise they only cause a warning.
+    pub skill_block: bool,
+    /// The list of skills was shown once. Until then, only critical findings matter.
+    pub skills_opened: bool,
 }
 
 impl Default for Config {
@@ -22,6 +28,9 @@ impl Default for Config {
             blocking: false,
             masking: true,
             policy: true,
+            skill_checks: true,
+            skill_block: false,
+            skills_opened: false,
         }
     }
 }
@@ -35,6 +44,7 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Config)) -> io::Result<()> {
     // Damage hides what the user chose, so the stricter choice applies.
     let after_damage = Config {
         blocking: true,
+        skills_opened: true,
         ..Config::default()
     };
     let mut config = files::read_json_to_change(&dir.join(FILE), after_damage)?;
@@ -90,7 +100,7 @@ mod tests {
         let expected = Config {
             blocking: true,
             masking: false,
-            policy: true,
+            ..Config::default()
         };
         assert_eq!(load(dir.path()).unwrap(), expected);
     }
@@ -128,10 +138,11 @@ mod tests {
         reset_damaged(dir.path()).unwrap();
         let expected = Config {
             blocking: true,
-            masking: true,
-            policy: true,
+            skills_opened: true,
+            ..Config::default()
         };
         assert_eq!(load(dir.path()).unwrap(), expected);
+        assert!(expected.masking && expected.policy && expected.skill_checks);
         assert!(dir.path().join("config.json.damaged").exists());
     }
 

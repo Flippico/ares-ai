@@ -1,4 +1,5 @@
 import type { Alert } from './api';
+import { skillReasonText } from './rules';
 
 export const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -28,6 +29,8 @@ const outcomes = {
   masked: 'Hidden from Claude',
   exposed: 'Claude saw sensitive data',
   denied: 'Blocked by your choice',
+  'skill-blocked': 'Skill blocked',
+  'skill-warned': 'Warning about a skill',
 } as const satisfies Record<Alert['action'], string>;
 
 function origin({ kind, name }: Alert['source']) {
@@ -42,6 +45,9 @@ export function announcement(alert: Alert) {
   const place = `${alert.project && ` in ${alert.project}`}, ${origin(alert.source)}`;
   if (isUnchecked(alert)) {
     return `Not checked${place}: too large to check, so nothing in it was hidden from Claude.`;
+  }
+  if (alert.skillReason) {
+    return `${outcomes[alert.action]}${place}. ${skillReasonText(alert.skillReason)}`;
   }
   const labels = [...new Set(alert.findings.map((finding) => finding.label))].join(', ');
   return `${outcomes[alert.action]}${place}${labels && `: ${labels}`}.`;

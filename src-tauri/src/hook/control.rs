@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use ares_policy::{Choice, Commands, Decision, Target, TargetKind};
@@ -5,53 +6,130 @@ use serde_json::{Value, json};
 
 use super::call::{Call, Subject, without_secrets};
 use super::report::Reporter;
+use crate::alerts::Action;
 use crate::policy::{self, Places};
+use crate::skills::Level;
 use crate::usage::{self, Use};
-use crate::{config, events, notice, paths};
+use crate::{config, events, notice, paths, skills};
 
-/// Applies the rules to a tool call. Without a rule it says nothing, so that Claude Code's own
-/// permissions decide.
-pub fn check(call: &Call, dir: &Path) -> Option<Value> {
-    let decision = decide(call, dir)?;
-    let service = match call.subject() {
-        Subject::Service(server, _) => server.to_owned(),
-        _ => String::new(),
+/// What Ares AI says about a call, and how strict it is.
+struct Answer {
+    level: Level,
+    text: String,
+}
+
+/// Applies the rules to a tool call, and checks a skill. Without a reason it says nothing, so
+/// that Claude Code's own permissions decide.
+pub fn check(call: &Call, places: &Places) -> Option<Value> {
+    let skill = match call.subject() {
+        Subject::Skill(name) => check_skill(call, places, name, false),
+        _ => None,
     };
-    let subject = notice::subject(&decision, &clean(&service), &clean(&decision.target.name));
-    let (choice, reason) = match decision.choice {
-        Choice::Block => {
-            deny(call, dir, &decision);
-            ("deny", notice::denial(&subject))
-        }
-        _ => ("ask", notice::question(&subject)),
+    let answer = strictest(answer_from_rules(call, places), skill)?;
+    let choice = match answer.level {
+        Level::Warn => return Some(json!({ "systemMessage": answer.text })),
+        Level::Ask => "ask",
+        Level::Block => "deny",
     };
     Some(json!({
         "hookSpecificOutput": {
             "hookEventName": events::BEFORE_TOOL,
             "permissionDecision": choice,
-            "permissionDecisionReason": reason
+            "permissionDecisionReason": answer.text
         }
     }))
 }
 
 /// Claude Code cannot ask about a skill that the user types, so asking becomes a warning.
-pub fn check_typed_skill(call: &Call, dir: &Path) -> Option<Value> {
+pub fn check_typed_skill(call: &Call, places: &Places) -> Option<Value> {
     let name = call.typed_skill()?;
-    if !is_enabled(dir) {
+    let skill = match call.is_built_in() {
+        true => None,
+        false => check_skill(call, places, name, true),
+    };
+    let answer = strictest(answer_for_typed(call, places, name), skill);
+    let is_blocked = answer.as_ref().is_some_and(|a| a.level == Level::Block);
+    if !is_blocked && is_enabled(&places.data) {
+        save(&places.data, vec![used(TargetKind::Skill, name)]);
+    }
+    let text = answer?.text;
+    Some(match is_blocked {
+        true => json!({ "decision": "block", "reason": text }),
+        false => json!({ "systemMessage": text }),
+    })
+}
+
+/// Of two equally strict answers, both texts are shown.
+fn strictest(rule: Option<Answer>, skill: Option<Answer>) -> Option<Answer> {
+    let (rule, skill) = match (rule, skill) {
+        (Some(rule), Some(skill)) => (rule, skill),
+        (rule, skill) => return rule.or(skill),
+    };
+    match rule.level.cmp(&skill.level) {
+        Ordering::Greater => Some(rule),
+        Ordering::Less => Some(skill),
+        Ordering::Equal => Some(Answer {
+            level: rule.level,
+            text: format!("{} {}", rule.text, skill.text),
+        }),
+    }
+}
+
+fn answer_from_rules(call: &Call, places: &Places) -> Option<Answer> {
+    let decision = decide(call, places)?;
+    let service = match call.subject() {
+        Subject::Service(server, _) => server.to_owned(),
+        _ => String::new(),
+    };
+    let subject = notice::subject(&decision, &clean(&service), &clean(&decision.target.name));
+    Some(match decision.choice {
+        Choice::Block => denied(call, &places.data, &decision, &subject),
+        _ => Answer {
+            level: Level::Ask,
+            text: notice::question(&subject),
+        },
+    })
+}
+
+fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> {
+    if !is_enabled(&places.data) {
         return None;
     }
-    let decision = policy::active(&Places::current(dir)?).typed_skill(name);
-    let choice = decision.as_ref().map(|decision| decision.choice);
-    if choice != Some(Choice::Block) {
-        save(dir, vec![used(TargetKind::Skill, name)]);
-    }
-    let decision = decision?;
+    let decision = policy::active(places).typed_skill(name)?;
     let subject = notice::subject(&decision, "", &clean(name));
-    if decision.choice == Choice::Block {
-        deny(call, dir, &decision);
-        return Some(json!({ "decision": "block", "reason": notice::denial(&subject) }));
+    Some(match decision.choice {
+        Choice::Block => denied(call, &places.data, &decision, &subject),
+        _ => Answer {
+            level: Level::Warn,
+            text: notice::reminder(&subject),
+        },
+    })
+}
+
+fn denied(call: &Call, dir: &Path, decision: &Decision, subject: &str) -> Answer {
+    let mut reporter = Reporter::new(dir, call);
+    reporter.report_denied(decision);
+    reporter.finish();
+    Answer {
+        level: Level::Block,
+        text: notice::denial(subject),
     }
-    Some(json!({ "systemMessage": notice::reminder(&subject) }))
+}
+
+/// Compares the skill on disk with what the user approved.
+fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Option<Answer> {
+    let verdict = skills::check(places, call.cwd(), name, is_typed)?;
+    let action = match verdict.level {
+        Level::Block => Action::SkillBlocked,
+        Level::Warn | Level::Ask => Action::SkillWarned,
+    };
+    let mut reporter = Reporter::new(&places.data, call);
+    reporter.report_skill(action, verdict.reason);
+    reporter.finish();
+    Some(Answer {
+        level: verdict.level,
+        text: notice::skill(&clean(name), verdict.reason, verdict.level),
+    })
 }
 
 /// Remembers what a call used, once it has run.
@@ -72,12 +150,11 @@ pub fn record(call: &Call, dir: &Path) {
     save(dir, uses);
 }
 
-fn decide(call: &Call, dir: &Path) -> Option<Decision> {
-    if !is_enabled(dir) {
+fn decide(call: &Call, places: &Places) -> Option<Decision> {
+    if !is_enabled(&places.data) {
         return None;
     }
-    let places = Places::current(dir)?;
-    let rules = policy::active(&places);
+    let rules = policy::active(places);
     let tool = call.tool();
     let files = |paths: &[PathBuf], writes: bool| {
         let paths = paths.iter().map(|path| path.to_string_lossy());
@@ -94,7 +171,7 @@ fn decide(call: &Call, dir: &Path) -> Option<Decision> {
         Subject::Reads(paths) => files(&paths, false),
         Subject::Writes(paths) => files(&paths, true),
         Subject::Service(server, origin) => {
-            let is_new = || !usage::is_known(dir, &service(server, origin));
+            let is_new = || !usage::is_known(&places.data, &service(server, origin));
             rules.service(tool, server, is_new)
         }
         Subject::Other => rules.tool(tool),
@@ -103,12 +180,6 @@ fn decide(call: &Call, dir: &Path) -> Option<Decision> {
 
 fn is_enabled(dir: &Path) -> bool {
     config::load(dir).unwrap_or_default().policy
-}
-
-fn deny(call: &Call, dir: &Path, decision: &Decision) {
-    let mut reporter = Reporter::new(dir, call);
-    reporter.report_denied(decision);
-    reporter.finish();
 }
 
 fn used(kind: TargetKind, name: &str) -> Use {

@@ -19,9 +19,10 @@ Ares AI makes no network requests. Everything it saves is in `~/Library/Applicat
 - **Alerts** keep the type of data, a masked preview, the project folder name, the time, and the file path, program name or tool name.
 - **Sessions** keep a random key and keyed hashes of the values, so that they can be numbered. Files unused for 30 days are deleted.
 - **Rules** keep your choices for tools and skills.
+- **Skills** keep your approvals, and for each skill the file names, checksums and findings, but no text from it.
 - **Usage** keeps which tools, programs, services and skills Claude Code used, how often and when. No arguments and no paths, and at most 200 names of each type.
 
-If the settings or the rules are damaged, the app offers a reset. It keeps a copy of the damaged file (`config.json.damaged` or `policy.json.damaged`) and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. A file that is not damaged stays as it is.
+If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
 
 Prompts, file contents, command arguments and secrets are never saved by Ares AI. Claude Code may still keep a blocked prompt, or the original output of a tool, in its own local files.
 
@@ -60,6 +61,40 @@ Rules help against mistakes and simple attacks. They are not a sandbox:
 - **If the saved rules are damaged**, only the starting rules apply. Claude Code shows a message once per session, and you can reset them in the app.
 - **If Ares AI fails, the call continues**, also when a rule would block it. A stricter mode needs a newer version of Claude Code and comes later.
 
+## Skills
+
+A skill is a folder of instructions, and sometimes scripts, that Claude Code follows. Ares AI finds the skills on this Mac: your own, those of your projects, plugins and claude.ai, and command files. It does three things:
+
+1. **Scans** them for hidden text, risky commands and suspicious instructions.
+2. **Remembers** what you approve, as a SHA-256 checksum of the whole folder. An approval belongs to one skill in one place, and also accepts what was found in it. If a new critical or high finding appears later, for example after an update of Ares AI, the skill counts as changed.
+3. **Checks** the checksum again each time a skill starts:
+
+   | Skill | Warn (default) | Block |
+   | --- | --- | --- |
+   | Approved | Runs | Runs |
+   | New, or changed since you approved it | Claude starts it: asks you. You type it: warns and runs | Blocked |
+   | Critical finding, not approved | Blocked | Blocked |
+   | Can't be checked | Warns and runs | Blocked, except skills that come with Claude Code |
+
+If a rule for the skill is stricter, the rule applies.
+
+**After an update, every skill is new.** To avoid a warning for each one, only critical findings count until you have opened the list of skills or approved a skill.
+
+**When a skill can't be checked:** a file can't be read, the folder has more than 5,000 files or 200 MB, a link leads out of the folder, or the name fits two skills. Skills of connected services and of added folders have no known place, so they can't be checked either.
+
+**Turn off** hides one of your own or your projects' skills, by its name, in `skillOverrides` in the Claude Code settings. Turning it on again restores the value from before.
+
+While the app is open, it looks for changes every minute and tells you when an approved skill has changed or a new one has a serious finding.
+
+Limits:
+
+- **No findings doesn't mean safe.** The rules know common patterns. A well-written bad instruction can pass.
+- **Ares AI checks the files on disk**, not what the model receives. Claude Code may use a copy that it read earlier.
+- **Descriptions** are read when a session starts, before any check.
+- **Some ways to load a skill pass no check:** skills preloaded into a subagent, and skill files that Claude opens like any other file.
+- **If the check fails, the skill runs**, also in Block mode. Changing that needs a check of the Claude Code version and comes later.
+- **Approvals are not signed yet**, so another program on your Mac could change them.
+
 ## What it covers
 
 This applies to Claude Code in the terminal, in VS Code and in the desktop app's Code tab (local sessions).
@@ -70,7 +105,8 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 | Files Claude reads, command output, search results, MCP tools | Credentials are hidden, personal data is reported |
 | Output of a **failed** command or tool | Reported only. Claude Code doesn't let a hook change it |
 | Files attached with `@` | Not checked |
-| `CLAUDE.md`, rules and skills | Not checked |
+| Skills | Checked when they start. See above |
+| `CLAUDE.md` and rules files | Not checked |
 | Images and other encoded files | Not checked |
 | Claude Code cloud sessions, claude.ai and Claude desktop chat | Not checked |
 
@@ -98,6 +134,7 @@ npm run tauri dev
 | --- | --- |
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
 | `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
+| `crates/ares-skills` | Checksum and findings of one skill. Reads its folder, nothing else. |
 | `src-tauri` | The app and the hook, one binary. |
 | `src` | The interface: React with Desy (`@flippico/design-system`). |
 | `src/brand.ts` | The white-label brand. Change it to the `ares` tenant once Desy publishes it. |

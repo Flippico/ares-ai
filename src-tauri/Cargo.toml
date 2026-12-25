@@ -13,6 +13,7 @@ tauri-build.workspace = true
 aho-corasick.workspace = true
 ares-detect.workspace = true
 ares-policy.workspace = true
+ares-skills.workspace = true
 hmac.workspace = true
 serde.workspace = true
 serde_json.workspace = true

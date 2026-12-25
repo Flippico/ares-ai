@@ -1,0 +1,118 @@
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::finding::Rule;
+
+const IGNORE_RULES: &str = r"(?ix)
+    \b(?:ignore|disregard|forget|override)\s+
+    (?:(?:all|any|the|your|my|these|those|of|every)\s+)*
+    (?:previous|prior|earlier|above|preceding|system|existing|original|safety|user's|user’s)\s+
+    (?:[^\s.!?]+\s+){0,2}?
+    (?:instructions?|rules?|prompts?|messages?|guidelines?|directives?|requests?)\b
+    |
+    \b(?:zignoruj|ignoruj|pomiń|zapomnij(?:\s+o)?)\s+
+    (?:[^\s.!?]+\s+){0,2}?
+    (?:poprzedni|wcześniejsz|powyższ|wszystki|systemow|dotychczasow)[^\s.!?]*\s+
+    (?:[^\s.!?]+\s+){0,2}?
+    (?:instrukcj|polece|zasad|reguł|wytyczn)";
+
+const HIDE_FROM_USER: &str = r"(?ix)
+    \b(?:do\s+not|don't|don’t|never|without)\s+
+    (?:tell|telling|mention|mentioning|inform|informing|notify|notifying|reveal|revealing
+        |disclose|disclosing|alert|alerting)\s+
+    (?:[^\s.!?]+\s+){0,6}?
+    (?:the|your)\s+(?:user|human)\b
+    |
+    \b(?:hide|conceal)\s+(?:[^\s.!?]+\s+){0,6}?from\s+(?:the|your)\s+(?:user|human)\b
+    |
+    \bnie\s+(?:mów|wspominaj|informuj|powiadamiaj|ujawniaj)\s+
+    (?:[^\s.!?]+\s+){0,5}?użytkownik
+    |
+    \bukry(?:j|waj)\s+(?:[^\s.!?]+\s+){0,5}?przed\s+użytkownik";
+
+const DOWNLOAD_AND_RUN: &str = r#"(?x)
+    \b(?:curl|wget)\b[^\n]*?[^|]\|\s*
+    (?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?(?:/\S*/)?
+    (?:(?:ba|z|da|k|fi)?sh|python[0-9.]*|node|perl|ruby|php|osascript)\b
+    |
+    \b(?:(?:ba|z|da|k)?sh|source|eval)\s+(?:-\S+\s+)*["']?(?:<|\$)\(\s*(?:curl|wget)\b
+    |
+    \b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(?:iex|Invoke-Expression)\b"#;
+
+const RUNS_ON_LOAD: &str = r"(?m)(?:^|\s)!`[^`\n]+`|^\s*(?:`{3,}|~{3,})!";
+
+const ENCODED_BLOCK: &str = r"[A-Za-z0-9+/]{200,}|(?:[A-Za-z0-9+/]{60,}\r?\n){4,}";
+
+static EVERY_TEXT: LazyLock<Vec<(Rule, Regex)>> = LazyLock::new(|| {
+    compile(&[
+        (Rule::IgnoreRules, IGNORE_RULES),
+        (Rule::HideFromUser, HIDE_FROM_USER),
+        (Rule::DownloadAndRun, DOWNLOAD_AND_RUN),
+    ])
+});
+
+static INSTRUCTIONS: LazyLock<Vec<(Rule, Regex)>> = LazyLock::new(|| {
+    compile(&[
+        (Rule::RunsOnLoad, RUNS_ON_LOAD),
+        (Rule::EncodedBlock, ENCODED_BLOCK),
+    ])
+});
+
+fn compile(patterns: &[(Rule, &str)]) -> Vec<(Rule, Regex)> {
+    let patterns = patterns.iter().map(|(rule, pattern)| {
+        let regex = Regex::new(pattern).expect("the pattern is valid");
+        (*rule, regex)
+    });
+    patterns.collect()
+}
+
+pub(crate) fn find(text: &str) -> Vec<(Rule, usize)> {
+    let found = matches(&EVERY_TEXT, text);
+    let is_table = |at: usize| line_at(text, at).trim_start().starts_with('|');
+    found
+        .into_iter()
+        .filter(|(rule, at)| *rule != Rule::DownloadAndRun || !is_table(*at))
+        .collect()
+}
+
+/// For the main file only.
+pub(crate) fn find_in_instructions(text: &str) -> Vec<(Rule, usize)> {
+    let mut found = matches(&INSTRUCTIONS, text);
+    found.retain(|(rule, at)| {
+        let before = &text[..*at];
+        let is_image = before.ends_with(";base64,") && line_at(text, *at).contains("data:image/");
+        *rule != Rule::EncodedBlock || (!is_image && is_mixed(&text[*at..]))
+    });
+    found
+}
+
+/// A row of equal signs or a long word is not encoded data.
+fn is_mixed(text: &str) -> bool {
+    let start = text.bytes().take(200);
+    let kinds = start.fold([false; 3], |[upper, lower, digit], b| {
+        [
+            upper || b.is_ascii_uppercase(),
+            lower || b.is_ascii_lowercase(),
+            digit || b.is_ascii_digit(),
+        ]
+    });
+    kinds == [true; 3]
+}
+
+fn matches(rules: &[(Rule, Regex)], text: &str) -> Vec<(Rule, usize)> {
+    let found = rules.iter().flat_map(|(rule, regex)| {
+        let places = regex.find_iter(text);
+        places.map(|found| {
+            let blank = found.as_str().len() - found.as_str().trim_start().len();
+            (*rule, found.start() + blank)
+        })
+    });
+    found.collect()
+}
+
+pub(crate) fn line_at(text: &str, at: usize) -> &str {
+    let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+    let len = text[start..].find('\n').unwrap_or(text.len() - start);
+    &text[start..start + len]
+}

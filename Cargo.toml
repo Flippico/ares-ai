@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ares-detect", "crates/ares-policy", "src-tauri"]
+members = ["crates/ares-detect", "crates/ares-policy", "crates/ares-skills", "src-tauri"]
 
 [workspace.package]
 version = "0.3.0"
@@ -12,6 +12,7 @@ publish = false
 aho-corasick = "1.1"
 ares-detect = { path = "crates/ares-detect" }
 ares-policy = { path = "crates/ares-policy" }
+ares-skills = { path = "crates/ares-skills" }
 hmac = "0.13"
 regex = "1.13"
 serde = { version = "1", features = ["derive"] }

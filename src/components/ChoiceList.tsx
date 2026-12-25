@@ -75,6 +75,7 @@ const Row = memo(function Row({ entry, nested, onChoice }: RowProps) {
         {details.length > 0 && <p className="muted">{details.join(' · ')}</p>}
       </div>
       <FlpSegmented
+        className="choice"
         size="s"
         label={`${entry.label}${entry.detail && `, ${entry.detail}`}`}
         items={choices}

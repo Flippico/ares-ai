@@ -1,18 +1,14 @@
 use std::path::{Path, PathBuf};
-use std::process;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use ares_detect::Finding;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::alerts::{self, Action, Alert, Source, SourceKind};
+use crate::alerts::{Action, Alert, Source, SourceKind};
 use crate::events;
 
 const HIDDEN: &str = "••••";
 const MAX_PROGRAM_LEN: usize = 64;
-
-static SEQUENCE: AtomicU32 = AtomicU32::new(0);
 
 /// What a hook input is about, without the data that Claude receives.
 #[derive(Default, Deserialize)]
@@ -26,6 +22,7 @@ pub struct Call {
     mcp_server: Option<Value>,
     expansion_type: Option<String>,
     command_name: Option<String>,
+    command_source: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -53,17 +50,10 @@ pub enum Subject<'c> {
 
 impl Call {
     pub fn alert(&self, source: Source, action: Action, findings: Vec<Finding>) -> Alert {
-        let at = alerts::now();
-        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        Alert {
-            id: format!("{at}-{}-{sequence}", process::id()),
-            at,
-            project: project_name(self.cwd.as_deref().unwrap_or_default()),
-            session_id: self.session_id.clone().unwrap_or_default(),
-            action,
-            source,
-            findings,
-        }
+        let mut alert = Alert::new(source, action, findings);
+        alert.project = project_name(self.cwd.as_deref().unwrap_or_default());
+        alert.session_id = self.session_id.clone().unwrap_or_default();
+        alert
     }
 
     pub fn source(&self) -> Source {
@@ -106,6 +96,15 @@ impl Call {
         Some(name.trim_start_matches('/'))
     }
 
+    /// True when Claude Code says that a typed command is one of its own.
+    pub fn is_built_in(&self) -> bool {
+        matches!(self.command_source.as_deref(), Some("builtin" | "bundled"))
+    }
+
+    pub fn cwd(&self) -> &Path {
+        Path::new(self.cwd.as_deref().unwrap_or("/"))
+    }
+
     pub fn subject(&self) -> Subject<'_> {
         if let Some(name) = self.skill() {
             return Subject::Skill(name);
@@ -132,8 +131,7 @@ impl Call {
             }
             tool => return self.service(tool).unwrap_or(Subject::Other),
         };
-        let cwd = Path::new(self.cwd.as_deref().unwrap_or("/"));
-        let paths = from_folder(cwd, &paths);
+        let paths = from_folder(self.cwd(), &paths);
         match writes {
             true => Subject::Writes(paths),
             false => Subject::Reads(paths),

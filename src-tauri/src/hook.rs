@@ -16,6 +16,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::alerts::{self, Action};
+use crate::policy::Places;
 use crate::{config, events, notice, paths};
 use call::Call;
 use masking::Secret;
@@ -50,42 +51,45 @@ struct Failure {
 pub fn run() {
     panic::set_hook(Box::new(|_| {}));
     let _ = panic::catch_unwind(|| {
-        let dir = paths::data_dir();
-        let output = dir.and_then(|dir| respond(io::stdin().lock(), MAX_INPUT, &dir));
+        let places = paths::data_dir().and_then(|dir| Places::current(&dir));
+        let output = places.and_then(|p| respond(io::stdin().lock(), MAX_INPUT, &p));
         if let Some(output) = output {
             let _ = io::stdout().write_all(format!("{output}\n").as_bytes());
         }
     });
 }
 
-fn respond(mut input: impl Read, limit: u64, dir: &Path) -> Option<Value> {
+fn respond(mut input: impl Read, limit: u64, places: &Places) -> Option<Value> {
     let mut start = Vec::new();
     let mut limited = input.by_ref().take(limit + 1);
     limited.read_to_end(&mut start).ok()?;
     if start.len() as u64 <= limit {
-        return evaluate(&start, dir);
+        return evaluate(&start, places);
     }
     let call = serde_json::from_reader(start.as_slice().chain(input));
-    check_without_body(&call.unwrap_or_default(), dir)
+    check_without_body(&call.unwrap_or_default(), places)
 }
 
-fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
-    let output = check(input, dir).or_else(|_| {
+fn evaluate(input: &[u8], places: &Places) -> Option<Value> {
+    let output = check(input, places).or_else(|_| {
         let repaired = repair::replace_lone_surrogates(input);
-        check(&repaired, dir)
+        check(&repaired, places)
     });
     output.unwrap_or_else(|_| {
         let call: Call = serde_json::from_slice(input).ok()?;
-        let is_handled = events::ALL.contains(&call.hook_event_name.as_str());
-        is_handled.then(|| check_without_body(&call, dir)).flatten()
+        if !events::ALL.contains(&call.hook_event_name.as_str()) {
+            return None;
+        }
+        check_without_body(&call, places)
     })
 }
 
 /// The rules still apply to input that is too large or not readable in full.
-fn check_without_body(call: &Call, dir: &Path) -> Option<Value> {
+fn check_without_body(call: &Call, places: &Places) -> Option<Value> {
+    let dir = places.data.as_path();
     let output = match call.hook_event_name.as_str() {
-        events::BEFORE_TOOL => control::check(call, dir),
-        events::TYPED_SKILL => control::check_typed_skill(call, dir),
+        events::BEFORE_TOOL => control::check(call, places),
+        events::TYPED_SKILL => control::check_typed_skill(call, places),
         events::AFTER_TOOL | events::AFTER_FAILURE => {
             control::record(call, dir);
             report_unchecked(call, dir)
@@ -96,17 +100,18 @@ fn check_without_body(call: &Call, dir: &Path) -> Option<Value> {
 }
 
 /// Returns an error only before it has recorded anything.
-fn check(input: &[u8], dir: &Path) -> serde_json::Result<Option<Value>> {
+fn check(input: &[u8], places: &Places) -> serde_json::Result<Option<Value>> {
     let call: Call = serde_json::from_slice(input)?;
+    let dir = places.data.as_path();
     let output = match call.hook_event_name.as_str() {
         events::PROMPT => {
             let body: Prompt = serde_json::from_slice(input)?;
             check_prompt(&call, &body.prompt, dir)
         }
-        events::TYPED_SKILL => control::check_typed_skill(&call, dir),
+        events::TYPED_SKILL => control::check_typed_skill(&call, places),
         events::BEFORE_TOOL => {
             let body: Request = serde_json::from_slice(input)?;
-            guard(&body.tool_input).or_else(|| control::check(&call, dir))
+            guard(&body.tool_input).or_else(|| control::check(&call, places))
         }
         events::AFTER_TOOL => {
             let body = body_to_mask::<Response>(input, dir)?;

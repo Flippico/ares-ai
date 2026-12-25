@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use ares_detect::Finding;
 use ares_policy::{Choice, Target};
 use serde::Serialize;
+use tauri::{AppHandle, State};
 
 use crate::alerts::{self, Alert};
 use crate::claude::{self, Protection};
@@ -11,6 +12,7 @@ use crate::config;
 use crate::files;
 use crate::paths;
 use crate::policy::{self, Places, Policy};
+use crate::skills::{self, Detail, Item, Library, Mode, Skills};
 
 const MAX_LISTED: usize = 200;
 const NO_HOME: &str = "Ares AI could not find your home folder.";
@@ -85,7 +87,71 @@ pub fn set_choice(target: Target, choice: Choice) -> Result<Policy, String> {
 pub fn reset_damaged() -> Result<(), String> {
     let dir = data_dir()?;
     config::reset_damaged(&dir).map_err(storage_error)?;
-    policy::reset_damaged(&dir).map_err(storage_error)
+    policy::reset_damaged(&dir).map_err(storage_error)?;
+    skills::reset_damaged(&dir).map_err(storage_error)
+}
+
+#[tauri::command(async)]
+pub fn list_skills(library: State<'_, Library>) -> Result<Skills, String> {
+    library.list(&places()?).map_err(skills_error)
+}
+
+/// For the moment when the user sees the list. From then on, new skills matter too. This is not
+/// a part of `list_skills`, because the interface also loads the list in the background.
+#[tauri::command(async)]
+pub fn open_skills() -> Result<(), String> {
+    let data = data_dir()?;
+    let config = config::load(&data).map_err(storage_error)?;
+    if config.skills_opened {
+        return Ok(());
+    }
+    config::update(&data, |config| config.skills_opened = true).map_err(storage_error)
+}
+
+#[tauri::command(async)]
+pub fn scan_skills(app: AppHandle) -> Result<(), String> {
+    skills::scan_now(app, places()?).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn get_skill(library: State<'_, Library>, id: String) -> Result<Detail, String> {
+    let detail = library.detail(&places()?, &id).map_err(skills_error)?;
+    open_skills()?;
+    Ok(detail)
+}
+
+#[tauri::command(async)]
+pub fn approve_skills(library: State<'_, Library>, items: Vec<Item>) -> Result<Skills, String> {
+    library.approve(&places()?, items).map_err(skills_error)?;
+    list_skills(library)
+}
+
+#[tauri::command(async)]
+pub fn set_skill_mode(library: State<'_, Library>, mode: Mode) -> Result<Skills, String> {
+    let is_block = mode == Mode::Block;
+    let changed = config::update(&data_dir()?, |config| {
+        config.skill_block = is_block;
+        config.skills_opened = true;
+    });
+    changed.map_err(storage_error)?;
+    list_skills(library)
+}
+
+#[tauri::command(async)]
+pub fn set_skill_checks(library: State<'_, Library>, on: bool) -> Result<Skills, String> {
+    config::update(&data_dir()?, |config| config.skill_checks = on).map_err(storage_error)?;
+    list_skills(library)
+}
+
+#[tauri::command(async)]
+pub fn turn_off_skill(
+    library: State<'_, Library>,
+    id: String,
+    off: bool,
+) -> Result<Skills, String> {
+    let result = library.turn_off(&places()?, &id, off);
+    result.map_err(skills_error)?;
+    list_skills(library)
 }
 
 #[tauri::command(async)]
@@ -123,6 +189,13 @@ fn current_exe() -> Result<PathBuf, String> {
 fn policy_error(error: policy::Error) -> String {
     match error {
         policy::Error::Io(error) => storage_error(error),
+        other => other.to_string(),
+    }
+}
+
+fn skills_error(error: skills::Error) -> String {
+    match error {
+        skills::Error::Io(error) => storage_error(error),
         other => other.to_string(),
     }
 }

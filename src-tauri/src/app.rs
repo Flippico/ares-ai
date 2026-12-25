@@ -2,6 +2,8 @@ use tauri::menu::MenuBuilder;
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
 
+use crate::policy::Places;
+use crate::skills::{self, Library};
 use crate::{commands, paths, sessions, watcher};
 
 const MAIN_WINDOW: &str = "main";
@@ -12,6 +14,7 @@ pub fn run() {
             show_main_window(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        .manage(Library::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::set_protection,
@@ -21,6 +24,14 @@ pub fn run() {
             commands::set_policy_enabled,
             commands::set_choice,
             commands::reset_damaged,
+            commands::list_skills,
+            commands::open_skills,
+            commands::scan_skills,
+            commands::get_skill,
+            commands::approve_skills,
+            commands::set_skill_mode,
+            commands::set_skill_checks,
+            commands::turn_off_skill,
             commands::list_alerts,
             commands::clear_alerts,
             commands::check_text,
@@ -29,6 +40,9 @@ pub fn run() {
             create_tray(app.handle())?;
             if let Some(dir) = paths::data_dir() {
                 sessions::clean(&dir);
+                if let Some(places) = Places::current(&dir) {
+                    skills::spawn(app.handle().clone(), places)?;
+                }
                 watcher::spawn(app.handle().clone(), dir)?;
             }
             Ok(())

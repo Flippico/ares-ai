@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::call::Call;
 use crate::sessions::Session;
-use crate::{config, events, notice, policy};
+use crate::{config, events, notice, policy, skills};
 
 /// Tells the user, once per session, that their settings or rules could not be read.
 pub fn add_notice(call: &Call, dir: &Path, output: Option<Value>) -> Option<Value> {
@@ -42,8 +42,12 @@ fn damage(dir: &Path) -> Vec<&'static str> {
     if config.is_err() {
         messages.push(notice::DAMAGED_CONFIG);
     }
-    if config.unwrap_or_default().policy && !policy::is_readable(dir) {
+    let config = config.unwrap_or_default();
+    if config.policy && !policy::is_readable(dir) {
         messages.push(notice::DAMAGED_RULES);
+    }
+    if config.skill_checks && skills::load_approvals(dir).is_err() {
+        messages.push(notice::DAMAGED_APPROVALS);
     }
     messages
 }

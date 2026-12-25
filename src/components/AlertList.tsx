@@ -9,6 +9,7 @@ import type { Alert, Source } from '../api';
 import { isUnchecked, readable, splitPath, splitTool, time } from '../describe';
 import type { Loaded } from '../loaded';
 import { fade, makeRoom, ms, wait } from '../motion';
+import { skillReasonText } from '../rules';
 import { Findings } from './Findings';
 import { StatusGlyph } from './StatusGlyph';
 
@@ -20,6 +21,8 @@ const outcomes = {
   masked: 'Hidden from Claude',
   exposed: 'Claude saw this',
   denied: 'Blocked by your choice',
+  'skill-blocked': 'Skill blocked',
+  'skill-warned': 'Warning about a skill',
 } as const satisfies Record<Alert['action'], string>;
 
 const sources = {
@@ -82,6 +85,7 @@ function AlertRow({ alert }: { alert: Alert }) {
             : 'This was not hidden. If it includes a real key or password, replace it.'}
         </p>
       )}
+      {alert.skillReason && <p className="alert-note">{skillReasonText(alert.skillReason)}</p>}
       {alert.findings.length > 0 && <Findings findings={alert.findings} />}
     </li>
   );

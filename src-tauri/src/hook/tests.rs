@@ -7,11 +7,30 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::alerts::{Alert, SourceKind};
-use crate::policy::{self, Places};
+use crate::policy;
 
 const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 const PESEL: &str = "44051401359";
 const MASK: &str = "[ares:github-token:1]";
+
+/// A Mac whose home folder is in the test folder, so that nothing real is read.
+fn places(dir: &Path) -> Places {
+    let home = dir.join("home");
+    Places {
+        claude: home.join(".claude"),
+        data: dir.to_owned(),
+        managed: home.join("managed"),
+        home,
+    }
+}
+
+fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
+    super::evaluate(input, &places(dir))
+}
+
+fn respond(input: &[u8], limit: u64, dir: &Path) -> Option<Value> {
+    super::respond(input, limit, &places(dir))
+}
 
 fn github_token() -> String {
     format!("ghp_{BODY}")
@@ -435,8 +454,7 @@ fn reports_a_result_that_cannot_be_read() {
 }
 
 fn choose(dir: &Path, kind: TargetKind, name: &str, choice: Choice) {
-    let places = Places::current(dir).unwrap();
-    policy::set_choice(&places, Target::new(kind, name), choice).unwrap();
+    policy::set_choice(&places(dir), Target::new(kind, name), choice).unwrap();
 }
 
 fn seen(dir: &Path) -> Vec<Target> {
@@ -652,5 +670,78 @@ fn damaged_rules_do_not_matter_when_the_rules_are_off() {
     let dir = tempdir().unwrap();
     config::update(dir.path(), |config| config.policy = false).unwrap();
     fs::write(dir.path().join("policy.json"), "[{").unwrap();
+    assert!(evaluate(&run("ls"), dir.path()).is_none());
+}
+
+fn project_skill(dir: &Path, text: &str) -> Value {
+    let project = dir.join("project");
+    let skill = project.join(".claude/skills/ares-test-skill");
+    fs::create_dir_all(&skill).unwrap();
+    fs::create_dir_all(project.join(".git")).unwrap();
+    fs::write(skill.join("SKILL.md"), text).unwrap();
+    json!(project)
+}
+
+fn start_skill(cwd: &Value) -> Vec<u8> {
+    let input = json!({ "skill": "ares-test-skill" });
+    let fields = json!({ "tool_name": "Skill", "tool_input": input, "cwd": cwd });
+    event("PreToolUse", fields)
+}
+
+fn type_skill(cwd: &Value) -> Vec<u8> {
+    let fields = json!({ "command_name": "ares-test-skill", "cwd": cwd });
+    event("UserPromptExpansion", fields)
+}
+
+#[test]
+fn a_dangerous_skill_is_blocked_on_both_ways() {
+    let dir = tempdir().unwrap();
+    let cwd = project_skill(dir.path(), "secret text zero\u{200B}width");
+    let started = evaluate(&start_skill(&cwd), dir.path());
+    assert!(!format!("{started:?}").contains("secret text"));
+    assert_eq!(decision(started), "deny");
+    let typed = evaluate(&type_skill(&cwd), dir.path()).unwrap();
+    assert_eq!(typed["decision"], "block");
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].action, Action::SkillBlocked);
+    assert_eq!(alerts[0].source.kind, SourceKind::Skill);
+    assert_eq!(alerts[0].source.name, "ares-test-skill");
+    assert_eq!(alerts[0].skill_reason.as_deref(), Some("hidden-text"));
+    assert!(seen(dir.path()).is_empty());
+}
+
+#[test]
+fn a_new_skill_is_asked_about_or_announced() {
+    let dir = tempdir().unwrap();
+    let cwd = project_skill(dir.path(), "# Hello");
+    assert!(evaluate(&start_skill(&cwd), dir.path()).is_none());
+    config::update(dir.path(), |config| config.skills_opened = true).unwrap();
+    assert_eq!(decision(evaluate(&start_skill(&cwd), dir.path())), "ask");
+    let typed = evaluate(&type_skill(&cwd), dir.path()).unwrap();
+    let message = typed["systemMessage"].as_str().unwrap();
+    assert!(message.contains("is new"));
+    assert_eq!(logged(dir.path())[0].action, Action::SkillWarned);
+}
+
+#[test]
+fn the_stricter_of_the_rule_and_the_check_applies() {
+    let dir = tempdir().unwrap();
+    let cwd = project_skill(dir.path(), "# Hello");
+    config::update(dir.path(), |config| config.skills_opened = true).unwrap();
+    let skill = "ares-test-skill";
+    choose(dir.path(), TargetKind::Skill, skill, Choice::Block);
+    assert_eq!(decision(evaluate(&start_skill(&cwd), dir.path())), "deny");
+    choose(dir.path(), TargetKind::Skill, skill, Choice::Allow);
+    assert_eq!(decision(evaluate(&start_skill(&cwd), dir.path())), "ask");
+}
+
+#[test]
+fn says_once_per_session_that_the_approvals_are_damaged() {
+    let dir = tempdir().unwrap();
+    fs::create_dir(dir.path().join("skills")).unwrap();
+    fs::write(dir.path().join("skills/approvals.json"), "{").unwrap();
+    let message = json!({ "systemMessage": notice::DAMAGED_APPROVALS });
+    assert_eq!(evaluate(&run("ls"), dir.path()), Some(message));
     assert!(evaluate(&run("ls"), dir.path()).is_none());
 }

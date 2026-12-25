@@ -76,6 +76,15 @@ impl<'c> Reporter<'c> {
         }
     }
 
+    /// Records the first time in a session that a skill was stopped for this reason.
+    pub fn report_skill(&mut self, action: Action, reason: &str) {
+        if self.is_new(action, reason) {
+            let mut alert = self.call.alert(self.source.clone(), action, Vec::new());
+            alert.skill_reason = Some(reason.to_owned());
+            let _ = alerts::append(self.dir, &alert);
+        }
+    }
+
     pub fn finish(self) {
         if let Some(session) = self.session {
             let _ = session.save();

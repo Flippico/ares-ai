@@ -2,6 +2,7 @@ use ares_detect::Finding;
 use ares_policy::{Decision, TargetKind};
 
 use crate::alerts::{Action, Alert, SourceKind};
+use crate::skills::Level;
 
 const MAX_LISTED: usize = 3;
 const HIDDEN: &str = "••••";
@@ -47,6 +48,9 @@ pub const DAMAGED_CONFIG: &str = "Ares AI cannot read its settings, so the defau
 pub const DAMAGED_RULES: &str = "Ares AI cannot read your rules for skills and tools, so only the \
     starting rules apply. What you blocked is not blocked now. Open Ares AI to reset them.";
 
+pub const DAMAGED_APPROVALS: &str = "Ares AI cannot read which skills you approved, so no skill \
+    counts as approved. Open Ares AI to reset the approvals.";
+
 /// Describes what a rule is about. `name` and `service` must be cleaned already.
 pub fn subject(decision: &Decision, service: &str, name: &str) -> String {
     if decision.unclear {
@@ -77,6 +81,24 @@ pub fn reminder(subject: &str) -> String {
     format!("Ares AI: your rules say to ask about {subject}. It runs because you typed it.")
 }
 
+/// Says why a skill does not simply run. `name` must be cleaned already, and `reason` is one of
+/// our own words, never text from the skill.
+pub fn skill(name: &str, reason: &str, level: Level) -> String {
+    let why = match reason {
+        "new" => "is new and the user has not approved it".to_owned(),
+        "changed" => "has changed since the user approved it".to_owned(),
+        "new-finding" => "has a serious finding that the user has not seen yet".to_owned(),
+        "unchecked" => "could not be checked".to_owned(),
+        rule => format!("has a critical finding ({rule}) and is not approved"),
+    };
+    let what_next = match level {
+        Level::Warn => "It runs anyway.",
+        Level::Ask => "It only runs if you agree.",
+        Level::Block => "It did not run. Only the user can approve it, in Ares AI.",
+    };
+    format!("Ares AI: the skill {name} {why}. {what_next}")
+}
+
 /// Names can come from a project or a service, so they must not be able to carry instructions.
 pub fn clean(name: &str) -> String {
     let is_safe = |c: char| c.is_alphanumeric() || " ._-:/~*•".contains(c);
@@ -92,6 +114,8 @@ pub fn notification_title(alert: &Alert) -> &'static str {
         Action::Exposed if alert.findings.is_empty() => "Data for Claude was not checked",
         Action::Exposed => "Sensitive data was NOT hidden from Claude",
         Action::Denied => "Blocked by your rules",
+        Action::SkillBlocked => "Skill blocked",
+        Action::SkillWarned => "A skill needs your review",
     }
 }
 
@@ -99,7 +123,7 @@ pub fn notification_title(alert: &Alert) -> &'static str {
 pub fn notification_body(alert: &Alert) -> String {
     let labels = alert.findings.iter().map(|f| f.label.clone());
     let what = match alert.findings.len() {
-        0 if alert.action == Action::Denied => denied(alert.source.kind).to_owned(),
+        0 if alert.action != Action::Exposed => denied(alert.source.kind).to_owned(),
         0 => "Too large to check".to_owned(),
         _ => join_unique(labels),
     };
@@ -210,6 +234,19 @@ mod tests {
         alert.source.name = "curl".to_owned();
         assert_eq!(notification_title(&alert), "Blocked by your rules");
         assert_eq!(notification_body(&alert), "A command in shop");
+    }
+
+    #[test]
+    fn a_message_about_a_skill_has_only_our_words() {
+        let message = skill("deploy", "hidden-text", Level::Block);
+        let expected = "Ares AI: the skill deploy has a critical finding (hidden-text) and is not \
+                        approved. It did not run. Only the user can approve it, in Ares AI.";
+        assert_eq!(message, expected);
+        let mut alert = Alert::about_skill("deploy", "changed".to_owned());
+        assert_eq!(notification_title(&alert), "A skill needs your review");
+        assert_eq!(notification_body(&alert), "A skill");
+        alert.project = "shop".to_owned();
+        assert_eq!(notification_body(&alert), "A skill in shop");
     }
 
     #[test]

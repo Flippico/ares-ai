@@ -6,6 +6,9 @@
 - Starts with a few rules that only ask: key folders, changes to the settings of Claude Code and Ares AI, and the first use of a connected service.
 - Shows which tools, programs, services and skills were used, how often and when, without arguments or paths.
 - Alerts for blocked calls.
+- Finds the skills on this Mac, scans them for hidden text and risky instructions, and remembers which ones you approve.
+- Checks a skill each time it starts. Skills with a critical finding are blocked until you approve them. New or changed ones ask, warn or are blocked, as you choose.
+- Shows what changed in a skill, and turns off skills you don't want.
 - Damaged settings or rules are no longer replaced silently. Claude Code and the app say so, and the app can reset them to safe values and keep a copy.
 - Protection now needs a fifth hook, for skills that you type. After an update from 0.2, turn it on again to add it.
 

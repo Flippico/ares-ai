@@ -2,8 +2,9 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::thread;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{process, thread};
 
 use ares_detect::Finding;
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,7 @@ const LOCK_ATTEMPTS: u32 = 20;
 const LOCK_PAUSE: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum Action {
     Warned,
     Blocked,
@@ -25,6 +26,8 @@ pub enum Action {
     Exposed,
     /// A rule blocked the call.
     Denied,
+    SkillBlocked,
+    SkillWarned,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +60,39 @@ pub struct Alert {
     pub source: Source,
     /// Empty when the input was too large to check, and for a call that a rule blocked.
     pub findings: Vec<Finding>,
+    /// Why a skill was blocked: `new`, `changed`, `new-finding`, `unchecked` or a rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_reason: Option<String>,
+}
+
+static SEQUENCE: AtomicU32 = AtomicU32::new(0);
+
+impl Alert {
+    pub fn new(source: Source, action: Action, findings: Vec<Finding>) -> Self {
+        let at = now();
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        Self {
+            id: format!("{at}-{}-{sequence}", process::id()),
+            at,
+            project: String::new(),
+            session_id: String::new(),
+            action,
+            source,
+            findings,
+            skill_reason: None,
+        }
+    }
+
+    /// For a skill that needs attention while no session uses it.
+    pub fn about_skill(name: &str, reason: String) -> Self {
+        let source = Source {
+            kind: SourceKind::Skill,
+            name: name.to_owned(),
+        };
+        let mut alert = Self::new(source, Action::SkillWarned, Vec::new());
+        alert.skill_reason = Some(reason);
+        alert
+    }
 }
 
 pub fn now() -> u64 {
@@ -137,6 +173,7 @@ pub fn sample(id: &str) -> Alert {
         action: Action::Warned,
         source: Source::default(),
         findings: ares_detect::scan("PESEL 44051401359"),
+        skill_reason: None,
     }
 }
 
@@ -228,5 +265,12 @@ mod tests {
         assert_eq!(value["findings"][0]["kind"], "pesel");
         let exposed = serde_json::to_value(Action::Exposed).unwrap();
         assert_eq!(exposed, "exposed");
+        assert!(value.get("skillReason").is_none());
+        let mut alert = sample("b");
+        alert.action = Action::SkillBlocked;
+        alert.skill_reason = Some("new".to_owned());
+        let value = serde_json::to_value(alert).unwrap();
+        assert_eq!(value["action"], "skill-blocked");
+        assert_eq!(value["skillReason"], "new");
     }
 }
