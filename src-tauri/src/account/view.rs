@@ -184,7 +184,8 @@ fn settings_view(settings: &AppSettings) -> SettingsView {
             button: text.button,
         },
         can_renew: link_host().is_some_and(|host| settings.renew_address(host).is_some()),
-        can_contact_support: link_host().is_some_and(|host| settings.support_address(host).is_some()),
+        can_contact_support: link_host()
+            .is_some_and(|host| settings.support_address(host).is_some()),
     }
 }
 
