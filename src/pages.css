@@ -425,6 +425,20 @@ h3 + div > .list-note {
   margin-block: -0.25rem;
 }
 
+.notice-action:has(.connect-problem) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.facts dt {
+  white-space: nowrap;
+}
+
+[data-narrow='true'] .first-box {
+  margin-top: 1rem;
+}
+
 .connect-problem {
   flex-basis: 100%;
 }

@@ -45,7 +45,7 @@ function factsOf(account: Account, ares: Ares) {
     facts.push([
       'License key',
       <span className="fact-action">
-        <code aria-label={`Ends with ${license.keyHint}`}>ARES-…-{license.keyHint}</code>
+        <code aria-label={`Ends with ${license.keyHint}`}>•••••-{license.keyHint}</code>
         <FlpButton size="s" aria-label="Copy the license key" onClick={() => void ares.account.copyKey()}>
           Copy
         </FlpButton>

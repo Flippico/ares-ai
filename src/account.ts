@@ -45,7 +45,7 @@ function reasonOf({ decision, license, state, settings, refreshProblem }: Accoun
         ? `Nothing is checked until your license starts on ${mediumDate(license.startsAt)}.`
         : 'Nothing is checked until your license starts.';
     case 'too-long-offline':
-      return `${since(license?.checkAgainBefore)} Ares AI could not check your license for too long. Connect to the internet and try again.`;
+      return `${since(license?.checkAgainBefore)} Connect to the internet, so that Ares AI can check your license.`;
     case 'damaged':
       return 'Ares AI can’t read the license saved on this Mac. Nothing is checked. Connect to the internet to load it again.';
     default:

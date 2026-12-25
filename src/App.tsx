@@ -88,10 +88,19 @@ export function App() {
   const backLabel = previous && !isSameScreen ? titleOf(previous) : undefined;
 
   // The screen can change by itself, for example when an alert arrives. Focus must not get lost then.
-  const screen = `${place.page} ${isOverview} ${isNarrow} ${isDamaged(ares.status.error)}`;
+  const screen = `${place.page} ${isOverview} ${isNarrow} ${isDamaged(ares.status.error)} ${account?.connectBefore}`;
   useLayoutEffect(() => {
     if (wasInside.current && document.activeElement === document.body) focusHeading();
   }, [screen]);
+
+  // A screen of its own has nothing to give focus back to.
+  const cover = isEnteringKey ? 'key' : (gate ?? step);
+  const lastCover = useRef(cover);
+  useEffect(() => {
+    const wasCovered = lastCover.current !== undefined;
+    lastCover.current = cover;
+    if (wasCovered && !cover) focusHeading();
+  }, [cover]);
 
   const paywall = account?.settings.paywall;
   const isOffered =
@@ -107,8 +116,9 @@ export function App() {
     const page = { label: pageTitles[place.page], isNarrow, backLabel, onBack: nav.back };
     if (place.page === 'activity' && showsOffer) {
       const close = () => {
-        if (showsPlans) nav.back();
+        if (showsPlans) nav.home();
         else dismiss('start');
+        setTimeout(focusHeading);
       };
       return (
         <PagePane {...page} label="Plans">
