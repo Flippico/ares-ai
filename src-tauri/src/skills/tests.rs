@@ -236,21 +236,23 @@ fn a_worktree_uses_the_skills_of_the_repository() {
 fn knows_every_name_of_a_skill() {
     let mac = Mac::new();
     mac.install_plugin("tools@market", "plugins/tools");
-    mac.skill("plugins/tools/skills/lint");
+    let tidy = "---\nname: tidy\n---\n";
+    mac.write("plugins/tools/skills/lint/SKILL.md", tidy);
     mac.write(".claude/skills/folder/SKILL.md", "---\nname: title\n---\n");
     let names = |name: &str| {
         let shop = mac.path("shop");
         names(&mac.places, &start(AppId::Claude, &shop, name))
     };
-    for name in ["lint", "tools:lint"] {
-        assert_eq!(names(name), ["lint", "tools:lint"]);
+    let of_plugin = ["tidy", "tools:lint", "tools:tidy"];
+    for name in of_plugin {
+        assert_eq!(names(name), of_plugin);
     }
     for name in ["folder", "title"] {
         assert_eq!(names(name), ["folder", "title"]);
     }
     assert_eq!(names("other"), ["other"]);
-    mac.skill("shop/.claude/skills/lint");
-    assert_eq!(names("lint"), ["lint", "tools:lint"]);
+    mac.skill("shop/.claude/skills/tidy");
+    assert_eq!(names("tidy"), of_plugin);
 }
 
 #[test]
