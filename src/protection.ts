@@ -68,6 +68,15 @@ export function describeProtection(
       text: `Ares AI works with ${inWords(apps.map(({ name }) => name))}. Install one, run it once, and come back here.`,
     };
   }
+  if (found.every(({ hooksManaged }) => hooksManaged)) {
+    return {
+      state: 'off',
+      label: 'Not allowed',
+      title: `Your company doesn’t allow checks in ${inWords(found.map(({ name }) => name))}`,
+      text: 'Your AI tools work without checks.',
+      note: 'Your rules and history are kept.',
+    };
+  }
   if (found.every(isOff)) {
     const off = { state: 'off', label: 'Off', title: 'Protection is off', hasSwitch: true } as const;
     return found.some(({ id }) => last.includes(id))

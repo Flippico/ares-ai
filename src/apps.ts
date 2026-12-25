@@ -10,16 +10,16 @@ const list = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 export const inWords = (names: string[]) => list.format(names);
 const listed = (apps: App[]) => inWords(apps.map(({ name }) => name));
 
-export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks' | 'managed' | 'old';
+export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks' | 'old';
 
 // What keeps an app from being protected, although it was not turned off.
 export function problemOf({ found, error, protection, hooksDisabled, hooksManaged, isPaused }: App): Problem | undefined {
-  // While the license stops everything, nothing here would help.
-  if (!found || isPaused) return undefined;
+  // While the license stops everything, nothing here would help. A company's rules are no problem
+  // that the user could solve.
+  if (!found || isPaused || hooksManaged) return undefined;
   if (protection === 'off') return undefined;
   if (protection === 'broken') return error === null ? 'repair' : 'unreadable';
   if (protection === 'too-old') return 'old';
-  if (hooksManaged) return 'managed';
   if (hooksDisabled) return 'hooks';
   return protection === 'needs-approval' ? 'approval' : undefined;
 }
@@ -38,7 +38,7 @@ export const isLockedOut = (app: App) => app.hooksManaged || isTooOld(app);
 const versioned = ({ id, name }: App) => (id === 'copilot' ? 'Copilot CLI' : name);
 
 export const managedText = ({ name }: App) =>
-  `Your company allows only its own hooks, and Ares AI needs hooks for its checks. Nothing is checked in ${name}, and you can’t change this here.`;
+  `Ares AI needs hooks for its checks, and your company allows only its own. You can’t change this in Ares AI or in ${name}. Your company can.`;
 
 const products: Record<Product, string> = { cli: 'Copilot CLI', vscode: 'VS Code' };
 
@@ -59,9 +59,13 @@ export const updateText = (app: App) => {
 export const isOnlyInTrusted = ({ limits }: App) => limits.includes('trusted-folders-only');
 
 export const isWorking = (app: App) =>
-  app.found && !app.isPaused && app.protection === 'on' && problemOf(app) === undefined;
+  app.found &&
+  !app.isPaused &&
+  !app.hooksManaged &&
+  app.protection === 'on' &&
+  problemOf(app) === undefined;
 export const isOff = (app: App) =>
-  app.found && app.protection === 'off' && problemOf(app) === undefined;
+  app.found && (app.hooksManaged || app.protection === 'off') && problemOf(app) === undefined;
 export const isActive = (apps?: App[]) => apps?.some(isWorking) ?? false;
 
 // How the user approves the checks in an app that asks for it.
@@ -114,17 +118,6 @@ export function problemText(app: App, problem: Problem): ProblemText {
           'Come back here and check again.',
         ],
       };
-    case 'managed':
-      return {
-        badge: 'Not protected',
-        title: 'Your company manages the hooks',
-        short: 'Hooks managed by your company',
-        text: managedText(app),
-        steps: [
-          'Ask your company if it can allow the hooks of Ares AI.',
-          `Or turn protection off for ${name}, so that Ares AI stops reminding you.`,
-        ],
-      };
     case 'hooks': {
       const isPlugin = id === 'opencode';
       const what = isPlugin ? 'The Ares AI plugin is' : 'Hooks are';
@@ -173,7 +166,7 @@ export function coverage(apps: App[], ability: keyof Abilities) {
   return answers.every((answer) => answer === 'no') ? 'none' : 'some';
 }
 
-const inUse = (apps: App[]) => apps.filter((app) => app.found && app.protection !== 'off');
+const inUse = (apps: App[]) => apps.filter((app) => app.found && !app.hooksManaged && app.protection !== 'off');
 const withAnswer = (apps: App[], ability: keyof Abilities, answer: 'partly' | 'no') =>
   apps.filter(({ can }) => can[ability] === answer);
 const sentences = (parts: (string | false)[]) => parts.filter(Boolean).join(' ');

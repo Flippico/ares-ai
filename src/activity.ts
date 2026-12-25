@@ -64,7 +64,7 @@ function appItems(apps: App[]): Item[] {
   return apps.flatMap((app) => {
     const problem = problemOf(app);
     if (!problem) return [];
-    const isNothing = problem === 'approval' || problem === 'hooks' || problem === 'managed';
+    const isNothing = problem === 'approval' || problem === 'hooks';
     return [
       {
         id: `app:${app.id}`,

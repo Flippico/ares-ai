@@ -177,10 +177,11 @@ export function useAres() {
     const last = lastProtected();
     const isLast = ({ id }: App) => last.includes(id);
     const isMeant = (app: App) => {
-      if (!on) return !isOff(app);
+      if (!on) return app.protection !== 'off';
+      if (app.hooksManaged) return false;
       if (isOnlyRepair(found)) return problemOf(app) === 'repair';
       if (found.every(isOff) && found.some(isLast)) return isLast(app);
-      return !isWorking(app) && !app.hooksManaged && app.protection !== 'needs-approval';
+      return !isWorking(app) && app.protection !== 'needs-approval';
     };
     const ids = found.filter(isMeant).map(({ id }) => id);
     if (!on) rememberProtected(ids);
@@ -235,7 +236,7 @@ export function useAres() {
     checkApp: async ({ id, name }: App) => {
       const next = await settle(api.listApps());
       const app = next.value?.find((each) => each.id === id);
-      const isSame = app !== undefined && (!app.found || problemOf(app) !== undefined);
+      const isSame = app !== undefined && (!app.found || app.hooksManaged || problemOf(app) !== undefined);
       if (isSame) announce(`${name} is still not ${app.found ? 'protected' : 'found'}.`);
       await refreshApps();
       return !isSame;

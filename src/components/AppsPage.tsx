@@ -117,9 +117,9 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
     );
   }
   const { isPaused = false } = app;
-  const isOn = app.protection === 'on' && !isPaused;
+  const isManaged = app.hooksManaged && !isPaused;
+  const isOn = app.protection === 'on' && !isPaused && !isManaged;
   const isOld = !isOn && isTooOld(app);
-  const isManaged = !isOn && app.hooksManaged;
   const productNote = productText(app);
   const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
   const lead = isOnlyInTrusted(app)
@@ -137,7 +137,11 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
           />
         )}
       </div>
-      <p className="muted lead">{isOn ? lead : `Off. Nothing is checked in ${name}.`}</p>
+      <p className="muted lead">
+        {isOn
+          ? lead
+          : `${isManaged ? 'Not allowed by your company' : 'Off'}. Nothing is checked in ${name}.`}
+      </p>
       {productNote && <p className="muted found-on">{productNote}</p>}
       {isOn ? (
         <>
@@ -155,6 +159,12 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
                 : 'Your rules and approvals are kept. They count again when you turn it on.'}
         </p>
       )}
+      {isManaged && (
+        <div className="skill-actions">
+          <FlpButton onClick={() => thenFocusHeading(ares.checkApp(app))}>Check again</FlpButton>
+          <FlpButton onClick={() => void ares.showAppSettings(id)}>Show the company’s file</FlpButton>
+        </div>
+      )}
     </article>
   );
 }
@@ -168,9 +178,10 @@ function stateOf(app: App) {
     : isLimited(app)
       ? 'Protected, with limits'
       : 'Protected';
+  if (app.hooksManaged && !app.isPaused) return { icon: 'off', text: 'Not allowed by your company' } as const;
   return app.protection === 'on' && !app.isPaused
     ? ({ icon: 'check', text: limited } as const)
-    : ({ icon: 'off', text: app.hooksManaged && !app.isPaused ? 'Off, hooks managed by your company' : 'Off' } as const);
+    : ({ icon: 'off', text: 'Off' } as const);
 }
 
 interface Props {

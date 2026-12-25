@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { describeLicense, licenseActions, problemTexts } from '../account';
 import type { Account } from '../api';
-import { inWords, isOff } from '../apps';
+import { inWords } from '../apps';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
 import { longTime, mediumDate } from '../when';
@@ -102,7 +102,7 @@ export function AccountSettings({ ares, nav }: { ares: Ares; nav: Nav }) {
   if (!account) return null;
   const { mayRun, email, state, refreshProblem } = account;
   const license = describeLicense(account);
-  const names = (ares.apps.value ?? []).filter((app) => app.found && !isOff(app)).map(({ name }) => name);
+  const names = (ares.apps.value ?? []).filter((app) => app.found && app.protection !== 'off').map(({ name }) => name);
   const facts = factsOf(account, ares);
   const signedIn = email ? `Signed in as ${email}` : 'This Mac is signed in.';
 
