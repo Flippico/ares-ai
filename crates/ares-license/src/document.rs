@@ -64,14 +64,21 @@ struct Payload {
     check_again_before: String,
 }
 
-/// Reads a document exactly as the service sent it. Nothing in it counts before the signature.
-pub fn verify(document: &[u8], key: &PublicKey, device_id: &str) -> Result<License, Invalid> {
+/// The text inside any document of the service, once its signature is checked. The caller checks
+/// its type and its Mac.
+pub fn open_document(document: &[u8], key: &PublicKey) -> Result<String, Invalid> {
     let signed: Signed = serde_json::from_slice(document).map_err(|_| Invalid::Unreadable)?;
     let message = signed.payload.as_bytes();
     if signed.key_id != key.id() || !key.has_signed(message, &signed.signature) {
         return Err(Invalid::Signature);
     }
-    let payload: Payload = serde_json::from_slice(message).map_err(|_| Invalid::Unreadable)?;
+    Ok(signed.payload)
+}
+
+/// Reads a license exactly as the service sent it.
+pub fn verify(document: &[u8], key: &PublicKey, device_id: &str) -> Result<License, Invalid> {
+    let text = open_document(document, key)?;
+    let payload: Payload = serde_json::from_str(&text).map_err(|_| Invalid::Unreadable)?;
     if payload.document_type != LICENSE_TYPE {
         return Err(Invalid::Unreadable);
     }

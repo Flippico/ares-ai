@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use ares_license::{Decision, SaveError, Store, is_checked, may_run, service_key, service_url};
+use ares_license::{Decision, SaveError, Store};
 use common::{MAC, at, changed, example, key};
 use serde_json::json;
 use tempfile::tempdir;
@@ -110,18 +110,4 @@ fn is_fast_enough_for_every_tool_call() {
     let each = start.elapsed() / 50;
     println!("one decision: {each:?}");
     assert!(each < Duration::from_millis(20), "{each:?}");
-}
-
-#[test]
-fn a_build_without_settings_runs_unchecked() {
-    let dir = tempdir().unwrap();
-    let decision = may_run(dir.path(), None);
-    if is_checked() {
-        assert!(service_key().is_some() && service_url().is_some());
-        assert_eq!(decision, Decision::NoLicense);
-    } else {
-        assert!(service_key().is_none() && service_url().is_none());
-        assert_eq!(decision, Decision::NotChecked);
-        assert!(decision.is_allowed());
-    }
 }

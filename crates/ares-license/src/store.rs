@@ -2,10 +2,10 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::{Decision, Invalid, License, PublicKey, decide, files, verify};
+use crate::{Decision, Invalid, License, Permit, PublicKey, decide, files, verify};
 
-const LICENSE: &str = "license.json";
-const SEEN: &str = "license-seen";
+pub(crate) const LICENSE: &str = "license.json";
+pub(crate) const SEEN: &str = "license-seen";
 const LOCK: &str = "license.lock";
 const SEEN_STEP: i64 = 60 * 60;
 
@@ -62,26 +62,34 @@ impl Store {
         Ok(license)
     }
 
-    /// Whether Ares AI may run at `now`, in seconds since 1970. Reads two small files, and writes
-    /// one at most once an hour.
     pub fn decide(&self, now: i64) -> Decision {
+        self.permit(now).decision
+    }
+
+    /// What Ares AI may do at `now`, in seconds since 1970. Reads two small files, and writes one
+    /// at most once an hour.
+    pub fn permit(&self, now: i64) -> Permit {
         let license = match self.saved() {
             Saved::License(license) => license,
-            Saved::Nothing => return Decision::NoLicense,
-            Saved::Damaged => return Decision::Damaged,
+            Saved::Nothing => return Decision::NoLicense.into(),
+            Saved::Damaged => return Decision::Damaged.into(),
         };
         let Some(seen) = self.seen() else {
-            return Decision::Damaged;
+            return Decision::Damaged.into();
         };
         if now.saturating_sub(seen) >= SEEN_STEP {
             // Without it, only a clock that is set back later stays unnoticed for longer.
             let _ = self.save_seen(now, false);
         }
-        decide(&license, now.max(seen).max(license.issued_at))
+        let decision = decide(&license, now.max(seen).max(license.issued_at));
+        Permit {
+            decision,
+            license: Some(license),
+        }
     }
 
     fn saved(&self) -> Saved {
-        match files::read_if_exists(&self.dir.join(LICENSE)) {
+        match files::read_file(&self.dir.join(LICENSE)) {
             Ok(None) => Saved::Nothing,
             Ok(Some(document)) => match verify(&document, &self.key, &self.device_id) {
                 Ok(license) => Saved::License(license),
@@ -92,7 +100,7 @@ impl Store {
     }
 
     fn seen(&self) -> Option<i64> {
-        let bytes = files::read_if_exists(&self.dir.join(SEEN)).ok()??;
+        let bytes = files::read_file(&self.dir.join(SEEN)).ok()??;
         str::from_utf8(&bytes).ok()?.trim().parse().ok()
     }
 

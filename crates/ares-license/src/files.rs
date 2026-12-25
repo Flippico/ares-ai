@@ -27,7 +27,22 @@ pub fn replace(target: &Path, bytes: &[u8], must_survive: bool) -> io::Result<()
     Ok(())
 }
 
-pub fn read_if_exists(path: &Path) -> io::Result<Option<Vec<u8>>> {
+/// Replaces a file in the data folder that must survive a power cut.
+pub fn replace_file(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    ensure_private_dir(dir)?;
+    replace(target, bytes, true)
+}
+
+/// A missing file is fine.
+pub fn remove_file(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+pub fn read_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),

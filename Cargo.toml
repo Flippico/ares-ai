@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/ares-account",
     "crates/ares-detect",
     "crates/ares-license",
     "crates/ares-policy",
@@ -16,14 +17,17 @@ publish = false
 
 [workspace.dependencies]
 aho-corasick = "1.1"
+ares-account = { path = "crates/ares-account" }
 ares-detect = { path = "crates/ares-detect" }
 ares-license = { path = "crates/ares-license" }
 ares-policy = { path = "crates/ares-policy" }
 ares-skills = { path = "crates/ares-skills" }
 base64 = "0.23"
 ed25519-dalek = "3"
+getrandom = "0.4"
 hmac = "0.13"
 regex = "1.13"
+security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 sha2 = "0.11"
@@ -34,6 +38,9 @@ tauri-plugin-single-instance = "2.5"
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["parsing"] }
+ureq = { version = "3.6", default-features = false, features = ["json", "native-tls-no-default"] }
+url = "2.5"
+zeroize = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

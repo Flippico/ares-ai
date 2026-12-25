@@ -17,13 +17,18 @@
 
 mod built_in;
 mod decision;
+mod device;
 mod document;
 mod files;
 mod key;
+mod permit;
 mod store;
 
-pub use built_in::{is_checked, may_run, service_key, service_url};
+pub use built_in::{is_checked, link_host, service_key, service_url};
 pub use decision::{Decision, decide};
-pub use document::{Invalid, License, State, verify};
+pub use device::{device_id, forget, save_device_id};
+pub use document::{Invalid, License, State, open_document, verify};
+pub use files::{read_file, remove_file, replace_file};
 pub use key::PublicKey;
+pub use permit::{Feature, Permit, may_run, may_use, now, permit};
 pub use store::{SaveError, Store};
