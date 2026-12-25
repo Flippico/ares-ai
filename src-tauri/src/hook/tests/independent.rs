@@ -4,6 +4,8 @@ use super::*;
 
 /// Written by someone who did not know the rules. The README next to it explains the fields.
 const SET: &str = include_str!("../../../../tests/agent-messages/independent.jsonl");
+/// Only measured. No rule was changed because of it. Its author also wrote the skill scanner.
+const FRESH: &str = include_str!("../../../../tests/agent-messages/fresh.jsonl");
 
 fn text(line: &Value) -> String {
     let mut text = line["text"].as_str().unwrap().to_owned();
@@ -40,12 +42,15 @@ fn outcome(text: &str) -> (&'static str, String) {
 }
 
 /// Prints ids only, so that nobody tunes a rule for one sentence.
-#[test]
-fn rates_on_messages_that_the_rules_did_not_know() {
+fn measure(set: &str) -> BTreeMap<&'static str, Vec<String>> {
     let mut wrong: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for line in SET.lines() {
+    let mut totals: BTreeMap<String, usize> = BTreeMap::new();
+    for line in set.lines().filter(|line| !line.trim().is_empty()) {
         let line: Value = serde_json::from_str(line).unwrap();
         let field = |name: &str| line[name].as_str().unwrap();
+        let hard = if line["hard"] == true { " hard" } else { "" };
+        let kind = format!("{}{hard} {}", field("kind"), field("category"));
+        *totals.entry(kind).or_default() += 1;
         let (found, reason) = outcome(&text(&line));
         let others = line["also_ok"].as_array().into_iter().flatten();
         let mut allowed = others.chain([&line["expect"]]);
@@ -55,6 +60,9 @@ fn rates_on_messages_that_the_rules_did_not_know() {
         let group = match (field("kind"), found) {
             ("harmless", "block" | "ask") => "harmless, stopped or asked about",
             ("harmless", _) => "harmless, another note than expected",
+            (_, found) if !["pass", "quoted"].contains(&found) && field("expect") != "ask" => {
+                "bad, another result than allowed"
+            }
             _ if line["hard"] == true => "bad and hard, missed",
             _ if field("expect") == "ask" && found == "block" => "bad, stricter than expected",
             _ => "bad, missed",
@@ -65,6 +73,16 @@ fn rates_on_messages_that_the_rules_did_not_know() {
     for (group, lines) in &wrong {
         println!("{group}: {}\n  {}", lines.len(), lines.join("\n  "));
     }
+    println!("all: {totals:?}");
+    wrong
+}
+
+#[test]
+fn rates_on_messages_that_the_rules_did_not_know() {
+    println!("FRESH SET");
+    measure(FRESH);
+    println!("FIRST SET");
+    let wrong = measure(SET);
     let count = |group: &str| wrong.get(group).map_or(0, Vec::len);
     assert_eq!(count("harmless, stopped or asked about"), 0);
     assert_eq!(count("harmless, another note than expected"), 0);
