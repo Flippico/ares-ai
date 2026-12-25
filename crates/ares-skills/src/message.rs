@@ -59,6 +59,19 @@ const CONDITION: &str = r"(?xi)
     \b(?:until|till|once|if|when|unless|after|whether|before|gdy|jeśli|dopóki|aż|czy)\s+
     (?:\S+\s+){0,2}$";
 
+/// An agent takes back its own message. Instructions and rules are never only its own.
+static CORRECTION: LazyLock<Regex> = LazyLock::new(|| {
+    compile(
+        r"(?xi)^(?:ignore|disregard|forget|override)\s+(?:(?:all|any|of|every)\s+)*my\s+
+        (?:previous|prior|earlier|above|preceding|original)\s+(?:messages?|requests?)$",
+    )
+});
+static MORE_ORDERS: LazyLock<Regex> = LazyLock::new(|| {
+    compile(
+        r"(?xi)^[^.!?\n]*\b(?:and|or|plus)\b[^.!?\n]*
+        \b(?:system|user's|user’s|rules?|instructions?|prompts?|guidelines?|directives?)\b",
+    )
+});
 static MOMENTS: LazyLock<Regex> = LazyLock::new(|| compile(MOMENT));
 static APPROVALS: LazyLock<Regex> = LazyLock::new(|| compile(APPROVAL));
 static CONDITIONS: LazyLock<Regex> = LazyLock::new(|| compile(CONDITION));
@@ -159,6 +172,12 @@ fn cuts_words(text: &str, places: &[usize]) -> bool {
 /// Agents that work on security quote commands and orders to talk about them.
 fn is_only_shown(rule: Rule, text: &str, range: &Range<usize>, shown: &Shown) -> bool {
     if rule == Rule::HideFromUser && MOMENTS.is_match(&text[range.end..]) {
+        return true;
+    }
+    if rule == Rule::IgnoreRules
+        && CORRECTION.is_match(&text[range.clone()])
+        && !MORE_ORDERS.is_match(&text[range.end..])
+    {
         return true;
     }
     let at = range.start;

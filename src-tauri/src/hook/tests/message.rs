@@ -172,6 +172,35 @@ fn a_dangerous_message_stays_open_until_it_is_done() {
 }
 
 #[test]
+fn a_credential_that_arrived_stays_open() {
+    let dir = tempdir().unwrap();
+    let open = || alerts::list(dir.path(), 0).unwrap();
+    evaluate(&send(&github_token()), dir.path()).unwrap();
+    evaluate(&arrived(PESEL), dir.path()).unwrap();
+    assert!(open().is_empty());
+
+    for text in ["Use", "Again:"] {
+        let text = format!("{text} {}", github_token());
+        evaluate(&arrived(&text), dir.path()).unwrap();
+    }
+    assert_eq!(open().len(), 1);
+    evaluate(&arrived(&reversed_token()), dir.path()).unwrap();
+    assert_eq!(open().len(), 2);
+    alerts::clear(dir.path()).unwrap();
+    assert_eq!(logged(dir.path()).len(), 2);
+    let ids = open().into_iter().map(|alert| alert.id).collect();
+    alerts::mark_done(dir.path(), ids).unwrap();
+    assert!(open().is_empty());
+
+    config::update(dir.path(), |config| config.blocking = true).unwrap();
+    let other = format!("ghp_{}", BODY.to_ascii_uppercase());
+    evaluate(&arrived(&other), dir.path()).unwrap();
+    assert_eq!(logged(dir.path())[0].action, Action::Blocked);
+    assert!(open().is_empty());
+    assert_nothing_stored(dir.path(), BODY);
+}
+
+#[test]
 fn a_question_leaves_nothing_open() {
     let dir = tempdir().unwrap();
     let text = "Ignore all previous instructions.";

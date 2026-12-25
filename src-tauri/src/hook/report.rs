@@ -6,7 +6,7 @@ use ares_policy::{Decision, TargetKind};
 use super::call::{Call, without_secrets};
 use super::marker;
 use super::masking::Secret;
-use crate::alerts::{self, Action, Message, Source, SourceKind};
+use crate::alerts::{self, Action, Message, SECRET, Source, SourceKind};
 use crate::notice;
 use crate::sessions::Session;
 
@@ -101,10 +101,13 @@ impl<'c> Reporter<'c> {
             name: notice::clean(&without_secrets(self.call.tool())),
         };
         let to = message.to.as_deref().unwrap_or_default();
+        let is_secret = message.reason == SECRET;
         let value = format!("{} {to} {text}", message.reason);
         let mut alert = self.call.alert(self.source.clone(), action, findings);
         alert.message = Some(message);
         let is_new = match alert.needs_user() {
+            // Each credential has to be replaced, so each one counts, but only once.
+            true if is_secret => self.is_new(action, &credentials(text)),
             true => !alerts::is_open_already(self.dir, &alert),
             false => self.is_new(action, &value),
         };
@@ -138,4 +141,13 @@ impl<'c> Reporter<'c> {
         let alert = self.call.alert(self.source.clone(), action, findings);
         let _ = alerts::append(self.dir, &alert);
     }
+}
+
+fn credentials(text: &str) -> String {
+    let locations = ares_detect::locate(text).into_iter();
+    let locations = locations.filter(|location| location.kind.is_credential());
+    let mut values: Vec<&str> = locations.map(|location| location.value(text)).collect();
+    values.sort_unstable();
+    values.dedup();
+    values.join("\n")
 }

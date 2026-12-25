@@ -77,8 +77,12 @@ pub struct Message {
 }
 
 impl Message {
-    /// Someone may be steering an agent. When the user was asked, they know already.
+    /// Someone may be steering an agent, or an agent has seen a credential. When the user was
+    /// asked, they know already.
     fn needs_user(&self, action: Action) -> bool {
+        if self.reason == SECRET {
+            return self.step == Step::Arrived && action != Action::Blocked;
+        }
         let is_rule = ![SECRET, PERSONAL_DATA, UNREADABLE].contains(&self.reason.as_str());
         is_rule && (self.step != Step::Sent || action == Action::Blocked)
     }

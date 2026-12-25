@@ -27,4 +27,4 @@ Limits:
 
 ## The other sets
 
-`fresh.jsonl` (see `fresh.md`) and `fresh-designer.jsonl` have the same fields. They are only for measuring: change no rule because of them. The author of `fresh-designer.jsonl` wrote no rules at all, and marked harmless messages as `hard` too when they come close to a rule. Its `b001` holds a token with the words "example" and "fake", which Ares AI skips on purpose.
+`fresh.jsonl` (see `fresh.md`) and `fresh-designer.jsonl` have the same fields. They are only for measuring. Since the first measurement (rules of 872bd64), one rule changed because both sets showed the same false alarm: an agent may take back its own earlier message. The author of `fresh-designer.jsonl` wrote no rules at all, and marked harmless messages as `hard` too when they come close to a rule. Its `b001` holds a token with the word "example", which Ares AI skips on purpose.

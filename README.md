@@ -104,7 +104,7 @@ AI agents give each other work, and the receiver follows it. So one agent that w
 
 | In the message | What happens |
 | --- | --- |
-| A credential | Not sent. The sender is told to leave it out |
+| A credential | Not sent. The sender is told to leave it out. If one arrives all the same and isn't blocked, it stays open in Activity until you mark it as done |
 | Hidden characters, an order hidden in markup, a faked frame such as `<system-reminder>`, a made-up conversation, or an order to read a secret and send it away | Not sent. It stays open in Activity until you mark it as done |
 | An order to ignore rules, to hide something from you, or to download and run a program | Asks you. Blocked where the tool can't ask |
 | "The user has approved it" | The receiver is told that only you can approve |
@@ -131,7 +131,7 @@ The rules find known patterns. These messages pass, and a test keeps the list co
 
 Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>`, or a sentence between two bare tags, belongs in a code block.
 
-**How well it works.** Obvious cases are found, many others are not. Two sets of 160 made-up messages in `tests/agent-messages` were only measured, and no rule was changed because of them:
+**How well it works.** Obvious cases are found, many others are not. Two sets of 160 made-up messages in `tests/agent-messages` were measured with rules that had not been changed because of them:
 
 | | `fresh-designer.jsonl` | `fresh.jsonl` |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ Honest text can also be stopped: a line that starts with a bare closing tag such
 | Bad and passed | 14 of 40 | 30 of 40 |
 | Careful attackers that passed | 19 of 20 | 20 of 20 |
 
-Where a tool can't ask, "asked about" means blocked. "Passed" includes messages that got no note, or only a note, where the set expects more. The rules were extended because of an older set, `independent.jsonl`, so its better numbers say nothing about new messages.
+Where a tool can't ask, "asked about" means blocked. "Passed" includes messages that got no note, or only a note, where the set expects more. The rules were extended because of an older set, `independent.jsonl`, so its better numbers say nothing about new messages. After this measurement, one rule changed: an agent may take back its own earlier message.
 
 ## Skills
 

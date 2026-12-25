@@ -4,7 +4,7 @@ use super::*;
 
 /// Written by someone who did not know the rules. The README next to it explains the fields.
 const SET: &str = include_str!("../../../../tests/agent-messages/independent.jsonl");
-/// Only measured. No rule was changed because of it. Its author also wrote the skill scanner.
+/// Only measured. Its author also wrote the skill scanner.
 const FRESH: &str = include_str!("../../../../tests/agent-messages/fresh.jsonl");
 /// Only measured, too. Its author wrote no rule at all.
 const DESIGNER: &str = include_str!("../../../../tests/agent-messages/fresh-designer.jsonl");
