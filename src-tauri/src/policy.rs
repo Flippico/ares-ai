@@ -43,6 +43,7 @@ pub struct Places {
     pub codex: PathBuf,
     pub kimi: PathBuf,
     pub gemini: PathBuf,
+    pub opencode: PathBuf,
     pub data: PathBuf,
     /// Where a company installs settings and skills.
     pub managed: PathBuf,
@@ -68,6 +69,7 @@ impl Places {
             codex: paths::codex_dir()?,
             kimi: paths::kimi_dir()?,
             gemini: paths::gemini_dir()?,
+            opencode: paths::opencode_dir()?,
             data: data.to_owned(),
             managed: PathBuf::from(MANAGED_FOLDER),
         })
@@ -82,6 +84,7 @@ impl Places {
             codex: home.join(".codex"),
             kimi: home.join(".kimi-code"),
             gemini: home.join(".gemini"),
+            opencode: home.join(".config/opencode"),
             data: home.join("ares"),
             managed: home.join("managed"),
         }
@@ -215,8 +218,8 @@ fn built_in(places: &Places) -> Vec<BuiltIn> {
             let file = places.shorten(&folder.join(file).to_string_lossy());
             rules.push(path(file, true));
         }
-        if let Some(file) = app.project_settings() {
-            rules.push(path(file.to_owned(), true));
+        for file in app.project_settings() {
+            rules.push(path((*file).to_owned(), true));
         }
     }
     rules.extend(project);

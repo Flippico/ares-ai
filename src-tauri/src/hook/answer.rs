@@ -7,7 +7,8 @@ use crate::{events, notice};
 /// when the other app has no use for it.
 pub fn for_app(app: AppId, event: &str, answer: Value) -> Option<Value> {
     match app {
-        AppId::Claude => Some(answer),
+        // The plugin for opencode is ours, and reads the same format.
+        AppId::Claude | AppId::Opencode => Some(answer),
         AppId::Codex => Some(for_codex(answer)),
         AppId::Kimi => for_kimi(event, &answer),
         AppId::Gemini => Some(for_gemini(answer)),

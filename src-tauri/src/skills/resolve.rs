@@ -66,6 +66,7 @@ const BUILT_IN_KIMI: [&str; 8] = [
     "write-goal",
 ];
 
+const BUILT_IN_OPENCODE: [&str; 2] = ["opencode", "report"];
 const BUILT_IN_GEMINI: [&str; 2] = ["antigravity-support", "skill-creator"];
 
 pub fn resolve(places: &Places, start: &Start) -> Resolved {
@@ -88,6 +89,13 @@ fn for_other(places: &Places, start: &Start) -> Resolved {
         find::of_project(&[start.app], project),
         find::of_user(&[start.app], places),
     ];
+    if start.app == AppId::Opencode {
+        // It reads every folder up to the project, and which skill wins depends on its settings.
+        let all = find::project_folders(places, start.cwd);
+        let all = all.iter();
+        let all = all.flat_map(|folder| find::of_project(&[start.app], folder));
+        levels[0] = all.chain(mem::take(&mut levels[1])).collect();
+    }
     if let Some(path) = start.path {
         let real = fs::canonicalize(path).ok();
         let mut all = levels.concat();
@@ -108,6 +116,7 @@ fn for_other(places: &Places, start: &Start) -> Resolved {
     let built_in = start.name.split('.').next().unwrap_or_default();
     let all_built_in: &[&str] = match start.app {
         AppId::Gemini => &BUILT_IN_GEMINI,
+        AppId::Opencode => &BUILT_IN_OPENCODE,
         _ => &BUILT_IN_KIMI,
     };
     match all_built_in.contains(&built_in) {

@@ -15,8 +15,8 @@ const PATCH_LINES: [&str; 4] = [
     "*** Delete File: ",
     "*** Move to: ",
 ];
-/// The tools of Gemini CLI that do the same as one of Claude Code. With one name for both, a rule
-/// covers both.
+/// The tools of other apps that do the same as one of Claude Code. With one name for all, a rule
+/// covers all.
 const GEMINI_TOOLS: [(&str, &str); 9] = [
     ("run_shell_command", "Bash"),
     ("read_file", "Read"),
@@ -27,6 +27,16 @@ const GEMINI_TOOLS: [(&str, &str); 9] = [
     ("glob", "Glob"),
     ("list_directory", "LS"),
     ("activate_skill", "Skill"),
+];
+const OPENCODE_TOOLS: [(&str, &str); 8] = [
+    ("shell", "Bash"),
+    ("read", "Read"),
+    ("write", "Write"),
+    ("edit", "Edit"),
+    ("patch", "apply_patch"),
+    ("grep", "Grep"),
+    ("glob", "Glob"),
+    ("skill", "Skill"),
 ];
 const HIDDEN: &str = "••••";
 const MAX_PROGRAM_LEN: usize = 64;
@@ -58,10 +68,13 @@ struct Input {
     path: Option<Value>,
     pattern: Option<Value>,
     skill: Option<Value>,
-    /// This and the next two are names of Gemini CLI.
+    /// This and the next two are names of Gemini CLI, the last two of opencode.
     dir_path: Option<Value>,
     include: Option<Value>,
     name: Option<Value>,
+    #[serde(rename = "patchText")]
+    patch: Option<Value>,
+    id: Option<Value>,
 }
 
 /// What a tool call uses.
@@ -85,9 +98,11 @@ impl Call {
     /// Replaces the names of the app by the ones of Claude Code.
     pub fn for_app(mut self, app: AppId) -> Self {
         self.app = app;
-        if app != AppId::Gemini {
-            return self;
-        }
+        let tools: &[(&str, &str)] = match app {
+            AppId::Gemini => &GEMINI_TOOLS,
+            AppId::Opencode => &OPENCODE_TOOLS,
+            _ => return self,
+        };
         if let Some(event) = events::from_gemini(&self.hook_event_name) {
             self.hook_event_name = event.to_owned();
         }
@@ -97,16 +112,21 @@ impl Call {
             let tool = plain(name("tool_name"));
             self.tool_name = Some(format!("mcp__{}__{tool}", plain(server)));
             self.mcp_server = Some(json!({ "name": server }));
-        } else if let Some(rest) = self.tool().strip_prefix("mcp_") {
+        } else if let Some(rest) = self.gemini_service() {
             self.tool_name = Some(format!("mcp__{}", rest.replacen('_', "__", 1)));
         } else {
-            let mut tools = GEMINI_TOOLS.iter();
-            let tool = tools.find(|(gemini, _)| *gemini == self.tool());
+            let tool = tools.iter().find(|(name, _)| *name == self.tool());
             if let Some((_, tool)) = tool {
                 self.tool_name = Some((*tool).to_owned());
             }
         }
         self
+    }
+
+    /// Only for a service that Gemini CLI does not describe.
+    fn gemini_service(&self) -> Option<&str> {
+        let is_gemini = self.app == AppId::Gemini;
+        self.tool().strip_prefix("mcp_").filter(|_| is_gemini)
     }
 
     pub fn alert(&self, source: Source, action: Action, findings: Vec<Finding>) -> Alert {
@@ -227,7 +247,8 @@ impl Call {
             return self.typed_skill();
         }
         let input = self.tool_input.as_ref()?;
-        let name = input.skill.as_ref().or(input.name.as_ref())?.as_str()?;
+        let name = input.skill.as_ref().or(input.name.as_ref());
+        let name = name.or(input.id.as_ref())?.as_str()?;
         Some(name.trim_start_matches('/'))
     }
 
@@ -254,7 +275,9 @@ impl Call {
 
     /// The files that a patch of Codex changes.
     fn patched(&self) -> impl Iterator<Item = &str> {
-        let lines = self.command().unwrap_or_default().lines();
+        let input = self.tool_input.as_ref();
+        let patch = input.and_then(|input| input.patch.as_ref()?.as_str());
+        let lines = patch.or(self.command()).unwrap_or_default().lines();
         lines.filter_map(|line| {
             let mut starts = PATCH_LINES.iter();
             let path = starts.find_map(|start| line.trim_start().strip_prefix(start))?;

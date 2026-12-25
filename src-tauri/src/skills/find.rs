@@ -159,46 +159,37 @@ fn of_other_apps(places: &Places, projects: &BTreeSet<PathBuf>) -> Vec<Found> {
 
 /// The personal skills of apps other than Claude Code.
 pub fn of_user(apps: &[AppId], places: &Places) -> Vec<Found> {
-    let own = apps.iter().map(|app| app.folder(places).join("skills"));
-    let own = own.collect();
-    let shared = places.home.join(SHARED_SKILLS);
-    in_folders(apps, shared, own, SourceKind::Personal, "")
+    let mut folders = vec![(places.home.join(SHARED_SKILLS), apps.to_vec())];
+    for app in apps {
+        let own = app.personal_skills(places).into_iter();
+        folders.extend(own.map(|folder| (folder, vec![*app])));
+    }
+    in_folders(folders, SourceKind::Personal, "")
 }
 
 /// The skills in a project for apps other than Claude Code.
 pub fn of_project(apps: &[AppId], project: &Path) -> Vec<Found> {
-    let own = apps.iter().map(|app| project.join(app.project_skills()));
-    let own = own.collect();
-    let shared = project.join(SHARED_SKILLS);
-    in_folders(apps, shared, own, SourceKind::Project, &name_of(project))
+    let mut folders = vec![(project.join(SHARED_SKILLS), apps.to_vec())];
+    for app in apps {
+        let own = app.project_skills().iter();
+        folders.extend(own.map(|folder| (project.join(folder), vec![*app])));
+    }
+    in_folders(folders, SourceKind::Project, &name_of(project))
 }
 
-/// `own` has one folder for each app.
-fn in_folders(
-    apps: &[AppId],
-    shared: PathBuf,
-    own: Vec<PathBuf>,
-    kind: SourceKind,
-    label: &str,
-) -> Vec<Found> {
-    let mut folders = vec![(shared, apps.to_vec())];
-    folders.extend(own.into_iter().zip(apps.iter().map(|app| vec![*app])));
+fn in_folders(folders: Vec<(PathBuf, Vec<AppId>)>, kind: SourceKind, label: &str) -> Vec<Found> {
     let mut found = Vec::new();
     for (folder, apps) in folders {
-        if apps.contains(&AppId::Kimi) {
-            let source = Source {
-                kind,
-                label: label.to_owned(),
-                apps: vec![AppId::Kimi],
-            };
-            found.extend(single_files(&folder, &source));
-        }
-        let source = Source {
+        let mut source = Source {
             kind,
             label: label.to_owned(),
             apps,
         };
         found.extend(in_tree(&folder, &source));
+        source.apps.retain(|app| app.has_single_files());
+        if !source.apps.is_empty() {
+            found.extend(single_files(&folder, &source));
+        }
     }
     found
 }
@@ -222,7 +213,7 @@ fn in_tree(folder: &Path, source: &Source) -> Vec<Found> {
     found
 }
 
-/// In Kimi Code, a Markdown file with a header is a skill too.
+/// In some apps, a Markdown file with a header is a skill too.
 fn single_files(folder: &Path, source: &Source) -> Vec<Found> {
     let mut found = Vec::new();
     for name in names_in(folder) {

@@ -5,7 +5,8 @@
 - Protects Codex too: prompts, the output of commands and connected services, and your rules. Codex asks you to approve the hooks once, with `/hooks`, and Ares AI shows when that is missing.
 - Protects Kimi Code: prompts, your rules, skills that Kimi starts, and credentials in the first 2,000 characters of an output, which is all that Kimi Code shows to a hook.
 - Protects Gemini CLI in the folders that you trust there: prompts, output, your rules, and skills that Gemini starts.
-- These tools can't ask you about a call. Where your rules say to ask, the call is blocked, and the message says that you can allow it in Ares AI.
+- Protects opencode 2 with a plugin: prompts, output, your rules and skills. It can ask you about a call.
+- Codex, Kimi Code and Gemini CLI can't ask you about a call. Where your rules say to ask, the call is blocked, and the message says that you can allow it in Ares AI.
 - Alerts and usage say which coding tool they came from.
 - The settings files of these tools are protected by a rule that asks, when the tool is on this Mac.
 - Finds and scans the skills of these tools, in your home folder and in projects.

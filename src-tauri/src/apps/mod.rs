@@ -2,6 +2,7 @@ pub mod codex;
 mod command;
 mod edit;
 mod kimi;
+mod opencode;
 mod settings;
 
 use std::fs;
@@ -30,6 +31,7 @@ pub enum AppId {
     Codex,
     Kimi,
     Gemini,
+    Opencode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -109,7 +111,13 @@ pub struct App {
 }
 
 impl AppId {
-    pub const ALL: [Self; 4] = [Self::Claude, Self::Codex, Self::Kimi, Self::Gemini];
+    pub const ALL: [Self; 5] = [
+        Self::Claude,
+        Self::Codex,
+        Self::Kimi,
+        Self::Gemini,
+        Self::Opencode,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -117,6 +125,7 @@ impl AppId {
             Self::Codex => "codex",
             Self::Kimi => "kimi",
             Self::Gemini => "gemini",
+            Self::Opencode => "opencode",
         }
     }
 
@@ -130,6 +139,7 @@ impl AppId {
             Self::Codex => "Codex",
             Self::Kimi => "Kimi Code",
             Self::Gemini => "Gemini CLI",
+            Self::Opencode => "opencode",
         }
     }
 
@@ -140,6 +150,7 @@ impl AppId {
             Self::Codex => "Codex",
             Self::Kimi => "Kimi",
             Self::Gemini => "Gemini",
+            Self::Opencode => "opencode",
         }
     }
 
@@ -179,6 +190,13 @@ impl AppId {
                 subagents: Ability::Yes,
                 check_skills: Ability::Partly,
             },
+            Self::Opencode => Abilities {
+                ask: Ability::Yes,
+                hide_output: Ability::Yes,
+                hide_failed_output: Ability::Yes,
+                subagents: Ability::Yes,
+                check_skills: Ability::Partly,
+            },
         }
     }
 
@@ -189,8 +207,8 @@ impl AppId {
     /// How much of an output reaches the hook, in UTF-16 units.
     pub fn output_limit(self) -> Option<usize> {
         match self {
-            Self::Claude | Self::Codex | Self::Gemini => None,
             Self::Kimi => Some(2000),
+            _ => None,
         }
     }
 
@@ -199,16 +217,36 @@ impl AppId {
         match self {
             Self::Claude | Self::Codex | Self::Gemini => true,
             Self::Kimi => event == events::PROMPT,
+            Self::Opencode => false,
         }
     }
 
     /// Where a project keeps the skills for this app.
-    pub fn project_skills(self) -> &'static str {
+    pub fn project_skills(self) -> &'static [&'static str] {
         match self {
-            Self::Claude => ".claude/skills",
-            Self::Codex => ".codex/skills",
-            Self::Kimi => ".kimi-code/skills",
-            Self::Gemini => ".gemini/skills",
+            Self::Claude => &[".claude/skills"],
+            Self::Codex => &[".codex/skills"],
+            Self::Kimi => &[".kimi-code/skills"],
+            Self::Gemini => &[".gemini/skills"],
+            Self::Opencode => &[".opencode/skills", ".opencode/skill", ".claude/skills"],
+        }
+    }
+
+    /// Whether a single Markdown file can be a skill.
+    pub fn has_single_files(self) -> bool {
+        matches!(self, Self::Kimi | Self::Opencode)
+    }
+
+    /// Where the user keeps the skills for this app.
+    pub fn personal_skills(self, places: &Places) -> Vec<PathBuf> {
+        let folder = self.folder(places);
+        match self {
+            Self::Opencode => vec![
+                folder.join("skills"),
+                folder.join("skill"),
+                places.claude.join("skills"),
+            ],
+            _ => vec![folder.join("skills")],
         }
     }
 
@@ -224,6 +262,8 @@ impl AppId {
                 events::AFTER_FAILURE,
             ],
             Self::Gemini => &events::GEMINI,
+            // Its plugin decides.
+            Self::Opencode => &[],
         }
     }
 
@@ -241,6 +281,7 @@ impl AppId {
             Self::Codex => &places.codex,
             Self::Kimi => &places.kimi,
             Self::Gemini => &places.gemini,
+            Self::Opencode => &places.opencode,
         }
     }
 
@@ -249,6 +290,7 @@ impl AppId {
             Self::Claude | Self::Gemini => "settings.json",
             Self::Codex => "hooks.json",
             Self::Kimi => "config.toml",
+            Self::Opencode => "plugins/ares-ai.js",
         }
     }
 
@@ -258,16 +300,18 @@ impl AppId {
             Self::Claude | Self::Gemini => &["settings.json"],
             Self::Codex => &["hooks.json", "config.toml"],
             Self::Kimi => &["config.toml"],
+            Self::Opencode => &["plugins/ares-ai.js", "opencode.json", "opencode.jsonc"],
         }
     }
 
-    /// The file with which a project can turn hooks off. The rules always cover the ones of
+    /// The files with which a project can turn hooks off. The rules always cover the ones of
     /// Claude Code.
-    pub fn project_settings(self) -> Option<&'static str> {
+    pub fn project_settings(self) -> &'static [&'static str] {
         match self {
-            Self::Claude | Self::Kimi => None,
-            Self::Codex => Some("**/.codex/config.toml"),
-            Self::Gemini => Some("**/.gemini/settings.json"),
+            Self::Claude | Self::Kimi => &[],
+            Self::Codex => &["**/.codex/config.toml"],
+            Self::Gemini => &["**/.gemini/settings.json"],
+            Self::Opencode => &["**/opencode.json", "**/opencode.jsonc"],
         }
     }
 
@@ -304,6 +348,12 @@ pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> 
         return Ok(State {
             protection: protection(&kimi::installed(&path)?, exe),
             hooks_disabled: false,
+        });
+    }
+    if app == AppId::Opencode {
+        return Ok(State {
+            protection: opencode::protection(&path, exe)?,
+            hooks_disabled: opencode::is_disabled(&places.opencode),
         });
     }
     let settings = settings::read(&path)?;
@@ -343,6 +393,7 @@ pub fn install(app: AppId, places: &Places, exe: &Path) -> Result<(), Error> {
     let path = app.settings_path(places);
     match app {
         AppId::Kimi => kimi::install(&path, &command),
+        AppId::Opencode => opencode::install(&path, exe),
         _ => settings::update(&path, |settings| edit::install(settings, app, &command)),
     }
 }
@@ -351,6 +402,7 @@ pub fn uninstall(app: AppId, places: &Places) -> Result<(), Error> {
     let path = app.settings_path(places);
     match app {
         AppId::Kimi => kimi::uninstall(&path),
+        AppId::Opencode => opencode::uninstall(&path),
         _ => settings::update(&path, |settings| edit::uninstall(settings, app)),
     }
 }

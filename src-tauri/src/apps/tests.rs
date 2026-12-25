@@ -48,6 +48,13 @@ impl Mac {
 fn turns_each_app_on_and_off() {
     for app in AppId::ALL {
         let mac = Mac::new();
+        if app == AppId::Opencode {
+            mac.install(app);
+            assert_eq!(mac.state(app), Protection::On);
+            uninstall(app, &mac.places).unwrap();
+            assert_eq!(mac.state(app), Protection::Off);
+            continue;
+        }
         let (before, is_json) = match app {
             AppId::Kimi => ("model = \"k2\"\n", false),
             _ => ("{\n  \"hooks\": {\n    \"Stop\": []\n  }\n}\n", true),

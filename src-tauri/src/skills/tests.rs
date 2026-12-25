@@ -331,6 +331,30 @@ fn finds_the_skills_of_gemini() {
 }
 
 #[test]
+fn opencode_also_reads_the_skills_of_claude_code() {
+    let mac = Mac::new();
+    mac.skill(".claude/skills/both");
+    mac.skill(".config/opencode/skill/own");
+    mac.skill("shop/.opencode/skills/own");
+    mac.scan();
+    let listed = mac.list();
+    assert_eq!(listed.len(), 3);
+    let both = listed.iter().find(|skill| skill.name == "both").unwrap();
+    let both = serde_json::to_value(both).unwrap();
+    assert_eq!(both["source"]["apps"], json!(["claude", "opencode"]));
+    assert_eq!(both["canTurnOff"], true);
+
+    let resolved = |cwd: &str, name: &str| {
+        let cwd = mac.path(cwd);
+        resolve(&mac.places, &start(AppId::Opencode, &cwd, name))
+    };
+    assert!(matches!(resolved("shop", "both"), Resolved::One(_)));
+    assert!(matches!(resolved("other", "own"), Resolved::One(_)));
+    assert_eq!(resolved("shop", "own"), Resolved::Several);
+    assert_eq!(resolved("shop", "report"), Resolved::BuiltIn);
+}
+
+#[test]
 fn a_change_ends_an_approval() {
     let mac = Mac::new();
     mac.skill(".claude/skills/mine");

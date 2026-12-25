@@ -26,6 +26,7 @@ jobs:
       - run: rustup default stable
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: node --test src-tauri/src/apps/opencode/plugin.test.js
       - uses: actions/upload-artifact@v4
         with:
           name: ares-ai-interface

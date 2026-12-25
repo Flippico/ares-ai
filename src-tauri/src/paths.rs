@@ -26,6 +26,13 @@ pub fn gemini_dir() -> Option<PathBuf> {
     Some(dir_from("GEMINI_CLI_HOME", "")?.join(".gemini"))
 }
 
+pub fn opencode_dir() -> Option<PathBuf> {
+    match std::env::var_os("OPENCODE_CONFIG_DIR") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => Some(dir_from("XDG_CONFIG_HOME", ".config")?.join("opencode")),
+    }
+}
+
 fn dir_from(variable: &str, folder: &str) -> Option<PathBuf> {
     match std::env::var_os(variable) {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
