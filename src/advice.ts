@@ -1,3 +1,4 @@
+import { ai } from './ai';
 import { isCredential, nounOf, sourceName, whatWasFound } from './alertText';
 import type { Alert, Choice, Finding } from './api';
 import { isUnchecked, readable, splitTool } from './describe';
@@ -128,11 +129,13 @@ export const nextTimeClaude = (subject: Subject) => `Next time Claude ${usesOf(s
 
 export function choiceText(subject: Subject, choice: Choice) {
   const { kind } = subject.target;
-  const isCall = kind === 'command' || kind === 'skill';
   const before =
     kind === 'command' ? 'the command runs' : kind === 'skill' ? 'the skill starts' : 'Claude uses it';
   if (choice === 'allow') {
-    return isCall
+    if (kind === 'skill') {
+      return `Allowed follows ${ai.app}’s own permissions. The skill check still counts.`;
+    }
+    return kind === 'command'
       ? `With Ask me, Claude Code asks you before ${before}.`
       : 'Allowed follows Claude Code’s own permissions. Ares AI adds nothing.';
   }
@@ -165,8 +168,9 @@ export function choiceLimit(subject: Subject, choice: Choice) {
     const verb = isChangesOnly(subject) ? 'change' : 'open';
     return `A program that Claude starts can still ${verb} ${isFolder(name) ? 'these files' : 'it'}.`;
   }
-  if (kind === 'skill' && choice === 'ask') {
-    return 'If you type a skill yourself, Ask me only shows a warning.';
+  if (kind === 'skill' && choice !== 'allow') {
+    const typed = choice === 'ask' ? 'If you type the skill yourself, you only get a warning. ' : '';
+    return `${typed}The rule is for this name. Some skills can also be started by a second name.`;
   }
   if (kind !== 'tool') return undefined;
   if (splitTool(name)) return 'A rule for one tool counts more than the rule for its service.';

@@ -6,23 +6,28 @@ import { activityOf } from './activity';
 import { ActivityPage } from './components/ActivityPage';
 import { CheckText } from './components/CheckText';
 import { Overview } from './components/Overview';
-import { BackButton } from './components/Pane';
+import { Damaged } from './components/Damaged';
+import { FirstStart } from './components/FirstStart';
+import { PagePane } from './components/Pane';
 import { RulesPage } from './components/RulesPage';
 import { SettingsPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
-import { SkillCheck } from './components/SkillCheck';
+import { SkillsPage } from './components/SkillsPage';
 import { Toolbar } from './components/Toolbar';
+import { isDamaged } from './damage';
 import { focusHeading, pageTitles, useNarrow, useNav } from './nav';
 import type { Place } from './nav';
 import { overviewRows } from './overview';
 import { isActive } from './protection';
 import { needsLook } from './skills';
 import { useAres } from './useAres';
+import { useFirstStart } from './useFirstStart';
 
 export function App() {
   const ares = useAres();
   const isNarrow = useNarrow();
   const nav = useNav(isNarrow);
+  const first = useFirstStart(ares);
   const main = useRef<HTMLElement>(null);
   const wasInside = useRef(false);
   const { place, previous } = nav;
@@ -63,13 +68,22 @@ export function App() {
   const backLabel = previous && !isSameScreen ? titleOf(previous) : undefined;
 
   // The screen can change by itself, for example when an alert arrives. Focus must not get lost then.
-  const screen = `${place.page} ${isOverview} ${isNarrow}`;
+  const screen = `${place.page} ${isOverview} ${isNarrow} ${isDamaged(ares.status.error)}`;
   useLayoutEffect(() => {
     if (wasInside.current && document.activeElement === document.body) focusHeading();
   }, [screen]);
 
   const pageOf = (): ReactNode => {
     const list = { ares, nav, isNarrow, backLabel };
+    const page = { label: pageTitles[place.page], isNarrow, backLabel, onBack: nav.back };
+    const { error } = ares.status;
+    if (isDamaged(error) && (place.page === 'activity' || place.page === 'settings')) {
+      return (
+        <PagePane {...page}>
+          <Damaged ares={ares} error={error} what="settings" isPage />
+        </PagePane>
+      );
+    }
     switch (place.page) {
       case 'activity':
         return isOverview && rows ? (
@@ -77,54 +91,18 @@ export function App() {
         ) : (
           <ActivityPage {...list} needs={needs} history={history} isLoading={isLoading} />
         );
-      case 'skill-rules':
-        return <RulesPage key="skill-rules" {...list} group="skills" />;
-      case 'commands':
-      case 'files':
-      case 'services':
-      case 'tools':
-        return <RulesPage key={place.page} {...list} group={place.page} />;
-      default:
+      case 'skills':
+        return <SkillsPage {...list} />;
+      case 'settings':
+        return <SettingsPage {...list} />;
+      case 'check':
         return (
-          <section className="pane page-pane" key={place.page} aria-label={pageTitles[place.page]}>
-            {!isNarrow && (
-              <header className="page-head" data-tauri-drag-region>
-                {backLabel && <BackButton label={backLabel} onClick={nav.back} />}
-              </header>
-            )}
-            <div className="view">
-              {place.page === 'skills' ? (
-                <SkillCheck
-                  key={place.item ?? ''}
-                  skills={ares.skills}
-                  status={ares.status}
-                  scanning={ares.scanning}
-                  initial={place.item}
-                  onRules={() => nav.open({ page: 'skill-rules' })}
-                  onShow={ares.showSkills}
-                  onRetry={ares.retrySkills}
-                  onReset={ares.reset}
-                  onScan={() => void ares.scan()}
-                  onEnabled={ares.setSkillChecks}
-                  onMode={ares.setSkillMode}
-                  onApprove={ares.approve}
-                  onTurnOff={ares.turnOffSkill}
-                />
-              ) : (
-                <>
-                  <h1 data-heading="page" tabIndex={-1}>
-                    {pageTitles[place.page]}
-                  </h1>
-                  {place.page === 'check' ? (
-                    <CheckText />
-                  ) : (
-                    <SettingsPage ares={ares} nav={nav} isNarrow={isNarrow} />
-                  )}
-                </>
-              )}
-            </div>
-          </section>
+          <PagePane {...page}>
+            <CheckText isNarrow={isNarrow} />
+          </PagePane>
         );
+      default:
+        return <RulesPage key={place.page} {...list} group={place.page} />;
     }
   };
 
@@ -133,6 +111,7 @@ export function App() {
     <div
       className="app"
       data-narrow={isNarrow}
+      data-first={first.step !== undefined || first.isDeciding}
       onClickCapture={({ target }) => {
         // WebKit doesn't focus a button that is clicked, so there would be no place to return to.
         const button = target instanceof Element && target.closest<HTMLElement>('button[data-key]');
@@ -161,26 +140,44 @@ export function App() {
           </FlpAlert>
         </div>
       )}
-      {isNarrow ? (
-        <Toolbar ares={ares} nav={nav} backLabel={previous ? titleOf(previous) : ''} isOverview={isOverview} {...counts} />
-      ) : (
-        <Sidebar ares={ares} nav={nav} {...counts} />
+      {first.step ? (
+        <FirstStart
+          step={first.step}
+          ares={ares}
+          onNext={first.next}
+          onLook={() => {
+            first.finish();
+            nav.open({ page: 'skills' });
+          }}
+          onDone={() => {
+            first.finish();
+            nav.home();
+          }}
+        />
+      ) : first.isDeciding ? null : (
+        <>
+          {isNarrow ? (
+            <Toolbar ares={ares} nav={nav} backLabel={previous ? titleOf(previous) : ''} isOverview={isOverview} {...counts} />
+          ) : (
+            <Sidebar ares={ares} nav={nav} {...counts} />
+          )}
+          <main
+            className="content"
+            ref={main}
+            tabIndex={-1}
+            onFocusCapture={() => {
+              wasInside.current = true;
+            }}
+            onBlurCapture={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+                wasInside.current = false;
+              }
+            }}
+          >
+            {pageOf()}
+          </main>
+        </>
       )}
-      <main
-        className="content"
-        ref={main}
-        tabIndex={-1}
-        onFocusCapture={() => {
-          wasInside.current = true;
-        }}
-        onBlurCapture={(event) => {
-          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-            wasInside.current = false;
-          }
-        }}
-      >
-        {pageOf()}
-      </main>
     </div>
   );
 }

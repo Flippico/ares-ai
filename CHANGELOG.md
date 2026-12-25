@@ -3,11 +3,18 @@
 ## 0.4.0 (unreleased)
 
 - A new, larger window: a sidebar with protection, activity and what Claude may use, a list, and the details beside it. In a small window, a toolbar with a view menu replaces the sidebar.
-- Activity shows what needs you first, with what to do about it, and everything else under History. What needs you stays there until you mark it as done: newer alerts never push it out, and **Clear History** keeps it.
+- Activity shows what needs you first, with what to do about it, and everything else under History. What needs you stays there until you mark it as done: newer alerts never push it out, and **Clear history** keeps it.
 - For known tokens, the app opens the page of the provider where you can replace them.
 - When nothing needs you, an overview shows your rules and what last happened for prompts, files, command output, skills, commands, folders, services and tools. It says so when something is not checked.
 - Commands, Folders, Connected services and Other tools each have a page with their rules, how often they were used and what last happened.
-- Search in activity and rules, and arrow keys to move through the lists.
+- Skills has its own page with a list and details: what was found, which files changed, where the skill comes from, and your rule for it. The separate page for skill rules is gone.
+- Approving many skills first shows how many have medium findings and what is left out. Changed skills are never included.
+- Settings is split into prompts, files and command output, skills, and your rules, and says what is not checked or hidden.
+- **Check a text** has a page of its own, with results that say what was found or that nothing was found, never that a text is safe.
+- A first start that explains what Ares AI does, turns on protection and shows the skills on this Mac.
+- Protection that is off, needs repair or can't read its settings says so in the sidebar and the overview, and never shows something as checked.
+- The tools of a connected service are listed with the service, and a rule that can't be saved says so next to the choice.
+- Search in activity, skills and rules, and arrow keys to move through the lists.
 - The app uses the Ares theme of the design system 0.40.0, with the Inter and JetBrains Mono fonts.
 
 ## 0.3.0 (unreleased)

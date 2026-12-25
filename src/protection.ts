@@ -1,16 +1,17 @@
+import { ai } from './ai';
 import type { Status } from './api';
-import type { GlyphState } from './components/StatusGlyph';
 import { describeDamage, isDamaged } from './damage';
-import type { Damage } from './damage';
 import type { Loaded } from './loaded';
 
+export type ProtectionState = 'loading' | 'protected' | 'attention' | 'off';
+
 export interface ProtectionView {
-  state: GlyphState;
+  state: ProtectionState;
   // One or two words for the sidebar and the toolbar.
   label: string;
   title: string;
   text?: string;
-  damage?: Damage;
+  isDamaged?: boolean;
   action?: { label: string; on?: boolean };
 }
 
@@ -19,11 +20,10 @@ export function describeProtection({ value: status, error }: Loaded<Status>): Pr
     const damage = describeDamage(error, 'settings');
     return {
       state: 'attention',
-      label: 'Settings damaged',
+      label: 'Can’t read settings',
       title: damage.title,
       text: damage.text,
-      damage,
-      action: { label: 'Use safe settings' },
+      isDamaged: true,
     };
   }
   if (error !== undefined) {
@@ -58,9 +58,7 @@ export function describeProtection({ value: status, error }: Loaded<Status>): Pr
       state: 'off',
       label: 'Off',
       title: 'Protection is off',
-      text: status.masking
-        ? 'Turn it on to check your prompts, the files Claude Code reads and command output.'
-        : 'Turn it on to check every Claude Code prompt on this Mac before it is sent.',
+      text: `${ai.app} works without checks. Your rules and history are kept.`,
       action: { label: 'Turn on', on: true },
     };
   }

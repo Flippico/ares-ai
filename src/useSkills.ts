@@ -8,6 +8,9 @@ import { useStore } from './useStore';
 export function useSkills(announce: (text: string) => void, setFailure: (text: string) => void) {
   const { data, refresh, change } = useStore(listSkills);
   const [scanRequested, setScanRequested] = useState(false);
+  // Stays known when the list can't be loaded any more.
+  const [enabled, setEnabled] = useState<boolean>();
+  if (data.value && data.value.enabled !== enabled) setEnabled(data.value.enabled);
   const wasOpened = useRef(false);
   const isShown = useRef(false);
   const wasScanning = useRef(false);
@@ -51,5 +54,5 @@ export function useSkills(announce: (text: string) => void, setFailure: (text: s
     wasScanning.current = scanning;
   }, [announce, data, scanning]);
 
-  return { data, refresh, change, scanning, show, scan };
+  return { data, refresh, change, enabled, scanning, show, scan };
 }

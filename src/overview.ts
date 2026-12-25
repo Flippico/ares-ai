@@ -108,13 +108,13 @@ export function overviewRows({ status, policy, skills, alerts }: Data) {
     row(id, title, groupRule(policy, id, entries), { page: opens }, (each) => isDenied(each) && matches(each));
 
   const sees = [
-    row('prompts', 'Your prompts', promptRule(status), { page: 'settings', section: 'blocking' }, (each) =>
+    row('prompts', 'Your prompts', promptRule(status), { page: 'settings', item: 'prompts' }, (each) =>
       each.source.kind === 'prompt',
     ),
-    row('read-files', 'Files', maskRule(status), { page: 'settings', section: 'masking' }, (each) =>
+    row('read-files', 'Files', maskRule(status), { page: 'settings', item: 'files' }, (each) =>
       each.source.kind === 'file' && isContent(each),
     ),
-    row('output', 'Command output', maskRule(status), { page: 'settings', section: 'masking' }, (each) =>
+    row('output', 'Command output', maskRule(status), { page: 'settings', item: 'files' }, (each) =>
       (each.source.kind === 'command' || each.source.kind === 'tool') && isContent(each),
     ),
   ];

@@ -115,6 +115,7 @@
 
 :is(.loading-rows, .loading-detail) flp-skeleton {
   --flp-skeleton-radius: 0.25rem;
+  --flp-skeleton-line-height-m: 0;
 
   max-width: 100%;
 }
@@ -220,9 +221,11 @@
   overflow-wrap: anywhere;
 }
 
-.needs-badge {
+:is(.needs-badge, .severity) {
   --flp-badge-padding: 0.25rem 0.5rem;
+}
 
+.needs-badge {
   margin-bottom: 0.5rem;
 }
 
@@ -242,23 +245,19 @@
   margin-top: 0.4375rem;
 }
 
-.detail .damage {
-  color: inherit;
-}
-
 .facts {
   margin: 1.4375rem 0 0;
   border-top: 1px solid var(--flp-color-border-default);
 }
 
-.facts > div {
+.facts > :is(div, li) {
   display: flex;
   gap: 1rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--flp-color-border-default);
 }
 
-.facts dt {
+.facts :is(dt, .fact-name) {
   flex: none;
   width: 5.75rem;
   color: var(--flp-color-text-secondary);
@@ -276,7 +275,11 @@
   margin-top: 1.625rem;
 }
 
-.detail-section h3 {
+.detail-section .small {
+  line-height: 1.25;
+}
+
+.detail-section > h3 {
   font-size: 0.9375rem;
   line-height: 1.25rem;
 }
@@ -359,10 +362,6 @@
 
 .tool flp-segmented {
   flex: none;
-}
-
-.add-rule {
-  --flp-modal-width: 30rem;
 }
 
 .add-form {

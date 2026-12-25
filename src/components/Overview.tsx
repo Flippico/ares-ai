@@ -81,9 +81,7 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             </h1>
             <p className="muted">
               {!isProtected
-                ? view.state === 'off'
-                  ? 'Claude Code works without checks. Your rules and history are kept.'
-                  : view.text
+                ? view.text
                 : !ares.status.value?.masking
                   ? 'Your prompts are checked. Files and command output are not.'
                   : isNarrow

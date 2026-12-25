@@ -1,5 +1,4 @@
 import { FlpButton } from '@flippico/design-system/button';
-import { FlpCard } from '@flippico/design-system/card';
 import { FlpTextarea } from '@flippico/design-system/textarea';
 import { useLayoutEffect, useRef, useState } from 'react';
 
@@ -8,30 +7,60 @@ import type { Finding } from '../api';
 import { settle } from '../loaded';
 import type { Loaded } from '../loaded';
 import { cancelAll, fade, ms, reducedMotion, sweep, wait } from '../motion';
-import { Findings } from './Findings';
+import { count } from '../skills';
+import { Icon } from './Icon';
 
-function summary({ value, error }: Loaded<Finding[]>) {
-  if (error !== undefined) return `Couldn’t check the text. ${error}`;
-  if (!value) return '';
-  if (value.length === 0) return 'No sensitive data found.';
-  return value.length === 1 ? 'Found 1 item.' : `Found ${value.length} items.`;
+function Result({ value, error }: Loaded<Finding[]>) {
+  if (error !== undefined) {
+    return (
+      <p className="save-error">
+        <Icon name="stop" />
+        <span>
+          Couldn’t check the text. Your text is still here.
+          <span className="muted small">{error}</span>
+        </span>
+      </p>
+    );
+  }
+  if (!value) return null;
+  if (value.length === 0) {
+    return (
+      <>
+        <h2>No sensitive data found</h2>
+        <p className="muted">
+          Ares AI looks for known patterns. Read the text yourself before you share it.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2>Found {count(value.length, 'value', 'values')}</h2>
+      <ul className="found-rows" role="list">
+        {value.map(({ label, preview }, index) => (
+          <li key={index}>
+            <strong className="grow">{label}</strong>
+            <code className="muted">{preview}</code>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
-export function CheckText() {
+export function CheckText({ isNarrow }: { isNarrow: boolean }) {
   const [text, setText] = useState('');
   const [result, setResult] = useState<Loaded<Finding[]>>({});
   const latest = useRef(0);
   const field = useRef<HTMLDivElement>(null);
   const beam = useRef<HTMLSpanElement>(null);
   const scanning = useRef<Animation[]>([]);
-  const outcome = useRef<HTMLSpanElement>(null);
-  const findings = useRef<HTMLDivElement>(null);
+  const outcome = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!result.value && result.error === undefined) return;
-    const parts = [outcome.current, findings.current].filter((part) => part !== null);
-    const animations = parts.map((part) => fade(part, 0, 1, '--reveal'));
-    return () => cancelAll(animations);
+    if ((!result.value && result.error === undefined) || !outcome.current) return;
+    const animation = fade(outcome.current, 0, 1, '--reveal');
+    return () => animation.cancel();
   }, [result]);
 
   // Resolves when the beam has almost crossed the field, which is when the results may appear.
@@ -57,41 +86,36 @@ export function CheckText() {
   };
 
   return (
-    <section aria-label="Check a text">
-      <FlpCard>
-        <div className="check">
-          <div className="scanned" ref={field}>
-            <FlpTextarea
-              label="Text to check"
-              helpText="Checked on this Mac and not saved."
-              rows={3}
-              value={text}
-              onInput={(event) => {
-                latest.current++;
-                cancelAll(scanning.current);
-                setText(event.currentTarget.value);
-                setResult({});
-              }}
-            />
-            <span className="beam" ref={beam} aria-hidden="true">
-              <span />
-            </span>
-          </div>
-          <div className="check-actions">
-            <FlpButton disabled={!text.trim()} onClick={() => void check()}>
-              Check
-            </FlpButton>
-            <span className="grow" role="status" ref={outcome}>
-              {summary(result)}
-            </span>
-          </div>
-          {result.value && result.value.length > 0 && (
-            <div ref={findings}>
-              <Findings findings={result.value} />
-            </div>
-          )}
-        </div>
-      </FlpCard>
-    </section>
+    <div className="check">
+      <h1 className="detail-title" data-heading="page" tabIndex={-1}>
+        Check a text
+      </h1>
+      <p className="muted lead">See what Ares AI finds in a text before you share it.</p>
+      <div className="scanned check-field" ref={field}>
+        <FlpTextarea
+          className={text ? 'has-text' : undefined}
+          label="Text to check"
+          placeholder="Paste a text here"
+          helpText="Checked on this Mac and not saved."
+          rows={isNarrow ? 4 : 8}
+          value={text}
+          onInput={(event) => {
+            latest.current++;
+            cancelAll(scanning.current);
+            setText(event.currentTarget.value);
+            setResult({});
+          }}
+        />
+        <span className="beam" ref={beam} aria-hidden="true">
+          <span />
+        </span>
+      </div>
+      <FlpButton variant="primary" disabled={!text.trim()} onClick={() => void check()}>
+        {result.error === undefined ? 'Check' : 'Try again'}
+      </FlpButton>
+      <div className="check-result" role="status" ref={outcome}>
+        <Result {...result} />
+      </div>
+    </div>
   );
 }

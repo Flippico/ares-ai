@@ -15,8 +15,6 @@ interface Missing {
 }
 
 function noticesOf({ status, alerts, policy, skills, ...ares }: Ares): Missing[] {
-  // Damaged settings make every load fail, and one reset repairs them all.
-  if (isDamaged(status.error)) return [{ text: 'Your settings are damaged', opens: 'settings' }];
   const notices: Missing[] = [];
   const { state, title, text, action } = describeProtection(status);
   if (status.value && state === 'attention') {

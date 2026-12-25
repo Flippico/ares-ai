@@ -150,6 +150,7 @@ export function useAres() {
     alerts,
     policy,
     skills: skillStore.data,
+    skillChecks: skillStore.enabled,
     scanning: skillStore.scanning,
     tokenPages,
     failure,

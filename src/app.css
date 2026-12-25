@@ -30,17 +30,7 @@ flp-brand {
   font-size: 0.8125rem;
 }
 
-.view {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-  color: var(--flp-color-text-primary);
-  font-size: 0.8125rem;
-  overflow-wrap: normal;
-}
-
 .content:focus,
-.setting:focus,
 h1:focus,
 h2:focus {
   outline: none;
@@ -102,13 +92,6 @@ code {
   font-size: 0.8125rem;
 }
 
-flp-card {
-  --flp-card-padding: 1rem;
-
-  display: block;
-  width: 100%;
-}
-
 flp-switch {
   --width: 2rem;
   --flp-switch-height-m: 1.125rem;
@@ -129,6 +112,16 @@ flp-input::part(form-control-label) {
 
 flp-modal {
   --flp-modal-title-font-weight: var(--flp-font-weight-semibold);
+  --flp-modal-width: 30rem;
+  --flp-modal-border-radius: 0.625rem;
+  --flp-modal-title-padding: 1.75rem 1.5rem 0;
+  --flp-modal-header-actions-padding: 1.75rem 1.5rem 0 0;
+  --flp-modal-body-padding: 1.125rem 1.5rem 1.5rem;
+  --flp-modal-footer-padding: 0 1.5rem 1.5rem;
+}
+
+flp-modal > flp-button + flp-button {
+  margin-inline-start: 0.5rem;
 }
 
 flp-input[invalid] {
@@ -149,14 +142,13 @@ flp-dropdown {
   .view-menu,
   .line-rule,
   button.line-event,
-  .toggle,
-  .skill
+  .group-toggle
 ):focus-visible {
   outline: 3px solid var(--flp-focus-ring-color);
   outline-offset: 1px;
 }
 
-:is(.rows, .skills) > li:focus-within {
+.rows > li:focus-within {
   z-index: 1;
   content-visibility: visible;
 }
@@ -257,270 +249,31 @@ time,
   background: var(--beam-color);
 }
 
-.hero,
-.hero-status,
-.leaving {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.hero-status {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
 .leaving {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: center;
   overflow: hidden;
-  background: var(--flp-card-background-color);
   pointer-events: none;
-}
-
-.hero flp-button {
-  flex: none;
-}
-
-.glyph {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  background: var(--flp-color-status-warning-bg);
-  color: var(--flp-color-status-warning-fg);
-}
-
-.glyph[data-state='protected'] {
-  background: var(--flp-color-status-success-bg);
-  color: var(--flp-color-status-success-fg);
-}
-
-.glyph[data-state='loading'] {
-  background: var(--flp-color-bg-muted);
-  color: var(--flp-color-text-secondary);
-}
-
-.damage {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-.setting {
-  display: grid;
-  justify-items: start;
-  gap: 0.25rem;
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--flp-color-border-default);
-}
-
-.notice:not(:empty) {
-  margin-top: 0.75rem;
-}
-
-.summary,
-.new-skills,
-.group-head,
-.skill-actions {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.summary {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--flp-color-border-default);
-}
-
-.new-skills {
-  margin-top: 0.75rem;
-}
-
-/* The dialog in the summary card covers the list below it. */
-.above {
-  z-index: 1;
-}
-
-.summary flp-button,
-.new-skills flp-button,
-.group-head flp-button {
-  flex: none;
-}
-
-.setting flp-segmented {
-  margin-block: 0.25rem;
-}
-
-.toggle,
-.skill {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  border: 0;
-  border-radius: 0.375rem;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.toggle {
-  min-height: 2rem;
-  padding: 0;
-}
-
-.toggle svg {
-  flex: none;
-}
-
-.toggle .muted {
-  font-weight: normal;
-}
-
-.toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-
-.skills {
-  margin-top: 0.5rem;
-}
-
-.skills > li {
-  position: relative;
-  border-top: 1px solid var(--flp-color-border-default);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 2.5rem;
-}
-
-.skill {
-  min-height: 2.5rem;
-  padding: 0.375rem 0.5rem;
-}
-
-@media (hover: hover) {
-  .skill:hover {
-    background: var(--flp-color-bg-muted);
-  }
-}
-
-.skill .muted {
-  margin-left: 0.5rem;
-}
-
-.tag {
-  flex: none;
-  padding: 0.125rem 0.5rem;
-  border-radius: 0.375rem;
-  background: var(--flp-color-bg-muted);
-  color: var(--flp-color-text-primary);
-  font-size: 0.75rem;
-}
-
-.tag[data-tone='danger'] {
-  background: var(--flp-color-status-danger-bg);
-  color: var(--flp-color-status-danger-fg);
-}
-
-.tag[data-tone='warning'] {
-  background: var(--flp-color-status-warning-bg);
-  color: var(--flp-color-status-warning-fg);
 }
 
 .confirm {
   display: grid;
-  gap: 0.5rem;
+  gap: 1rem;
 }
 
-.skill-title {
-  overflow-wrap: anywhere;
+.quiet-box {
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--flp-color-bg-subtle);
 }
 
-.skill-actions:not(:empty) {
-  margin-top: 1rem;
+.quiet-box > strong + p {
+  margin-top: 0.25rem;
 }
 
-.skill-actions:not(:empty) + p {
-  margin-top: 0.75rem;
-}
-
-.skill-findings,
-.plain {
-  display: grid;
-  gap: 0.375rem;
-  margin-top: 0.75rem;
-}
-
-.skill-findings > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.375rem;
-}
-
-.skill-findings > li + li {
-  margin-top: 0.375rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--flp-color-border-default);
-}
-
-.finding-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.excerpt {
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  border-left: 3px solid var(--flp-color-border-default);
-  background: var(--flp-color-bg-muted);
-}
-
-.excerpt figcaption {
-  color: var(--flp-color-text-secondary);
-  font-size: 0.75rem;
-}
-
-.excerpt pre {
-  margin: 0.25rem 0 0;
-  overflow-wrap: anywhere;
-  font-family: var(--flp-font-mono);
-  font-size: 0.75rem;
-  white-space: pre-wrap;
-  unicode-bidi: isolate;
-}
-
-.more {
-  margin-top: 1rem;
-}
-
-.findings {
-  display: grid;
-  gap: 0.375rem;
-}
-
-.findings li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.check {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-}
-
-.check-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
+.section-title {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
 }

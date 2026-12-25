@@ -2,6 +2,8 @@ import { FlpButton } from '@flippico/design-system/button';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { formatNumber } from '../skills';
+
 const SHOWN = 20;
 
 interface Props<T> {
@@ -21,8 +23,8 @@ export function ShowMore<T>({ items, className, label, children }: Props<T>) {
       </ul>
       {items.length > SHOWN && (
         <div className="more">
-          <FlpButton aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? `Show the first ${SHOWN}` : `Show all ${items.length}`}
+          <FlpButton size="s" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? `Show the first ${SHOWN}` : `Show all ${formatNumber(items.length)}`}
           </FlpButton>
         </div>
       )}

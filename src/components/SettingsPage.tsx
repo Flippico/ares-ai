@@ -1,48 +1,155 @@
-import { FlpButton } from '@flippico/design-system/button';
-import { FlpCard } from '@flippico/design-system/card';
-import { useLayoutEffect } from 'react';
+import type { ReactNode } from 'react';
 
+import { ai } from '../ai';
+import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
-import { Protection } from './Protection';
-import { Setting } from './Setting';
+import { Icon } from './Icon';
+import { DetailPane, ListPane } from './Pane';
+import { LoadProblem, PolicyProblem } from './PolicyProblem';
+import { ProtectionCard } from './ProtectionCard';
+import { DetailLoading } from './RulesLoading';
+import { SettingRow } from './SettingRow';
+import { SkillMode } from './SkillMode';
+import { SkillsProblem } from './SkillsProblem';
 
-export function SettingsPage({ ares, nav, isNarrow }: { ares: Ares; nav: Nav; isNarrow: boolean }) {
-  const { section } = nav.place;
-  const policy = ares.policy.value;
-  const isLoaded = ares.status.value !== undefined;
+const sections = [
+  {
+    id: 'prompts',
+    title: 'Your prompts',
+    text: `Ares AI checks each prompt before it goes to ${ai.model}.`,
+  },
+  {
+    id: 'files',
+    title: 'Files and command output',
+    text: `Ares AI checks what ${ai.app} reads on this Mac.`,
+  },
+  { id: 'skills', title: 'Skills', text: 'What happens when a skill starts.' },
+  {
+    id: 'rules',
+    title: 'Your rules',
+    text: 'Rules for skills, commands, folders, services and other tools.',
+  },
+] as const;
 
-  useLayoutEffect(() => {
-    if (!section || !isLoaded) return;
-    const target = document.querySelector<HTMLElement>(`[data-section="${section}"]`);
-    target?.scrollIntoView({ block: 'center' });
-    target?.focus({ preventScroll: true });
-  }, [section, isLoaded]);
+const Box = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="quiet-box">
+    <strong>{title}</strong>
+    <p className="muted">{children}</p>
+  </div>
+);
+
+function shown<T>({ value, error }: Loaded<T>, problem: ReactNode, content: (value: T) => ReactNode) {
+  if (value !== undefined) return content(value);
+  return error === undefined ? <DetailLoading /> : problem;
+}
+
+function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares }) {
+  const { status, policy, skills } = ares;
+  const statusProblem = (
+    <LoadProblem title="Can’t load your settings" error={status.error ?? ''} onRetry={ares.retryStatus} />
+  );
+  switch (id) {
+    case 'prompts':
+      return shown(status, statusProblem, ({ blocking }) => (
+        <>
+          <SettingRow
+            title="Block prompts with sensitive data"
+            help="When this is off, Ares AI warns you, but the prompt is still sent."
+            checked={blocking}
+            onChange={ares.setBlocking}
+          />
+          <Box title="Not checked">Images, and files you attach with @.</Box>
+        </>
+      ));
+    case 'files':
+      return shown(status, statusProblem, ({ masking }) => (
+        <>
+          <SettingRow
+            title="Hide keys and passwords"
+            help={`${ai.model} sees a placeholder and not the value.`}
+            checked={masking}
+            onChange={ares.setMasking}
+          />
+          <Box title="Not hidden">
+            Personal data, output that is too large to check, the output of failed commands, and
+            instruction files such as CLAUDE.md.
+          </Box>
+        </>
+      ));
+    case 'skills':
+      return shown(skills, <SkillsProblem ares={ares} />, (value) => (
+        <>
+          <SettingRow
+            title="Check skills when they start"
+            help="When this is off, skills start without a check. You still see what was found."
+            checked={value.enabled}
+            onChange={ares.setSkillChecks}
+          />
+          <SkillMode skills={value} onMode={ares.setSkillMode} />
+        </>
+      ));
+    case 'rules':
+      return shown(policy, <PolicyProblem ares={ares} />, ({ enabled }) => (
+        <>
+          <SettingRow
+            title="Use my rules"
+            help="When this is off, nothing is asked about or blocked by your rules."
+            checked={enabled}
+            onChange={ares.setRules}
+          />
+          <Box title="Ares AI only makes things stricter">
+            Allowed still follows {ai.app}’s own permissions.
+          </Box>
+        </>
+      ));
+  }
+}
+
+interface Props {
+  ares: Ares;
+  nav: Nav;
+  isNarrow: boolean;
+  backLabel?: string;
+}
+
+export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
+  const { place, open, select, home } = nav;
+  const chosen = sections.find(({ id }) => id === place.item);
+  const section = chosen ?? (isNarrow ? undefined : sections[0]);
+  const detail = section && (
+    <DetailPane key={section.id} label={section.title}>
+      <h2 className="detail-title" data-heading="item" tabIndex={-1}>
+        {section.title}
+      </h2>
+      <p className="muted lead">{section.text}</p>
+      <Content id={section.id} ares={ares} />
+    </DetailPane>
+  );
+  if (isNarrow && detail) return detail;
 
   return (
     <>
-      <Protection ares={ares} hasBeam={isNarrow} />
-      <FlpCard>
-        <h2>What Claude may use</h2>
-        <p className="muted">
-          Ares AI only makes things stricter. Allowed still follows Claude Code’s own permissions.
-        </p>
-        {policy && (
-          <Setting
-            id="rules"
-            label="Use my rules"
-            help="When this is off, your rules for skills, commands, folders, services and tools ask about nothing and block nothing."
-            checked={policy.enabled}
-            onChange={ares.setRules}
-          />
-        )}
-        <div className="setting">
-          <p>How skills are checked is set on the Skills page.</p>
-          <FlpButton data-key="to-skills" onClick={() => nav.open({ page: 'skills' })}>
-            Open Skills
-          </FlpButton>
-        </div>
-      </FlpCard>
+      <ListPane nav={nav} title="Settings" isNarrow={isNarrow} hasTitle backLabel={backLabel}>
+        {isNarrow && <ProtectionCard ares={ares} onDetails={home} />}
+        <ul className="setting-links" role="list" aria-label="Settings">
+          {sections.map(({ id, title }) => (
+            <li key={id}>
+              <button
+                type="button"
+                className="row"
+                data-key={`setting:${id}`}
+                aria-current={id === section?.id ? 'true' : undefined}
+                onClick={() => (isNarrow ? open({ ...place, item: id }) : select(id))}
+              >
+                <span className="grow">{title}</span>
+                <Icon name="chevron" size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ListPane>
+      {detail}
     </>
   );
 }

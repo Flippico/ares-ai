@@ -2,9 +2,14 @@ import { FlpButton } from '@flippico/design-system/button';
 import { FlpModal } from '@flippico/design-system/modal';
 import { useRef, useState } from 'react';
 
+import type { FoundRow } from '../skills';
+import { SeverityBadge } from './SeverityBadge';
+
 interface DialogProps {
   title: string;
   lines: string[];
+  rows?: FoundRow[];
+  notes?: string[];
   confirm: string;
   disabled?: boolean;
   onConfirm: () => void;
@@ -14,17 +19,17 @@ interface DialogProps {
 
 // The dialog's buttons stay visible however long the text is.
 export function ConfirmDialog(props: DialogProps) {
-  const { title, lines, confirm, disabled = false, onConfirm, onClosed } = props;
+  const { title, lines, rows = [], notes = [], confirm, disabled = false, onConfirm, onClosed } = props;
   const [open, setOpen] = useState(true);
   const confirmed = useRef<() => void>(undefined);
+  const read = rows.map(({ severity = '', text, amount = '' }) => `${severity} ${text} ${amount}.`.trim());
 
   return (
     <FlpModal
       alert
       open={open}
-      size="s"
       label={title}
-      description={lines.join(' ')}
+      description={[...lines, ...read, ...notes].join(' ')}
       onFlpRequestClose={() => setOpen(false)}
       onFlpAfterHide={() => {
         onClosed();
@@ -35,6 +40,22 @@ export function ConfirmDialog(props: DialogProps) {
       <div className="confirm">
         {lines.map((line) => (
           <p key={line}>{line}</p>
+        ))}
+        {rows.length > 0 && (
+          <ul className="found-rows" role="list">
+            {rows.map(({ severity, text, amount }) => (
+              <li key={`${severity} ${text}`}>
+                {severity && <SeverityBadge severity={severity} />}
+                <span className="grow">{text}</span>
+                {amount && <span className="muted small">{amount}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {notes.map((note) => (
+          <p className="muted" key={note}>
+            {note}
+          </p>
         ))}
       </div>
       <FlpButton slot="footer" data-autofocus="" onClick={() => setOpen(false)}>
@@ -57,11 +78,12 @@ export function ConfirmDialog(props: DialogProps) {
 
 interface Props extends Omit<DialogProps, 'onClosed'> {
   label: string;
-  size?: 's' | 'm';
+  size?: 's' | 'm' | 'l';
+  variant?: 'default' | 'primary';
 }
 
 // A button that asks in a dialog first.
-export function Confirm({ label, size = 'm', ...dialog }: Props) {
+export function Confirm({ label, size = 'm', variant = 'default', ...dialog }: Props) {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLElementTagNameMap['flp-button']>(null);
 
@@ -70,6 +92,7 @@ export function Confirm({ label, size = 'm', ...dialog }: Props) {
       <FlpButton
         ref={trigger}
         size={size}
+        variant={variant}
         disabled={dialog.disabled ?? false}
         aria-haspopup="dialog"
         onClick={() => {

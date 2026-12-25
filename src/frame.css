@@ -41,14 +41,17 @@
 }
 
 .page-pane {
-  padding-top: 0;
+  padding-inline: 3rem;
 }
 
-.page-pane .view {
+.page-pane > :is(article, .check) {
   max-width: 48rem;
+  overflow-wrap: anywhere;
 }
 
 .page-head {
+  position: absolute;
+  inset: 0 2.5rem auto;
   display: flex;
   align-items: center;
   height: 3.25rem;
@@ -320,6 +323,10 @@
   width: 15rem;
 }
 
+[data-narrow='true'] .list-pane > .protection {
+  margin: 0.25rem 0.5rem 0.5rem;
+}
+
 /* A page with nothing on it yet */
 .empty-page {
   display: grid;
@@ -328,11 +335,6 @@
 
 [data-narrow='true'] .empty-page {
   padding-block: 0;
-}
-
-.empty-page .page-head {
-  position: absolute;
-  inset: 0 2rem auto;
 }
 
 .empty-text {

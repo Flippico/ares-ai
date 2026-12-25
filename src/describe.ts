@@ -1,8 +1,6 @@
 import type { Alert } from './api';
 import { skillReasonText } from './rules';
 
-export const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
 export const isUnchecked = ({ action, findings }: Alert) =>
   action === 'exposed' && findings.length === 0;
 
@@ -12,6 +10,9 @@ export function splitPath(path: string) {
   if (slash < 0 || !file) return { file: path, folder: '' };
   return { file, folder: path.slice(0, slash) || '/' };
 }
+
+// The home folder as ~.
+export const shortPath = (path: string) => path.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
 
 export const readable = (name: string) => name.replaceAll('_', ' ').trim() || name;
 

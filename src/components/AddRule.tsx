@@ -8,7 +8,7 @@ import type { Choice, Target } from '../api';
 import { choices } from './ChoiceControl';
 import type { Choose } from './ChoiceControl';
 
-export type AddedKind = 'command' | 'path' | 'skill';
+export type AddedKind = 'command' | 'path';
 
 export const addFields: Record<AddedKind, { title: string; label: string; help: string; when: string }> = {
   command: {
@@ -22,12 +22,6 @@ export const addFields: Record<AddedKind, { title: string; label: string; help: 
     label: 'Folder or file',
     help: 'For example ~/.ssh or ~/Documents/taxes.pdf.',
     when: 'When Claude opens or changes it',
-  },
-  skill: {
-    title: 'Add a skill',
-    label: 'Skill name',
-    help: 'For example deploy.',
-    when: 'When Claude starts it',
   },
 };
 
@@ -73,7 +67,6 @@ export function AddRule({ kind, onAdd, onClosed }: Props) {
       <FlpModal
         open={open}
         label={title}
-        className="add-rule"
         onFlpRequestClose={() => setOpen(false)}
         onFlpAfterHide={() => onClosed(added.current)}
       >

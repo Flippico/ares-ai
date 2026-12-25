@@ -1,7 +1,7 @@
 import { alertText } from './alertText';
 import type { IconName } from './alertText';
 import type { Alert, Skills, SkillSummary } from './api';
-import { isSerious, needsLook, visible } from './skills';
+import { isHeld, isSerious, needsLook, skillIcon, visible } from './skills';
 
 export interface Item {
   id: string;
@@ -60,10 +60,10 @@ export function activityOf(alerts: Alert[], skills: Skills | undefined, isChecki
     (needsUser(alert) ? needs : history).push(item);
   }
   for (const skill of looks) {
-    const isBlocked = isChecking && (skill.worst === 'critical' || (skills?.mode === 'block' && !skills.quiet));
+    const isBlocked = skills !== undefined && isHeld(skill, skills, isChecking);
     needs.push({
       id: skillKey(skill.id),
-      icon: skill.worst === 'critical' ? 'stop' : isSerious(skill) ? 'stop-outline' : 'warning-outline',
+      icon: skillIcon(skill),
       ...skillText(skill, isBlocked),
       // Two skills can share a name, and an alert doesn't say which one it was about.
       at: names.get(skill.name) === 1 ? lastAlert.get(skill.name) : undefined,

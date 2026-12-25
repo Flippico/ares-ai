@@ -3,6 +3,7 @@ import './app.css';
 import './frame.css';
 import './lists.css';
 import './overview.css';
+import './pages.css';
 
 import { FlpBrand } from '@flippico/design-system/brand';
 import { StrictMode, useSyncExternalStore } from 'react';
