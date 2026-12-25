@@ -209,7 +209,8 @@ fn macs(phase: &Phase) -> Vec<MacView> {
         return Vec::new();
     };
     let macs = names.iter().cloned().enumerate();
-    macs.map(|(number, name)| MacView { number, name }).collect()
+    macs.map(|(number, name)| MacView { number, name })
+        .collect()
 }
 
 fn milliseconds(seconds: i64) -> i64 {

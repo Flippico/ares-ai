@@ -86,7 +86,10 @@ pub fn remove_mac(accounts: State<'_, Accounts>, number: usize) -> Result<Accoun
 }
 
 #[tauri::command(async)]
-pub fn sign_out(accounts: State<'_, Accounts>, even_offline: bool) -> Result<SignOutResult, String> {
+pub fn sign_out(
+    accounts: State<'_, Accounts>,
+    even_offline: bool,
+) -> Result<SignOutResult, String> {
     let service = service(&accounts)?;
     let outcome = service.account.sign_out(even_offline).map_err(text)?;
     if outcome != SignOutOutcome::NotReached {

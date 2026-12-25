@@ -118,7 +118,10 @@ impl Answers {
                     .decode(body["publicKey"].as_str().unwrap())
                     .unwrap();
                 self.public_key = Some(key.try_into().unwrap());
-                (200, json!({ "id": MAC, "name": "x" }).to_string().into_bytes())
+                (
+                    200,
+                    json!({ "id": MAC, "name": "x" }).to_string().into_bytes(),
+                )
             }
             "POST /v1/device-auth/challenge" => (200, br#"{"challenge":"c-1"}"#.to_vec()),
             "POST /v1/device-auth/token" if !self.has_signed(&body) => refusal(401, "unauthorized"),
