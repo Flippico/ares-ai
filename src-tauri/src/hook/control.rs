@@ -5,9 +5,10 @@ use ares_license::{Feature, Permit};
 use ares_policy::{Choice, Commands, Decision, Target, TargetKind};
 use serde_json::{Value, json};
 
-use super::call::{Call, Subject, without_secrets};
+use super::call::{Call, Subject, shorter_services, without_secrets};
 use super::report::Reporter;
 use crate::alerts::Action;
+use crate::apps::AppId;
 use crate::policy::{self, Places};
 use crate::skills::{Level, Start};
 use crate::usage::{self, Use};
@@ -212,7 +213,14 @@ fn decide(call: &Call, places: &Places) -> Option<Decision> {
         }
         Subject::Service(server, origin) => {
             let is_new = || !usage::is_known(&places.data, &service(call, server, origin));
-            rules.service(tool, server, is_new)
+            let found = rules.service(tool, server, is_new);
+            if call.app != AppId::Copilot {
+                return found;
+            }
+            let others = shorter_services(server);
+            let others = others.filter_map(|server| rules.service("", server, || false));
+            let all = found.into_iter().chain(others);
+            all.min_by_key(|decision| Reverse(decision.choice))
         }
         Subject::Other => rules.tool(tool),
     }

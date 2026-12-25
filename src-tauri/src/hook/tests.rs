@@ -11,6 +11,7 @@ use crate::alerts::{Alert, SourceKind};
 use crate::policy;
 
 mod codex;
+mod copilot;
 mod gemini;
 mod independent;
 mod kimi;

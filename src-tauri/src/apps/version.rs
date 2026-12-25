@@ -11,7 +11,8 @@ use serde_json::Value;
 
 use super::AppId;
 
-const PACKAGES: [&str; 5] = [
+const PACKAGES: [&str; 6] = [
+    "@github/copilot",
     "@openai/codex",
     "@moonshot-ai/kimi-code",
     "@google/gemini-cli",
@@ -20,6 +21,8 @@ const PACKAGES: [&str; 5] = [
 ];
 const MAX_WAIT: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_millis(20);
+/// Another company has a program with the same name, which does not say this.
+const COPILOT: &str = "GitHub Copilot";
 
 type Known = HashMap<(PathBuf, Option<SystemTime>), Option<Version>>;
 
@@ -37,6 +40,7 @@ impl Version {
     fn parse(text: &str) -> Option<Self> {
         let is_other = |c: char| !c.is_ascii_digit() && c != '.';
         text.split(is_other).find_map(|word| {
+            let word = word.trim_matches('.');
             let mut numbers = word.split('.').map(|number| number.parse().ok());
             let version = [numbers.next()??, numbers.next()??, numbers.next()??];
             numbers.next().is_none().then_some(Self(version))
@@ -53,7 +57,8 @@ impl fmt::Display for Version {
 
 /// The oldest version that Ares AI supports: the source code of an older one was not checked, and
 /// it could refuse its own settings because of our hooks. Kimi Code says with every call which
-/// agent it is from since 2.11.0. That shows that it can replace an output.
+/// agent it is from since 2.11.0. That shows that it can replace an output. Copilot CLI 1.0.78 is
+/// the first one that is known to let a hook change a prompt.
 pub fn oldest(app: AppId) -> Option<Version> {
     match app {
         AppId::Claude => None,
@@ -61,6 +66,7 @@ pub fn oldest(app: AppId) -> Option<Version> {
         AppId::Kimi => Some(Version([2, 11, 0])),
         AppId::Gemini => Some(Version([0, 70, 0])),
         AppId::Opencode => Some(Version([2, 2, 7])),
+        AppId::Copilot => Some(Version([1, 0, 78])),
     }
 }
 
@@ -69,17 +75,22 @@ pub fn installed(app: AppId, folders: &[PathBuf]) -> Option<Program> {
     oldest(app)?;
     let places = folders.iter().map(|folder| folder.join(app.id()));
     let programs = places.filter(|place| place.is_file()).filter_map(|place| {
-        let version = version_of(&place)?;
+        let version = version_of(app, &place)?;
         Some(Program { version, place })
     });
     programs.min_by_key(|program| program.version)
 }
 
-fn version_of(place: &Path) -> Option<Version> {
+fn version_of(app: AppId, place: &Path) -> Option<Version> {
     let real = fs::canonicalize(place).ok()?;
+    if app == AppId::Copilot {
+        // It can update itself without a change to its package, so only the program knows.
+        let package = from_package(&real).filter(|version| Some(*version) >= oldest(app));
+        return package.or_else(|| ask(&real, COPILOT));
+    }
     from_package(&real)
         .or_else(|| from_homebrew(&real))
-        .or_else(|| ask(&real))
+        .or_else(|| ask(&real, ""))
 }
 
 fn from_package(program: &Path) -> Option<Version> {
@@ -99,17 +110,17 @@ fn from_homebrew(program: &Path) -> Option<Version> {
     Version::parse(parts.nth(1)?)
 }
 
-/// Asks the program itself, once for each file.
-fn ask(program: &Path) -> Option<Version> {
+/// Asks the program itself, once for each file. Its answer has to contain `name`.
+fn ask(program: &Path, name: &str) -> Option<Version> {
     static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
     let changed = fs::metadata(program).and_then(|metadata| metadata.modified());
     let key = (program.to_owned(), changed.ok());
     let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
     let known = known.get_or_insert_default();
-    *known.entry(key).or_insert_with(|| run(program))
+    *known.entry(key).or_insert_with(|| run(program, name))
 }
 
-fn run(program: &Path) -> Option<Version> {
+fn run(program: &Path, name: &str) -> Option<Version> {
     let mut command = Command::new(program);
     command.arg("--version").stdin(Stdio::null());
     command.stdout(Stdio::piped()).stderr(Stdio::null());
@@ -124,7 +135,8 @@ fn run(program: &Path) -> Option<Version> {
         thread::sleep(PAUSE);
     }
     let output = child.wait_with_output().ok()?;
-    Version::parse(&String::from_utf8_lossy(&output.stdout))
+    let answer = String::from_utf8_lossy(&output.stdout);
+    Version::parse(&answer).filter(|_| answer.contains(name))
 }
 
 #[cfg(test)]
@@ -147,6 +159,7 @@ mod tests {
             ("0.28.1\n", Some([0, 28, 1])),
             ("codex-cli 0.177.3", Some([0, 177, 3])),
             ("v2.11.0-beta.1", Some([2, 11, 0])),
+            ("GitHub Copilot CLI 1.0.129.\nRun x", Some([1, 0, 129])),
             ("1.2", None),
             ("1.2.3.4", None),
             ("", None),
@@ -165,6 +178,32 @@ mod tests {
         write(&dir.path().join("bin/opencode"), "exit 1");
         let found = installed(AppId::Opencode, &[dir.path().join("bin")]);
         assert!(found.unwrap().version < oldest(AppId::Opencode).unwrap());
+    }
+
+    #[test]
+    fn knows_the_copilot_of_github() {
+        let dir = tempdir().unwrap();
+        let folder = |name: &str| dir.path().join(name);
+        let find = |name: &str| {
+            let found = installed(AppId::Copilot, &[folder(name)]);
+            found.map(|program| program.version)
+        };
+        let other = "#!/bin/sh\necho copilot version: v1.34.0\n";
+        write(&folder("other/copilot"), other);
+        assert_eq!(find("other"), None);
+        let own = "#!/bin/sh\necho GitHub Copilot CLI 1.0.129.\n";
+        write(&folder("own/copilot"), own);
+        assert_eq!(find("own"), Some(Version([1, 0, 129])));
+
+        for (name, version, expected) in [
+            ("new", "1.0.100", [1, 0, 100]),
+            ("updated", "1.0.60", [1, 0, 129]),
+        ] {
+            let package = format!(r#"{{ "name": "@github/copilot", "version": "{version}" }}"#);
+            write(&folder(name).join("package.json"), &package);
+            write(&folder(name).join("copilot"), own);
+            assert_eq!(find(name), Some(Version(expected)));
+        }
     }
 
     #[test]

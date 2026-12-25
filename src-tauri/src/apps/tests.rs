@@ -48,7 +48,7 @@ impl Mac {
 fn turns_each_app_on_and_off() {
     for app in AppId::ALL {
         let mac = Mac::new();
-        if app == AppId::Opencode {
+        if matches!(app, AppId::Opencode | AppId::Copilot) {
             mac.install(app);
             assert_eq!(mac.state(app), Protection::On);
             uninstall(app, &mac.places).unwrap();
@@ -278,12 +278,47 @@ fn changes_several_apps_and_keeps_going_after_an_error() {
         None,
         Some(ErrorKind::Comments),
         None,
+        None,
     ];
     assert_eq!(errors.collect::<Vec<_>>(), expected);
     assert!(!apps[1].error.as_deref().unwrap().contains("secret"));
     assert!(apps[3].error.as_deref().unwrap().contains("has comments"));
     assert_eq!(apps[2].protection, Protection::On);
     assert_eq!(apps[3].protection, Protection::Off);
+}
+
+#[test]
+fn says_which_copilot_is_here_and_who_turned_hooks_off() {
+    let mac = Mac::new();
+    let app = AppId::Copilot;
+    mac.install(app);
+    let shown = || serde_json::to_value(&list(&mac.places, &mac.exe)[5]).unwrap();
+    let before = shown();
+    assert_eq!(before["protection"], "on");
+    assert_eq!(before["products"], json!([]));
+    assert_eq!(before["settingsFile"], "~/.copilot/hooks/ares-ai.json");
+
+    let vs_code = mac.places.applications[0].join(VS_CODE[0]);
+    fs::create_dir_all(vs_code).unwrap();
+    assert_eq!(shown()["products"], json!(["vscode"]));
+    let program = mac.places.programs[0].join("copilot");
+    fs::create_dir(&mac.places.programs[0]).unwrap();
+    fs::write(&program, "#!/bin/sh\necho GitHub Copilot CLI 1.0.129.\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(shown()["products"], json!(["cli", "vscode"]));
+    assert_eq!(shown()["version"], "1.0.129");
+
+    let settings = mac.places.copilot.join("settings.json");
+    fs::write(&settings, r#"{ "disableAllHooks": true }"#).unwrap();
+    assert_eq!(shown()["hooksDisabled"], true);
+    assert_eq!(shown()["hooksManaged"], false);
+    fs::remove_file(settings).unwrap();
+    let managed = &mac.places.managed_copilot;
+    fs::create_dir(managed).unwrap();
+    let only_managed = r#"{ "allowManagedHooksOnly": true }"#;
+    fs::write(managed.join("managed-settings.json"), only_managed).unwrap();
+    assert_eq!(shown()["hooksDisabled"], true);
+    assert_eq!(shown()["hooksManaged"], true);
 }
 
 #[test]
@@ -320,6 +355,7 @@ fn knows_what_each_app_means_for_protection() {
         Some(Standing::Working),
         Some(Standing::Damaged),
         Some(Standing::Off),
+        Some(Standing::Off),
     ];
     assert_eq!(standings(), expected);
 
@@ -344,6 +380,8 @@ fn serialises_for_the_frontend() {
         "found": true,
         "protection": "needs-approval",
         "hooksDisabled": false,
+        "hooksManaged": false,
+        "products": [],
         "error": null,
         "errorKind": null,
         "can": {

@@ -67,6 +67,7 @@ const BUILT_IN_KIMI: [&str; 8] = [
 ];
 
 const BUILT_IN_OPENCODE: [&str; 2] = ["opencode", "report"];
+const BUILT_IN_COPILOT: [&str; 2] = ["customize-cloud-agent", "discover-resources"];
 const BUILT_IN_GEMINI: [&str; 2] = ["antigravity-support", "skill-creator"];
 
 pub fn resolve(places: &Places, start: &Start) -> Resolved {
@@ -113,6 +114,12 @@ fn levels(places: &Places, start: &Start) -> [Vec<Found>; 2] {
         let all = folders.flat_map(|folder| find::of_project(&app, folder));
         return [all.chain(personal).collect(), Vec::new()];
     }
+    if start.app == AppId::Copilot {
+        // It also reads the folders above, up to the repository.
+        let folders = folders.iter();
+        let all = folders.flat_map(|folder| find::of_project(&app, folder));
+        return [all.collect(), personal];
+    }
     let mut folders = folders.iter().map(PathBuf::as_path);
     let repository = folders.find(|folder| folder.join(".git").exists());
     let project = match start.app {
@@ -148,6 +155,7 @@ fn for_other(places: &Places, start: &Start) -> Resolved {
     let all_built_in: &[&str] = match start.app {
         AppId::Gemini => &BUILT_IN_GEMINI,
         AppId::Opencode => &BUILT_IN_OPENCODE,
+        AppId::Copilot => &BUILT_IN_COPILOT,
         _ => &BUILT_IN_KIMI,
     };
     match all_built_in.contains(&built_in) {

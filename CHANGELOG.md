@@ -7,6 +7,8 @@
 - Protects Kimi Code: prompts, your rules, skills that Kimi starts, and credentials in the first 2,000 characters of an output, which is all that Kimi Code shows to a hook.
 - Protects Gemini CLI in the folders that you trust there: prompts, output, your rules, and skills that Gemini starts.
 - Protects opencode 2 with a plugin: prompts, output, your rules and skills. It can ask you about a call.
+- Protects GitHub Copilot, in Copilot CLI and in the Copilot harness of VS Code, with one file of its own: prompts, output, your rules and skills. It can ask you about a call. If Ares AI is missing or fails, Copilot keeps working.
+- Shows which of the two Copilot products is on this Mac, and when your company or your settings turn its hooks off.
 - Codex, Kimi Code and Gemini CLI can't ask you about a call. Where your rules say to ask, the call is blocked, and the message says that you can allow it in Ares AI.
 - Shows when a coding tool is too old to be protected, and what doesn't work in each one.
 - A rule for a skill now covers it under all its names, such as with and without the name of its plugin.
@@ -25,7 +27,7 @@
 - When another agent says that you approved something, the agent that reads it is told that only you can approve.
 - A stopped message with a dangerous order, hidden characters or a faked origin stays in Activity until you mark it as done. An agent that tries again adds no second entry. A credential in a message that arrived stays there too, because an agent has seen it.
 - Alerts for these messages say who wrote to whom and what was found, never the text. A message from another agent is no longer called your prompt. The check has its own setting, on by default.
-- Codex encrypts most messages between its agents, so Ares AI often can't read them there. Reports from the background don't reach Ares AI in Kimi Code and opencode.
+- Codex encrypts most messages between its agents, so Ares AI often can't read them there. Reports from the background don't reach Ares AI in Kimi Code, opencode and GitHub Copilot.
 - Messages between agents have their own alerts, a row in the overview and a switch in Settings. The app says where a tool doesn't let Ares AI check them.
 - The first start lets you choose the tools to protect. Turning protection on again brings back the tools that were protected before.
 

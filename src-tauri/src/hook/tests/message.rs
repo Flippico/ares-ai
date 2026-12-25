@@ -288,6 +288,8 @@ fn every_tool_stops_a_token_in_every_field() {
         ),
         (AppId::Gemini, "invoke_agent", json!({ "prompt": token })),
         (AppId::Opencode, "subagent", json!({ "prompt": token })),
+        (AppId::Copilot, "Agent", json!({ "prompt": token })),
+        (AppId::Copilot, "write_agent", json!({ "message": token })),
     ] {
         let dir = tempdir().unwrap();
         let output = answer(app, &before(tool, input), dir.path());

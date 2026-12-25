@@ -8,6 +8,12 @@ pub const AFTER_FAILURE: &str = "PostToolUseFailure";
 
 pub const ALL: [&str; 5] = [PROMPT, TYPED_SKILL, BEFORE_TOOL, AFTER_TOOL, AFTER_FAILURE];
 
+/// With this name, Copilot sends what the model will read, and takes a replacement.
+pub const COPILOT_PROMPT: &str = "userPromptTransformed";
+
+/// With the names of Claude Code, Copilot also uses its format.
+pub const COPILOT: [&str; 4] = [BEFORE_TOOL, AFTER_TOOL, AFTER_FAILURE, COPILOT_PROMPT];
+
 const IN_GEMINI: [(&str, &str); 3] = [
     ("BeforeAgent", PROMPT),
     ("BeforeTool", BEFORE_TOOL),

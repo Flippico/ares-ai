@@ -1,6 +1,7 @@
 mod abilities;
 mod codex;
 mod command;
+mod copilot;
 mod edit;
 mod kimi;
 mod opencode;
@@ -24,6 +25,10 @@ pub use settings::{read, update};
 use version::Version;
 
 const TIMEOUT_SECONDS: i64 = 10;
+const VS_CODE: [&str; 2] = [
+    "Visual Studio Code.app",
+    "Visual Studio Code - Insiders.app",
+];
 
 /// A coding tool that Ares AI protects. In the interface it is an app, because a tool is what
 /// the AI calls.
@@ -37,6 +42,7 @@ pub enum AppId {
     Kimi,
     Gemini,
     Opencode,
+    Copilot,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -137,6 +143,10 @@ pub struct App {
     found: bool,
     protection: Protection,
     hooks_disabled: bool,
+    /// The company of the user allows no other hooks, so only it can change that.
+    hooks_managed: bool,
+    /// The products on this Mac that read the same settings, where there are several.
+    products: Vec<&'static str>,
     error: Option<String>,
     error_kind: Option<ErrorKind>,
     can: Abilities,
@@ -165,6 +175,8 @@ impl App {
             found: id.folder(places).is_dir(),
             protection,
             hooks_disabled,
+            hooks_managed: id == AppId::Copilot && copilot::is_managed(&places.managed_copilot),
+            products: id.products(places, program.is_some()),
             error: None,
             error_kind: None,
             can: id.abilities(),
@@ -216,12 +228,13 @@ impl App {
 }
 
 impl AppId {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Claude,
         Self::Codex,
         Self::Kimi,
         Self::Gemini,
         Self::Opencode,
+        Self::Copilot,
     ];
 
     pub fn id(self) -> &'static str {
@@ -231,6 +244,7 @@ impl AppId {
             Self::Kimi => "kimi",
             Self::Gemini => "gemini",
             Self::Opencode => "opencode",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -245,6 +259,7 @@ impl AppId {
             Self::Kimi => "Kimi Code",
             Self::Gemini => "Gemini CLI",
             Self::Opencode => "opencode",
+            Self::Copilot => "GitHub Copilot",
         }
     }
 
@@ -256,6 +271,7 @@ impl AppId {
             Self::Kimi => "Kimi",
             Self::Gemini => "Gemini",
             Self::Opencode => "opencode",
+            Self::Copilot => "Copilot",
         }
     }
 
@@ -272,7 +288,7 @@ impl AppId {
         match self {
             Self::Claude | Self::Codex | Self::Gemini => true,
             Self::Kimi => event == events::PROMPT,
-            Self::Opencode => false,
+            Self::Opencode | Self::Copilot => false,
         }
     }
 
@@ -284,6 +300,7 @@ impl AppId {
             Self::Kimi => &[".kimi-code/skills"],
             Self::Gemini => &[".gemini/skills"],
             Self::Opencode => &[".opencode/skills", ".opencode/skill", ".claude/skills"],
+            Self::Copilot => &[".github/skills", ".claude/skills"],
         }
     }
 
@@ -317,6 +334,7 @@ impl AppId {
                 events::AFTER_FAILURE,
             ],
             Self::Gemini => &events::GEMINI,
+            Self::Copilot => &events::COPILOT,
             // Its plugin decides.
             Self::Opencode => &[],
         }
@@ -337,6 +355,7 @@ impl AppId {
             Self::Kimi => &places.kimi,
             Self::Gemini => &places.gemini,
             Self::Opencode => &places.opencode,
+            Self::Copilot => &places.copilot,
         }
     }
 
@@ -346,6 +365,7 @@ impl AppId {
             Self::Codex => "hooks.json",
             Self::Kimi => "config.toml",
             Self::Opencode => "plugins/ares-ai.js",
+            Self::Copilot => "hooks/ares-ai.json",
         }
     }
 
@@ -356,6 +376,7 @@ impl AppId {
             Self::Codex => &["hooks.json", "config.toml"],
             Self::Kimi => &["config.toml"],
             Self::Opencode => &["plugins/ares-ai.js", "opencode.json", "opencode.jsonc"],
+            Self::Copilot => &["hooks/ares-ai.json", "settings.json"],
         }
     }
 
@@ -367,7 +388,23 @@ impl AppId {
             Self::Codex => &["**/.codex/config.toml"],
             Self::Gemini => &["**/.gemini/settings.json"],
             Self::Opencode => &["**/opencode.json", "**/opencode.jsonc"],
+            Self::Copilot => &[
+                "**/.github/copilot/settings.json",
+                "**/.github/copilot/settings.local.json",
+            ],
         }
+    }
+
+    /// VS Code has Copilot built in. That it is on this Mac does not say that someone uses it.
+    fn products(self, places: &Places, has_program: bool) -> Vec<&'static str> {
+        if self != Self::Copilot {
+            return Vec::new();
+        }
+        let mut folders = places.applications.iter();
+        let has_window = folders.any(|folder| VS_CODE.iter().any(|app| folder.join(app).is_dir()));
+        let products = [("cli", has_program), ("vscode", has_window)].into_iter();
+        let products = products.filter(|(_, is_here)| *is_here);
+        products.map(|(product, _)| product).collect()
     }
 
     fn settings_path(self, places: &Places) -> PathBuf {
@@ -447,6 +484,13 @@ fn inspect_settings(app: AppId, places: &Places, exe: &Path) -> Result<State, Er
             hooks_disabled: opencode::is_disabled(&places.opencode),
         });
     }
+    if app == AppId::Copilot {
+        let is_managed = copilot::is_managed(&places.managed_copilot);
+        return Ok(State {
+            protection: copilot::protection(&path, exe)?,
+            hooks_disabled: is_managed || copilot::is_disabled(&places.copilot),
+        });
+    }
     let settings = settings::read(&path)?;
     let protection = protection(&edit::installed(&settings, app)?, exe);
     Ok(match app {
@@ -487,6 +531,7 @@ pub fn install(app: AppId, places: &Places, exe: &Path) -> Result<(), Error> {
     match app {
         AppId::Kimi => kimi::install(&path, &command),
         AppId::Opencode => opencode::install(&path, exe),
+        AppId::Copilot => copilot::install(&path, &command),
         _ => settings::update(&path, |settings| edit::install(settings, app, &command)),
     }
 }
@@ -496,6 +541,7 @@ pub fn uninstall(app: AppId, places: &Places) -> Result<(), Error> {
     match app {
         AppId::Kimi => kimi::uninstall(&path),
         AppId::Opencode => opencode::uninstall(&path),
+        AppId::Copilot => copilot::uninstall(&path),
         _ => settings::update(&path, |settings| edit::uninstall(settings, app)),
     }
 }

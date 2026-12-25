@@ -88,11 +88,26 @@ impl AppId {
                 check_messages: Ability::Partly,
                 ..EVERYTHING
             },
+            Self::Copilot => Abilities {
+                // A prompt is replaced, not stopped, and a warning is not shown there.
+                check_prompts: Ability::Partly,
+                // The name of a tool does not say where the name of its service ends.
+                follow_rules: Ability::Partly,
+                // Without someone to answer, Copilot blocks the call.
+                ask: Ability::Partly,
+                // Not for a call that ran out of time, and only text.
+                hide_output: Ability::Partly,
+                hide_failed_output: Ability::No,
+                check_skills: Ability::Partly,
+                // Not for a report from the background.
+                check_messages: Ability::Partly,
+                ..EVERYTHING
+            },
         }
     }
 
     pub fn can_ask(self) -> bool {
-        self.abilities().ask == Ability::Yes
+        self.abilities().ask != Ability::No
     }
 
     /// Short codes for limits that the interface shows next to "on".
@@ -106,6 +121,15 @@ impl AppId {
                 "warnings-only-in-ares",
                 "no-background-output",
                 "stops-silently-without-license",
+            ],
+            Self::Copilot => &[
+                "warnings-only-in-ares",
+                "stops-silently-without-license",
+                "questions-blocked-in-autopilot",
+                "service-names-unclear",
+                "not-in-local-harness",
+                "not-in-cloud-agent",
+                "not-in-sandbox",
             ],
         }
     }

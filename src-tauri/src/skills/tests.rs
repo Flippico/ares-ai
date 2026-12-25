@@ -389,6 +389,35 @@ fn opencode_also_reads_the_skills_of_claude_code() {
 }
 
 #[test]
+fn finds_the_skills_of_copilot() {
+    let mac = Mac::new();
+    mac.skill(".copilot/skills/mine");
+    mac.skill(".agents/skills/shared");
+    mac.skill("shop/.github/skills/mine");
+    mac.skill("shop/.claude/skills/theirs");
+    mac.scan();
+    let listed = mac.list();
+    assert_eq!(listed.len(), 4);
+    let theirs = listed.iter().find(|skill| skill.name == "theirs").unwrap();
+    let theirs = serde_json::to_value(theirs).unwrap();
+    assert_eq!(theirs["source"]["apps"], json!(["claude", "copilot"]));
+
+    let place = |cwd: &str, name: &str| {
+        let cwd = mac.path(cwd);
+        match resolve(&mac.places, &start(AppId::Copilot, &cwd, name)) {
+            Resolved::One(skill) => Some(skill.place),
+            _ => None,
+        }
+    };
+    let in_shop = Some(mac.path("shop/.github/skills/mine"));
+    assert_eq!(place("shop/src", "mine"), in_shop);
+    let personal = Some(mac.path(".copilot/skills/mine"));
+    assert_eq!(place("other", "mine"), personal);
+    let shared = Some(mac.path(".agents/skills/shared"));
+    assert_eq!(place("shop", "shared"), shared);
+}
+
+#[test]
 fn a_change_ends_an_approval() {
     let mac = Mac::new();
     mac.skill(".claude/skills/mine");

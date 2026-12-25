@@ -42,6 +42,10 @@ pub fn opencode_dir() -> Option<PathBuf> {
     }
 }
 
+pub fn copilot_dir() -> Option<PathBuf> {
+    dir_from("COPILOT_HOME", ".copilot")
+}
+
 /// An app that starts from Finder has a short search path, so the usual places are added.
 pub fn program_folders() -> Option<Vec<PathBuf>> {
     let home = std::env::home_dir()?;

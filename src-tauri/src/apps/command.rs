@@ -6,6 +6,8 @@ const EXE_NAME: &str = "ares-ai";
 const GUARD: &str = "test ! -x ";
 const OR: &str = " || ";
 const HOOK_ARG: &str = " hook";
+/// For an app that takes a failed command as a no.
+const NEVER_FAILS: &str = " 2>/dev/null || true";
 
 /// Does nothing when the app is gone, so a deleted Ares AI never disturbs the other app.
 /// Codex ties an approval to this text, so it must stay the same.
@@ -18,6 +20,7 @@ pub fn build(exe: &str, app: AppId) -> String {
 fn argument(app: AppId) -> String {
     match app {
         AppId::Claude => HOOK_ARG.to_owned(),
+        AppId::Copilot => format!("{HOOK_ARG} {}{NEVER_FAILS}", app.id()),
         _ => format!("{HOOK_ARG} {}", app.id()),
     }
 }
@@ -48,6 +51,8 @@ mod tests {
         let exe = "/Applications/Ares AI.app/Contents/MacOS/ares-ai";
         assert_eq!(build(exe, AppId::Claude), expected);
         assert_eq!(build(exe, AppId::Codex), format!("{expected} codex"));
+        let copilot = format!("{expected} copilot 2>/dev/null || true");
+        assert_eq!(build(exe, AppId::Copilot), copilot);
     }
 
     #[test]

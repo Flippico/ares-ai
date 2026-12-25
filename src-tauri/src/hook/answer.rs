@@ -12,6 +12,7 @@ pub fn for_app(app: AppId, event: &str, answer: Value) -> Option<Value> {
         AppId::Codex => Some(for_codex(answer)),
         AppId::Kimi => for_kimi(event, &answer),
         AppId::Gemini => Some(for_gemini(answer)),
+        AppId::Copilot => for_copilot(event, answer),
     }
 }
 
@@ -97,6 +98,34 @@ fn for_kimi(event: &str, answer: &Value) -> Option<Value> {
     }
     let message = message.filter(|_| event == events::PROMPT)?;
     Some(json!({ "message": message }))
+}
+
+/// Copilot shows no messages. The older harness in VS Code runs the same hooks, and reads a
+/// decision only in the format of Claude Code, so that one is there twice.
+fn for_copilot(event: &str, mut answer: Value) -> Option<Value> {
+    let mut specific = answer["hookSpecificOutput"].take();
+    if event == events::PROMPT {
+        let reason = block_reason(&answer, &specific)?;
+        let prompt = format!("{reason} {}", notice::REPLACES_PROMPT);
+        return Some(json!({ "modifiedTransformedPrompt": prompt }));
+    }
+    if let Some(decision) = specific.get("permissionDecision") {
+        return Some(json!({
+            "permissionDecision": decision,
+            "permissionDecisionReason": specific["permissionDecisionReason"],
+            "hookSpecificOutput": specific
+        }));
+    }
+    let mut fields = Map::new();
+    if let Some(output) = specific.get_mut("updatedToolOutput") {
+        let output = text(output.take());
+        let result = json!({ "resultType": "success", "textResultForLlm": output });
+        fields.insert("modifiedResult".to_owned(), result);
+    }
+    if let Some(context) = specific.get("additionalContext") {
+        fields.insert("additionalContext".to_owned(), context.clone());
+    }
+    (!fields.is_empty()).then_some(Value::Object(fields))
 }
 
 fn block_reason<'a>(answer: &'a Value, specific: &'a Value) -> Option<&'a str> {

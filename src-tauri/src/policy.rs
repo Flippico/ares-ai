@@ -12,6 +12,7 @@ use crate::{config, files, paths};
 const FILE: &str = "policy.json";
 const MAX_RULES: usize = 500;
 const MANAGED_FOLDER: &str = "/Library/Application Support/ClaudeCode";
+const MANAGED_COPILOT: &str = "/Library/Application Support/GitHubCopilot";
 const KEY_FOLDERS: [&str; 4] = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.kube"];
 /// The settings of a project can turn hooks off, so they are protected in every folder.
 const PROJECT_SETTINGS: &str = "**/.claude/settings.json";
@@ -44,11 +45,15 @@ pub struct Places {
     pub kimi: PathBuf,
     pub gemini: PathBuf,
     pub opencode: PathBuf,
+    pub copilot: PathBuf,
     pub data: PathBuf,
     /// Where a company installs settings and skills.
     pub managed: PathBuf,
+    pub managed_copilot: PathBuf,
     /// The folders where the programs of the apps can be.
     pub programs: Vec<PathBuf>,
+    /// The folders for apps with a window.
+    pub applications: Vec<PathBuf>,
 }
 
 /// A choice of the user, which can also replace the one of a starting rule.
@@ -65,15 +70,19 @@ struct BuiltIn {
 
 impl Places {
     pub fn current(data: &Path) -> Option<Self> {
+        let home = std::env::home_dir()?;
         Some(Self {
-            home: std::env::home_dir()?,
+            applications: vec![PathBuf::from("/Applications"), home.join("Applications")],
+            home,
             claude: paths::claude_dir()?,
             codex: paths::codex_dir()?,
             kimi: paths::kimi_dir()?,
             gemini: paths::gemini_dir()?,
             opencode: paths::opencode_dir()?,
+            copilot: paths::copilot_dir()?,
             data: data.to_owned(),
             managed: PathBuf::from(MANAGED_FOLDER),
+            managed_copilot: PathBuf::from(MANAGED_COPILOT),
             programs: paths::program_folders()?,
         })
     }
@@ -88,9 +97,12 @@ impl Places {
             kimi: home.join(".kimi-code"),
             gemini: home.join(".gemini"),
             opencode: home.join(".config/opencode"),
+            copilot: home.join(".copilot"),
             data: home.join("ares"),
             managed: home.join("managed"),
+            managed_copilot: home.join("managed-copilot"),
             programs: vec![home.join("bin")],
+            applications: vec![home.join("Applications")],
         }
     }
 
@@ -338,6 +350,17 @@ mod tests {
         assert_eq!(touches(&places, in_project, true), None);
         fs::create_dir(&places.gemini).unwrap();
         assert_eq!(touches(&places, in_project, true), Some(Choice::Ask));
+
+        fs::create_dir(&places.copilot).unwrap();
+        for file in [
+            "~/.copilot/hooks/ares-ai.json",
+            "~/.copilot/settings.json",
+            "~/shop/.github/copilot/settings.json",
+            "~/shop/.github/copilot/settings.local.json",
+        ] {
+            assert_eq!(touches(&places, file, true), Some(Choice::Ask), "{file}");
+            assert_eq!(touches(&places, file, false), None, "{file}");
+        }
     }
 
     #[test]

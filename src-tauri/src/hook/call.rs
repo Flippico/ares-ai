@@ -1,7 +1,10 @@
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use ares_detect::Finding;
-use serde::Deserialize;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{IgnoredAny, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use crate::alerts::{Action, Alert, Source, SourceKind};
@@ -38,6 +41,22 @@ const OPENCODE_TOOLS: [(&str, &str); 8] = [
     ("glob", "Glob"),
     ("skill", "Skill"),
 ];
+/// Copilot already uses some names of Claude Code itself.
+const COPILOT_TOOLS: [(&str, &str); 13] = [
+    ("bash", "Bash"),
+    ("write_bash", "Bash"),
+    ("view", "Read"),
+    ("create", "Write"),
+    ("edit", "Edit"),
+    ("str_replace_editor", "Edit"),
+    ("grep", "Grep"),
+    ("rg", "Grep"),
+    ("glob", "Glob"),
+    ("web_fetch", "WebFetch"),
+    ("web_search", "WebSearch"),
+    ("skill", "Skill"),
+    ("task", "Agent"),
+];
 const HIDDEN: &str = "••••";
 const MAX_PROGRAM_LEN: usize = 64;
 
@@ -54,13 +73,23 @@ pub struct Call {
     /// Set by our plugin for opencode.
     pub from_agent: bool,
     cwd: Option<String>,
+    timestamp: Option<IgnoredAny>,
+    transcript_path: Option<IgnoredAny>,
     tool_name: Option<String>,
+    #[serde(deserialize_with = "read_input")]
     tool_input: Option<Input>,
     mcp_server: Option<Value>,
     mcp_context: Option<Value>,
     expansion_type: Option<String>,
     command_name: Option<String>,
     command_source: Option<String>,
+    /// For a prompt, Copilot has its own names and does not say which event it is.
+    #[serde(rename = "sessionId")]
+    copilot_session: Option<String>,
+    #[serde(rename = "agentId")]
+    copilot_agent: Option<String>,
+    #[serde(rename = "transformedPrompt")]
+    copilot_prompt: Option<IgnoredAny>,
 }
 
 #[derive(Default, Deserialize)]
@@ -72,13 +101,48 @@ struct Input {
     path: Option<Value>,
     pattern: Option<Value>,
     skill: Option<Value>,
-    /// This and the next two are names of Gemini CLI, the last two of opencode.
+    /// This and the next two are names of Gemini CLI, the two after them of opencode.
     dir_path: Option<Value>,
     include: Option<Value>,
     name: Option<Value>,
     #[serde(rename = "patchText")]
     patch: Option<Value>,
     id: Option<Value>,
+    /// The last three are names of Copilot.
+    paths: Option<Value>,
+    input: Option<Value>,
+    #[serde(rename = "patch")]
+    copilot_patch: Option<Value>,
+}
+
+/// Copilot sends a patch as a plain text.
+fn read_input<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Input>, D::Error> {
+    struct Reader;
+
+    impl<'de> Visitor<'de> for Reader {
+        type Value = Option<Input>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object or a text")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+            Input::deserialize(MapAccessDeserializer::new(map)).map(Some)
+        }
+
+        fn visit_str<E>(self, text: &str) -> Result<Self::Value, E> {
+            Ok(Some(Input {
+                patch: Some(Value::from(text)),
+                ..Input::default()
+            }))
+        }
+
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+    }
+
+    deserializer.deserialize_any(Reader)
 }
 
 /// What a tool call uses.
@@ -105,6 +169,10 @@ impl Call {
         let tools: &[(&str, &str)] = match app {
             AppId::Gemini => &GEMINI_TOOLS,
             AppId::Opencode => &OPENCODE_TOOLS,
+            AppId::Copilot => {
+                self.translate_copilot();
+                return self;
+            }
             _ => return self,
         };
         if let Some(event) = events::from_gemini(&self.hook_event_name) {
@@ -125,6 +193,36 @@ impl Call {
             }
         }
         self
+    }
+
+    fn translate_copilot(&mut self) {
+        if self.copilot_prompt.is_some() {
+            self.hook_event_name = events::PROMPT.to_owned();
+            self.session_id = self.copilot_session.take();
+            self.agent_id = self.copilot_agent.take();
+            return;
+        }
+        let tool = self.tool_name.take().unwrap_or_default();
+        if let Some((server, name)) = copilot_service(&tool) {
+            self.tool_name = Some(format!("mcp__{server}__{name}"));
+            self.mcp_server = Some(json!({ "name": server }));
+            return;
+        }
+        if let Some(input) = self.tool_input.as_mut().filter(|_| tool == "write_bash") {
+            input.command = input.input.take();
+        }
+        let known = COPILOT_TOOLS.iter().find(|(name, _)| *name == tool);
+        self.tool_name = Some(known.map_or(tool, |(_, name)| (*name).to_owned()));
+        // It also says Edit for a patch.
+        if self.tool() == "Edit" && self.path().is_none() && self.patched().next().is_some() {
+            self.tool_name = Some("apply_patch".to_owned());
+        }
+    }
+
+    /// Copilot also runs the hooks for Claude Code that it finds in a project. Its input has a
+    /// time, but not the transcript that Claude Code names with every event.
+    pub fn is_from_copilot(&self) -> bool {
+        self.timestamp.is_some() && self.transcript_path.is_none()
     }
 
     /// False for a version of Kimi Code that may ignore a new output. See `version::oldest`.
@@ -227,6 +325,16 @@ impl Call {
                 let paths = paths.flat_map(|path| from_folder(self.cwd(), &[path]));
                 return Subject::Writes(paths.collect());
             }
+            "Grep" | "Glob" if self.searched().next().is_some() => {
+                let pattern = match self.tool() {
+                    "Glob" => input(|input| &input.pattern).unwrap_or_default(),
+                    _ => "",
+                };
+                let pattern = without_pattern(pattern);
+                let paths = self.searched();
+                let paths = paths.flat_map(|path| from_folder(self.cwd(), &[path, pattern]));
+                return Subject::Reads(paths.collect());
+            }
             "Grep" | "LS" => (vec![folder()], false),
             "Glob" => {
                 let pattern = input(|input| &input.pattern).unwrap_or_default();
@@ -287,10 +395,22 @@ impl Call {
         self.tool_input.as_ref()?.command.as_ref()?.as_str()
     }
 
+    /// The folders that Copilot searches: one, or a list.
+    fn searched(&self) -> impl Iterator<Item = &str> {
+        let paths = self.tool_input.as_ref();
+        let paths = paths.and_then(|input| input.paths.as_ref());
+        let list = paths.and_then(Value::as_array).into_iter().flatten();
+        let one = paths.filter(|paths| paths.is_string());
+        list.chain(one).filter_map(Value::as_str)
+    }
+
     /// The files that a patch of Codex changes.
     fn patched(&self) -> impl Iterator<Item = &str> {
         let input = self.tool_input.as_ref();
-        let patch = input.and_then(|input| input.patch.as_ref()?.as_str());
+        let patch = input.and_then(|input| {
+            let patch = input.patch.as_ref().or(input.copilot_patch.as_ref());
+            patch.or(input.input.as_ref())?.as_str()
+        });
         let lines = patch.or(self.command()).unwrap_or_default().lines();
         lines.filter_map(|line| {
             let mut starts = PATCH_LINES.iter();
@@ -316,6 +436,19 @@ fn server_in<'t>(tool: &'t str, name: &str) -> Option<&'t str> {
     }
     let server = rest.split_once("__").map_or(rest, |(server, _)| server);
     (!server.is_empty()).then_some(server)
+}
+
+/// Copilot puts one hyphen between a service and its tool, and none in the names of its own tools.
+/// Both parts can have hyphens too, so this is a guess. See [`shorter_services`].
+fn copilot_service(tool: &str) -> Option<(&str, &str)> {
+    let parts = tool.rsplit_once('-')?;
+    (!parts.0.is_empty() && !parts.1.is_empty()).then_some(parts)
+}
+
+/// The other services that a tool of Copilot can belong to.
+pub fn shorter_services(server: &str) -> impl Iterator<Item = &str> {
+    let ends = server.match_indices('-').map(|(end, _)| end);
+    ends.filter(|end| *end > 0).map(move |end| &server[..end])
 }
 
 fn plain(name: &str) -> String {
@@ -476,6 +609,22 @@ mod tests {
         ] {
             assert_eq!(server_in(tool, name), expected, "{tool}");
         }
+    }
+
+    #[test]
+    fn splits_the_name_of_a_service_in_copilot() {
+        for (tool, expected) in [
+            ("db-run_query", Some(("db", "run_query"))),
+            ("my-server-fetch", Some(("my-server", "fetch"))),
+            ("web_fetch", None),
+            ("-x", None),
+            ("x-", None),
+        ] {
+            assert_eq!(copilot_service(tool), expected, "{tool}");
+        }
+        let others: Vec<&str> = shorter_services("a-b-c").collect();
+        assert_eq!(others, ["a", "a-b"]);
+        assert_eq!(shorter_services("a").count(), 0);
     }
 
     #[test]

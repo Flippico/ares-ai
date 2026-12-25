@@ -25,6 +25,10 @@ pub const CUT: &str = "Only the start of this output is shown, because the rest 
 /// For an app that shows a new output like the message of a failed call.
 pub const HAS_RUN: &str = "The call itself has run. This text is its output, not an error.";
 
+/// For an app that can't stop a prompt, but lets Ares AI replace it.
+pub const REPLACES_PROMPT: &str = "(This message from Ares AI replaces the prompt. Tell the user, \
+    and do nothing else.)";
+
 pub const GUARDED: &str = "Ares AI stopped this call because it contains an Ares AI placeholder \
     instead of the real value, and running it could replace a real secret. Leave out the parts \
     with placeholders, or ask the user to make this change.";

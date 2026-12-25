@@ -59,6 +59,9 @@ struct Response {
     tool_input: Value,
     #[serde(default, alias = "tool_output")]
     tool_response: Value,
+    /// The name that Copilot uses.
+    #[serde(default)]
+    tool_result: Value,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +132,9 @@ fn evaluate(input: &[u8], app: AppId, places: &Places, permit: &Permit) -> Optio
 /// The rules still apply to input that is too large or not readable in full.
 fn check_without_body(call: &Call, places: &Places, permit: &Permit) -> Option<Value> {
     let dir = places.data.as_path();
+    if call.app == AppId::Claude && call.is_from_copilot() {
+        return None;
+    }
     if !permit.decision.is_allowed() {
         return say_off(call, dir, permit);
     }
@@ -154,6 +160,9 @@ fn check(
 ) -> serde_json::Result<Option<Value>> {
     let call = Call::read(input, app)?;
     let dir = places.data.as_path();
+    if app == AppId::Claude && call.is_from_copilot() {
+        return Ok(None);
+    }
     if !permit.decision.is_allowed() {
         return Ok(say_off(&call, dir, permit));
     }
@@ -176,7 +185,10 @@ fn check(
             };
             control::record(&call, dir);
             body.and_then(|body| {
-                let response = seen_by_model(app, body.tool_response);
+                let response = match app {
+                    AppId::Copilot => copilot_text(body.tool_result),
+                    _ => seen_by_model(app, body.tool_response),
+                };
                 let note = match is_answer {
                     true => message::check_answer(&call, &body.tool_input, &response, dir),
                     false => None,
@@ -347,6 +359,12 @@ fn seen_by_model(app: AppId, mut response: Value) -> Value {
     let place = ["/error/message", "/llmContent"].into_iter().find(has);
     let seen = place.and_then(|place| response.pointer_mut(place));
     seen.map(Value::take).unwrap_or_default()
+}
+
+/// The older harness in VS Code sends another field, and can't replace an output.
+fn copilot_text(mut result: Value) -> Value {
+    let text = result.pointer_mut("/text_result_for_llm");
+    text.map(Value::take).unwrap_or_default()
 }
 
 /// True when only the start of an output has reached the hook.

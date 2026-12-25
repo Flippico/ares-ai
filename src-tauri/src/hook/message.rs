@@ -17,6 +17,8 @@ const REPORT: &str = "SubagentHandback";
 const WAIT: &str = "wait_agent";
 /// How opencode starts the task of a subagent.
 const OPENCODE_START: &str = "You are a subagent spawned by another session.";
+/// Copilot returns the answer of an agent in the background here.
+const READ: &str = "read_agent";
 const MAX_NAME_LEN: usize = 64;
 /// Codex says nowhere what an encrypted message looks like. No text of this length has no gap.
 const MIN_ENCRYPTED_LEN: usize = 100;
@@ -109,6 +111,15 @@ const OPENCODE: &[Carrier] = &[carrier(
     &["agent"],
     true,
 )];
+const COPILOT: &[Carrier] = &[
+    carrier(
+        "Agent",
+        &["prompt", "description"],
+        &["name", "agent_type"],
+        true,
+    ),
+    carrier("write_agent", &["message"], &["agent_id"], false),
+];
 
 /// The tool of a call that carries a message, if it does.
 pub fn of(call: &Call) -> Option<&'static Carrier> {
@@ -122,6 +133,7 @@ pub fn of(call: &Call) -> Option<&'static Carrier> {
         AppId::Kimi => KIMI,
         AppId::Gemini => GEMINI,
         AppId::Opencode => OPENCODE,
+        AppId::Copilot => COPILOT,
     };
     carriers.iter().find(|carrier| match call.app {
         AppId::Codex => tool.ends_with(carrier.tool),
@@ -135,7 +147,11 @@ pub fn is_on(dir: &Path, permit: &Permit) -> bool {
 
 /// True for a call that returns the answer of an agent.
 pub fn is_answer(call: &Call) -> bool {
-    let is_wait = call.app == AppId::Codex && call.tool().ends_with(WAIT);
+    let is_wait = match call.app {
+        AppId::Codex => call.tool().ends_with(WAIT),
+        AppId::Copilot => call.tool() == READ,
+        _ => false,
+    };
     is_wait || of(call).is_some_and(|carrier| carrier.answers)
 }
 
@@ -279,7 +295,7 @@ pub fn arrival(call: &Call, prompt: &str) -> Option<Option<String>> {
         return Some(frame.from.as_deref().and_then(name));
     }
     let is_task = match call.app {
-        AppId::Codex => call.agent().is_some(),
+        AppId::Codex | AppId::Copilot => call.agent().is_some(),
         AppId::Opencode => call.from_agent || prompt.starts_with(OPENCODE_START),
         _ => false,
     };
