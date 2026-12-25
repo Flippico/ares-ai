@@ -124,10 +124,8 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
       {hasRuleSection && (
         <div className={steps.length > 0 ? 'detail-divided' : undefined}>
           <ChoiceControl
-            title={nextTimeClaude(entry.target)}
-            target={entry.target}
-            choice={entry.choice}
-            follows={entry.follows}
+            title={nextTimeClaude(entry)}
+            entry={entry}
             onChoice={ares.choose}
           />
         </div>

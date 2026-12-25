@@ -16,7 +16,7 @@ export interface OverviewRow {
   // Fits the small window.
   shortRule: string;
   opens: Place;
-  icon: IconName;
+  icon: IconName | 'none';
   last: string;
   lastDetail?: string;
   lastOpens?: Place;
@@ -80,26 +80,24 @@ const isContent = ({ action }: Alert) => action === 'masked' || action === 'expo
 export function overviewRows({ status, policy, skills, alerts }: Data) {
   const active = isActive(status);
   // Some checks can still run while protection needs repair.
-  const off = status.protection === 'broken' ? 'May not be checked' : 'Not checked right now';
+  const last = status.protection === 'broken' ? 'May not be checked' : 'Not checked';
+  const now = { icon: 'none', last } as const;
   const entries = entriesOf(policy);
   const newestFirst = alerts.toSorted((a, b) => b.at - a.at);
 
   const row = (
     id: string,
     title: string,
-    rule: [string, string],
+    [long, short]: [string, string],
     opens: Place,
     matches: (alert: Alert) => boolean,
   ): OverviewRow => {
+    const about = { id, title, rule: long, shortRule: short, opens };
+    if (!active) return { ...about, ...now };
     const alert = newestFirst.find(matches);
     const text = alert && alertText(alert);
-    const [long, short] = active ? rule : [off, off];
     return {
-      id,
-      title,
-      rule: long,
-      shortRule: short,
-      opens,
+      ...about,
       icon: text?.icon ?? 'dot',
       last: text?.lineTitle ?? 'Nothing in History',
       lastDetail: text?.lineDetail,
@@ -123,9 +121,11 @@ export function overviewRows({ status, policy, skills, alerts }: Data) {
   const uses = [
     {
       ...row('skills', 'Skills', skillRule(skills), { page: 'skills' }, () => false),
-      icon: active && skills.enabled ? ('check' as const) : ('dot' as const),
-      last: lookSummary(skills.skills),
-      lastDetail: `${count(skills.skills.length, 'skill', 'skills')} on this Mac`,
+      ...(active && {
+        icon: skills.enabled ? ('check' as const) : ('dot' as const),
+        last: lookSummary(skills.skills),
+        lastDetail: `${count(skills.skills.length, 'skill', 'skills')} on this Mac`,
+      }),
     },
     group('commands', 'Commands', 'commands', ({ source }) => source.kind === 'command'),
     group('files', 'Folders', 'files', ({ source }) => source.kind === 'file'),

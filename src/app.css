@@ -8,6 +8,7 @@
   --crossfade: 160ms;
   --exit: 120ms;
   --reveal: 100ms;
+  --press: 160ms;
   --beam-color: #7152f5;
 }
 
@@ -138,6 +139,43 @@ flp-dropdown {
   --flp-menu-item-padding-m: var(--flp-padding-x-small);
 }
 
+/* Keyboard focus looks the same everywhere: a gap, then a ring. */
+:is(
+  .nav-item,
+  .row,
+  .back,
+  .pill,
+  .icon-button,
+  .view-menu,
+  .line-rule,
+  button.line-event,
+  .toggle,
+  .skill
+):focus-visible {
+  outline: 3px solid var(--flp-focus-ring-color);
+  outline-offset: 1px;
+}
+
+:is(.rows, .skills) > li:focus-within {
+  z-index: 1;
+  content-visibility: visible;
+}
+
+:is(.line-rule, .line-event):focus-visible {
+  position: relative;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(flp-button, .icon-button, .pill) {
+    transition: scale var(--press) var(--ease-out);
+  }
+
+  :is(flp-button:not([disabled]), .icon-button, .pill):active {
+    scale: 0.97;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   flp-button,
   flp-input,
@@ -159,6 +197,15 @@ flp-dropdown {
 
 .muted {
   color: var(--flp-color-text-secondary);
+}
+
+time,
+.nav-badge,
+.list-count,
+.row-detail,
+.lead,
+.facts dd {
+  font-variant-numeric: tabular-nums;
 }
 
 .small {
@@ -342,17 +389,12 @@ flp-dropdown {
   transform: rotate(90deg);
 }
 
-.toggle:focus-visible,
-.skill:focus-visible {
-  outline: 2px solid var(--flp-color-border-focus);
-  outline-offset: -2px;
-}
-
 .skills {
   margin-top: 0.5rem;
 }
 
 .skills > li {
+  position: relative;
   border-top: 1px solid var(--flp-color-border-default);
   content-visibility: auto;
   contain-intrinsic-size: auto 2.5rem;

@@ -47,6 +47,7 @@ export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews =
             label: pageTitles[page],
             detail: detail(page),
             isCurrent: page === place.page,
+            group: page === 'skills' ? 'What Claude may use' : undefined,
           }))}
           onSelect={(page) => nav.go(page as Page)}
         >
@@ -62,7 +63,7 @@ export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews =
         data-key="protection"
         onClick={() => open({ page: 'settings' })}
       >
-        {state !== 'loading' && <Icon name={state === 'protected' ? 'check' : 'warning'} />}
+        {state !== 'loading' && <Icon name={state === 'protected' ? 'check' : state === 'off' ? 'off' : 'warning'} />}
         {text}
       </button>
       {!withoutSearch.has(place.page) && (

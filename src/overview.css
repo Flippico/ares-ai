@@ -13,7 +13,7 @@
 }
 
 .overview[data-protected='false'] {
-  --line-color: var(--flp-color-border-strong);
+  --line-color: var(--flp-color-border-default);
 }
 
 [data-narrow='true'] .overview {
@@ -175,6 +175,10 @@
   display: block;
 }
 
+.overview[data-protected='false'] .line-last {
+  color: var(--flp-color-text-secondary);
+}
+
 li.line-row:not(:last-child)::after {
   content: '';
   position: absolute;
@@ -192,7 +196,7 @@ li.line-row:not(:last-child)::after {
 
 @media (hover: hover) {
   :is(.line-rule, button.line-event):hover {
-    background: color-mix(in srgb, var(--flp-color-bg-muted) 50%, transparent);
+    background: var(--flp-color-bg-subtle);
   }
 }
 

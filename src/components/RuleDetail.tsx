@@ -1,50 +1,67 @@
 import { alertKey } from '../activity';
 import { whenClaude } from '../advice';
 import { alertText } from '../alertText';
+import { splitTool } from '../describe';
 import type { Nav } from '../nav';
-import { count } from '../skills';
-import { isAbout } from '../targets';
+import { isAbout, timesUsed } from '../targets';
 import type { Entry } from '../targets';
 import type { Ares } from '../useAres';
 import { longTimeInText } from '../when';
 import { ChoiceControl } from './ChoiceControl';
 import { Icon } from './Icon';
+import { ServiceTools } from './ServiceTools';
 
 const RECENT = 5;
 
-export function usage({ seen, target }: Entry, last: (at: number) => string) {
+function usage({ seen, target }: Entry, last: (at: number) => string) {
   // Ares AI doesn't record which paths are used.
   if (target.kind === 'path' || target.kind === 'new-server') return '';
-  if (!seen) return 'Not used yet';
-  return `Used ${seen.count === 1 ? 'once' : count(seen.count, '', 'times')}, ${last(seen.lastUsed)}`;
+  return seen ? `${timesUsed(seen)}, ${last(seen.lastUsed)}` : timesUsed();
 }
 
-export function RuleDetail({ entry, ares, nav }: { entry: Entry; ares: Ares; nav: Nav }) {
-  const { target, label, detail, choice, follows, builtIn } = entry;
+function about(entry: Entry) {
+  const { target, detail, hasRule, builtIn } = entry;
+  return [
+    target.kind === 'tool' && detail && (splitTool(target.name) ? detail : `Claude Code calls this tool ${detail}`),
+    usage(entry, (at) => `last ${longTimeInText(at)}`),
+    builtIn && 'This rule is set by Ares AI. You can change it.',
+    hasRule && !builtIn && target.kind === 'path' && 'This rule is set by you.',
+  ]
+    .filter(Boolean)
+    .join('. ');
+}
+
+interface Props {
+  entry: Entry;
+  // For a connected service.
+  tools: Entry[];
+  ares: Ares;
+  nav: Nav;
+}
+
+export function RuleDetail({ entry, tools, ares, nav }: Props) {
+  const { target, label } = entry;
   const alerts = ares.alerts.value
     ?.filter((alert) => isAbout(target, alert))
     .sort((a, b) => b.at - a.at)
     .slice(0, RECENT);
-  const facts = [detail, usage(entry, (at) => `last ${longTimeInText(at)}`), builtIn && 'Set by Ares AI'];
 
   return (
     <article className="rule-detail">
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         {label}
       </h2>
-      <p className="muted lead">{facts.filter(Boolean).join(' · ')}</p>
-      <ChoiceControl
-        title={whenClaude(target)}
-        target={target}
-        choice={choice}
-        follows={follows}
-        onChoice={ares.choose}
-      />
+      <p className="muted lead">{about(entry)}</p>
+      <ChoiceControl title={whenClaude(entry)} entry={entry} onChoice={ares.choose} />
+      <ServiceTools service={entry} tools={tools} onChoice={ares.choose} />
       {alerts && target.kind !== 'new-server' && (
         <section className="detail-section">
           <h3>What last happened</h3>
           {alerts.length === 0 ? (
-            <p className="muted">Nothing in History.</p>
+            <p className="muted">
+              Nothing in History.
+              {target.kind === 'command' && ' When Ares AI blocks this command, you see it here.'}
+            </p>
           ) : (
             <ul className="events" role="list">
               {alerts.map((alert) => (

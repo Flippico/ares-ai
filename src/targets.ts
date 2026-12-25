@@ -1,5 +1,6 @@
 import type { Alert, Choice, Policy, Rule, Seen, Target } from './api';
 import { readable, splitTool } from './describe';
+import { count } from './skills';
 
 export type GroupId = 'skills' | 'commands' | 'files' | 'services' | 'tools';
 
@@ -42,6 +43,12 @@ const builtInTools = new Map([
   ['WebSearch', 'Search the web'],
   ['Write', 'Create files'],
 ]);
+
+// "Read files" as in "Claude reads files".
+export const toolUse = (name: string) =>
+  builtInTools
+    .get(name)
+    ?.replace(/^\w+/, (verb) => `${verb.toLowerCase()}${verb.endsWith('ch') ? 'es' : 's'}`);
 
 export const keyOf = ({ kind, name }: Target) => `${kind}:${name}`;
 
@@ -147,6 +154,16 @@ export const inOrder = (entries: Entry[]) =>
       (b.seen?.lastUsed ?? 0) - (a.seen?.lastUsed ?? 0) ||
       a.label.localeCompare(b.label),
   );
+
+export const toolsOf = (entries: Entry[], service: Entry) =>
+  entries.filter(({ parent }) => parent === service.key);
+
+// The tools of a connected service are shown with it, not in the list.
+export const isListed = ({ parent }: Entry, entries: Entry[]) =>
+  parent === undefined || !entries.some(({ key }) => key === parent);
+
+export const timesUsed = (seen?: Seen) =>
+  seen ? `Used ${seen.count === 1 ? 'once' : count(seen.count, 'time', 'times')}` : 'Not used yet';
 
 // What a rule can decide about the source of an alert. A file has no rule of its own: folders do.
 export function targetOf({ kind, name }: Alert['source']): Target | undefined {

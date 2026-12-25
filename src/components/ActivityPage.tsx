@@ -12,7 +12,7 @@ import { Icon } from './Icon';
 import { ItemDetail } from './ItemDetail';
 import { Menu } from './Menu';
 import { Notices } from './Notices';
-import { DetailPane, ListPane } from './Pane';
+import { DetailPane, ListPane, NoMatches } from './Pane';
 import { Items } from './Rows';
 
 interface Props {
@@ -43,7 +43,8 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
   useEffect(() => {
     if (toPick !== undefined) select(toPick, true);
   }, [toPick, select]);
-  const item = chosen ?? (isNarrow ? undefined : first);
+  const hasNoMatches = query !== '' && ares.alerts.value !== undefined && !first;
+  const item = hasNoMatches ? undefined : (chosen ?? (isNarrow ? undefined : first));
   const showsItem = item && !(isNarrow && place.isPicked);
 
   const detail = item && (
@@ -87,7 +88,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
             label="More"
             className="icon-button"
             placement="bottom-end"
-            items={[{ value: 'clear', label: 'Clear History', disabled: history.length === 0 }]}
+            items={[{ value: 'clear', label: 'Clear history', disabled: history.length === 0 }]}
             onSelect={() => setAsking(true)}
           >
             <Icon name="more" />
@@ -109,27 +110,28 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
         {needs.length > 0 && list('Needs you', needs, shownNeeds)}
         {ares.alerts.value && (
           <div ref={past}>
-            <h2 className="list-label">
-              <span className="grow">History</span>
-              {isNarrow && history.length > 0 && (
-                <FlpButton size="s" variant="text" onClick={() => setAsking(true)}>
-                  Clear
-                </FlpButton>
-              )}
-            </h2>
-            {list('History', history, shownHistory)}
-            {shownHistory.length === 0 && (
-              <p className="muted list-note">{query ? 'No matches.' : 'Nothing here yet.'}</p>
+            {(shownHistory.length > 0 || !query) && (
+              <h2 className="list-label">
+                <span className="grow">History</span>
+                {isNarrow && history.length > 0 && (
+                  <FlpButton size="s" variant="text" onClick={() => setAsking(true)}>
+                    Clear
+                  </FlpButton>
+                )}
+              </h2>
             )}
+            {list('History', history, shownHistory)}
+            {history.length === 0 && !query && <p className="muted list-note">Nothing here yet.</p>}
           </div>
         )}
+        {hasNoMatches && <NoMatches />}
         {asking && (
           <ConfirmDialog
-            title="Clear History?"
+            title="Clear history?"
             lines={[
               `This removes ${count(history.length, 'entry', 'entries')}. What needs you stays, and so do your rules and approvals.`,
             ]}
-            confirm="Clear History"
+            confirm="Clear history"
             onConfirm={() => void clear()}
             onClosed={() => setAsking(false)}
           />
@@ -138,7 +140,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
       {!isNarrow &&
         (detail ?? (
           <DetailPane label="Details">
-            {!isLoading && ares.alerts.value && <p className="muted">Nothing has happened yet.</p>}
+            {!isLoading && !hasNoMatches && ares.alerts.value && <p className="muted">Nothing has happened yet.</p>}
           </DetailPane>
         ))}
     </>

@@ -29,7 +29,7 @@ export interface Place {
 }
 
 const ROOT: Place = { page: 'activity' };
-const narrow = window.matchMedia('(max-width: 899px)');
+const narrow = window.matchMedia('(max-width: 959px)');
 
 export const useNarrow = () =>
   useSyncExternalStore(
@@ -70,7 +70,7 @@ export function useNav(isNarrow: boolean) {
 
   const go = useCallback((page: Page) => {
     setSearch(undefined);
-    setStack(page === 'activity' ? [ROOT] : [ROOT, { page }]);
+    setStack([{ page }]);
   }, []);
 
   const open = useCallback((next: Place) => {

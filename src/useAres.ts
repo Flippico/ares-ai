@@ -131,9 +131,10 @@ export function useAres() {
     [settled],
   );
 
+  // Resolves to the error, or to '', so that it can be shown where the choice was made.
   const choose = useCallback(
-    (target: Target, choice: Choice) => applied(changePolicy(() => api.setChoice(target, choice))),
-    [applied, changePolicy],
+    (target: Target, choice: Choice) => settled(changePolicy(() => api.setChoice(target, choice))),
+    [settled, changePolicy],
   );
   const approve = useCallback(
     async (items: Approval[]) => {
@@ -153,6 +154,7 @@ export function useAres() {
     tokenPages,
     failure,
     news,
+    announce,
     dismissFailure: () => setFailure(''),
     retryStatus: () => orStillFailing(refresh()),
     retryPolicy: () => orStillFailing(refreshPolicy()),
@@ -179,8 +181,6 @@ export function useAres() {
     openTokenPage: (kind: string) => run(() => api.openTokenPage(kind)),
     setRules: (on: boolean) => applied(changePolicy(() => api.setPolicyEnabled(on))),
     choose,
-    addChoice: (target: Target, choice: Choice) =>
-      settled(changePolicy(() => api.setChoice(target, choice))),
     showSkills: skillStore.show,
     scan: skillStore.scan,
     setSkillChecks: (on: boolean) => applied(changeSkills(() => api.setSkillChecks(on))),

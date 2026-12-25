@@ -1,14 +1,27 @@
 import { FlpDropdown } from '@flippico/design-system/dropdown';
 import { FlpMenu } from '@flippico/design-system/menu';
 import { FlpMenuItem } from '@flippico/design-system/menu-item';
+import { FlpMenuLabel } from '@flippico/design-system/menu-label';
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
+
+interface MenuEntry {
+  value: string;
+  label: string;
+  detail?: string;
+  // Set on every item of a menu that shows which one is chosen.
+  isCurrent?: boolean;
+  disabled?: boolean;
+  // The title of the group that starts with this item.
+  group?: string;
+}
 
 interface Props {
   // Read out for a trigger that shows only an icon.
   label?: string;
   className: string;
   children: ReactNode;
-  items: { value: string; label: string; detail?: string; isCurrent?: boolean; disabled?: boolean }[];
+  items: MenuEntry[];
   placement?: 'bottom-start' | 'bottom-end';
   onSelect: (value: string) => void;
 }
@@ -20,20 +33,23 @@ export function Menu({ label, className, children, items, placement = 'bottom-st
         {children}
       </button>
       <FlpMenu onFlpSelect={(event) => onSelect(event.detail.item.value)}>
-        {items.map(({ value, label: text, detail, isCurrent, disabled }) => (
-          <FlpMenuItem
-            key={value}
-            value={value}
-            disabled={disabled ?? false}
-            aria-current={isCurrent ? 'page' : undefined}
-          >
-            {text}
-            {detail && (
-              <span slot="suffix" className="muted small">
-                {detail}
-              </span>
-            )}
-          </FlpMenuItem>
+        {items.map(({ value, label: text, detail, isCurrent, disabled, group }) => (
+          <Fragment key={value}>
+            {group && <FlpMenuLabel>{group}</FlpMenuLabel>}
+            <FlpMenuItem
+              value={value}
+              disabled={disabled ?? false}
+              type={isCurrent === undefined ? 'normal' : 'radio'}
+              checked={isCurrent ?? false}
+            >
+              {text}
+              {detail && (
+                <span slot="suffix" className="muted small">
+                  {detail}
+                </span>
+              )}
+            </FlpMenuItem>
+          </Fragment>
         ))}
       </FlpMenu>
     </FlpDropdown>

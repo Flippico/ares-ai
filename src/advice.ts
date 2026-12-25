@@ -1,7 +1,9 @@
 import { isCredential, nounOf, sourceName, whatWasFound } from './alertText';
-import type { Alert, Choice, Finding, Target } from './api';
+import type { Alert, Choice, Finding } from './api';
 import { isUnchecked, readable, splitTool } from './describe';
 import { skillReasonText } from './rules';
+import { toolUse } from './targets';
+import type { Entry } from './targets';
 
 const sites = new Map([
   ['aws-access-key', 'AWS'],
@@ -90,13 +92,27 @@ export function explain(alert: Alert) {
   }
 }
 
-const usesOf = ({ kind, name }: Target) => {
+type Subject = Pick<Entry, 'target' | 'builtIn'>;
+
+const keyFolders = new Set(['~/.ssh', '~/.aws', '~/.gnupg', '~/.kube']);
+// Apart from the key folders, the paths set by Ares AI are only about changes.
+const isChangesOnly = ({ target, builtIn }: Subject) =>
+  target.kind === 'path' && builtIn && !keyFolders.has(target.name);
+// A name with a dot inside may be a file or a folder.
+const isFolder = (path: string) => !/[^/]\.[^./]+$/.test(path);
+const fileTools = new Set(['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Glob', 'Grep']);
+
+function usesOf(subject: Subject) {
+  const { kind, name } = subject.target;
   const object = sourceName({ kind: kind === 'tool' ? 'tool' : 'command', name });
   switch (kind) {
     case 'command':
       return `runs ${object}`;
-    case 'path':
-      return `opens ${object}`;
+    case 'path': {
+      const verb = isChangesOnly(subject) ? 'changes' : 'opens or changes';
+      if (name.startsWith('**/')) return `${verb} ${name.slice(3)} in any folder`;
+      return `${verb} ${isFolder(name) ? 'files in ' : ''}${name}`;
+    }
     case 'skill':
       return `starts ${object}`;
     case 'new-server':
@@ -104,41 +120,58 @@ const usesOf = ({ kind, name }: Target) => {
     case 'server':
       return `uses ${readable(name)}`;
     case 'tool':
-      return `uses ${object}`;
+      return toolUse(name) ?? `uses ${object}`;
   }
-};
-export const whenClaude = (target: Target) => `When Claude ${usesOf(target)}`;
-export const nextTimeClaude = (target: Target) => `Next time Claude ${usesOf(target)}`;
+}
+export const whenClaude = (subject: Subject) => `When Claude ${usesOf(subject)}`;
+export const nextTimeClaude = (subject: Subject) => `Next time Claude ${usesOf(subject)}`;
 
-export function choiceText({ kind }: Target, choice: Choice) {
+export function choiceText(subject: Subject, choice: Choice) {
+  const { kind } = subject.target;
+  const isCall = kind === 'command' || kind === 'skill';
   const before =
-    kind === 'command'
-      ? 'the command runs'
-      : kind === 'path'
-        ? 'Claude opens or changes it'
-        : kind === 'skill'
-          ? 'the skill starts'
-          : 'Claude uses it';
-  if (choice === 'allow') return `With Ask me, Claude Code asks you before ${before}.`;
-  if (choice === 'ask') return `Claude Code asks you before ${before}.`;
-  if (kind === 'command') {
-    return 'The command does not run, and Claude is told that you don’t allow it.';
+    kind === 'command' ? 'the command runs' : kind === 'skill' ? 'the skill starts' : 'Claude uses it';
+  if (choice === 'allow') {
+    return isCall
+      ? `With Ask me, Claude Code asks you before ${before}.`
+      : 'Allowed follows Claude Code’s own permissions. Ares AI adds nothing.';
   }
-  return kind === 'skill'
-    ? 'The skill does not start, and Claude is told that you don’t allow it.'
-    : 'Claude can’t use it, and is told that you don’t allow it.';
+  if (choice === 'ask') {
+    return kind === 'path' ? 'Claude Code asks you first.' : `Claude Code asks you before ${before}.`;
+  }
+  switch (kind) {
+    case 'command':
+      return 'The command does not run, and Claude is told that you don’t allow it.';
+    case 'skill':
+      return 'The skill does not start, and Claude is told that you don’t allow it.';
+    case 'server':
+      return 'The tools do not run, and Claude is told that you don’t allow it.';
+    case 'path':
+      return isChangesOnly(subject)
+        ? 'Claude can’t change it, and is told that you don’t allow it.'
+        : 'Claude can’t open or change it, and is told that you don’t allow it.';
+    default:
+      return 'Claude can’t use it, and is told that you don’t allow it.';
+  }
 }
 
 // A limit of the choice that would otherwise surprise.
-export function choiceLimit({ kind, name }: Target, choice: Choice) {
-  if (kind === 'command' && choice === 'block') {
-    return 'A blocked command can still be started by another program or script.';
+export function choiceLimit(subject: Subject, choice: Choice) {
+  const { kind, name } = subject.target;
+  if (kind === 'command' && choice !== 'allow') {
+    return `A ${choice === 'block' ? 'blocked ' : ''}command can still be started by another program or script.`;
+  }
+  if (kind === 'path' && choice !== 'allow') {
+    const verb = isChangesOnly(subject) ? 'change' : 'open';
+    return `A program that Claude starts can still ${verb} ${isFolder(name) ? 'these files' : 'it'}.`;
   }
   if (kind === 'skill' && choice === 'ask') {
     return 'If you type a skill yourself, Ask me only shows a warning.';
   }
-  if (kind === 'server' || (kind === 'tool' && splitTool(name))) {
-    return 'A choice for one tool counts more than the choice for its service.';
+  if (kind !== 'tool') return undefined;
+  if (splitTool(name)) return 'A rule for one tool counts more than the rule for its service.';
+  if (fileTools.has(name) && choice !== 'block') {
+    return 'When your rule for a folder is stricter, that rule counts.';
   }
   return undefined;
 }

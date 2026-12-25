@@ -11,7 +11,7 @@ function State({ view: { state, label } }: { view: ProtectionView }) {
   return (
     <span className="protection-state" data-state={state}>
       {state !== 'loading' && (
-        <Icon name={state === 'protected' ? 'check' : state === 'off' ? 'none' : 'warning'} />
+        <Icon name={state === 'protected' ? 'check' : state === 'off' ? 'off' : 'warning'} />
       )}
       {label}
     </span>
@@ -22,11 +22,12 @@ export function ProtectionCard({ ares, onDetails }: { ares: Ares; onDetails: () 
   const { status, protect } = ares;
   const view = describeProtection(status);
   const { leaving, cover, beam } = useLeaving(view);
+  // It is turned on, but needs repair.
   const isBroken = status.value?.protection === 'broken' && view.action?.on === true;
-  const isSimple = view.state === 'protected' || view.state === 'off';
+  const hasSwitch = view.state === 'protected' || view.state === 'off' || isBroken;
 
   return (
-    <div className="protection scanned">
+    <div className="protection scanned" data-state={view.state}>
       {leaving?.beam && (
         <span className="beam" ref={beam} aria-hidden="true">
           <span />
@@ -45,12 +46,8 @@ export function ProtectionCard({ ares, onDetails }: { ares: Ares; onDetails: () 
           )}
         </div>
       </div>
-      {isSimple ? (
-        <Switch label="Protection" checked={view.state === 'protected'} onChange={protect} />
-      ) : isBroken ? (
-        <FlpButton size="s" variant="primary" onClick={() => void protect(true)}>
-          Repair
-        </FlpButton>
+      {hasSwitch ? (
+        <Switch label="Protection" checked={view.state !== 'off'} onChange={protect} />
       ) : (
         view.state === 'attention' && (
           <FlpButton size="s" data-key="protection-details" onClick={onDetails}>

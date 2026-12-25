@@ -1,15 +1,14 @@
 import { FlpButton } from '@flippico/design-system/button';
-import { FlpSkeleton } from '@flippico/design-system/skeleton';
 
 import { describeDamage, isDamaged } from '../damage';
 import { focusHeading } from '../nav';
 import type { Ares } from '../useAres';
 import { DamageDetails } from './DamageDetails';
 
-// Shown in place of the rules while they load, or when they can't be loaded.
+// Shown in place of the rules when they can't be loaded.
 export function PolicyProblem({ ares }: { ares: Ares }) {
   const { error } = ares.policy;
-  if (error === undefined) return <FlpSkeleton size="s" lines={5} />;
+  if (error === undefined) return null;
 
   // The button goes away on success, so focus moves to the heading.
   const thenFocusHeading = async (action: () => Promise<boolean>) => {

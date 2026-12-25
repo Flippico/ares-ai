@@ -3,6 +3,8 @@ import { useRef, useState } from 'react';
 
 import { choiceLimit, choiceText } from '../advice';
 import type { Choice, Target } from '../api';
+import type { Entry } from '../targets';
+import { Icon } from './Icon';
 
 export const choices: { label: string; value: Choice }[] = [
   { label: 'Allowed', value: 'allow' },
@@ -13,40 +15,79 @@ export const choices: { label: string; value: Choice }[] = [
 export const choiceLabel = (choice: Choice) =>
   choices.find(({ value }) => value === choice)?.label ?? '';
 
-interface Props {
-  title: string;
-  target: Target;
-  choice: Choice;
-  // Where the choice comes from when the target has no rule of its own.
-  follows?: string;
-  onChoice: (target: Target, choice: Choice) => Promise<boolean>;
-}
+// Resolves to the error, or to '' when the choice is saved.
+export type Choose = (target: Target, choice: Choice) => Promise<string>;
 
-export function ChoiceControl({ title, target, choice, follows, onChoice }: Props) {
+// Shows the new choice while it is being saved, and goes back when that fails.
+export function useChoice({ target, choice }: Entry, onChoice: Choose) {
   const [pending, setPending] = useState<Choice>();
+  const [error, setError] = useState('');
   const latest = useRef(0);
-  const shown = pending ?? choice;
-  const limit = choiceLimit(target, shown);
 
   const change = async (next: Choice) => {
     const current = ++latest.current;
     setPending(next);
-    await onChoice(target, next);
-    if (current === latest.current) setPending(undefined);
+    setError('');
+    const problem = await onChoice(target, next);
+    if (current !== latest.current) return;
+    setPending(undefined);
+    setError(problem);
   };
+  return { shown: pending ?? choice, isSaving: pending !== undefined, error, change };
+}
+
+interface ChoicesProps {
+  label: string;
+  state: ReturnType<typeof useChoice>;
+}
+
+export function Choices({ label, state }: ChoicesProps) {
+  return (
+    <FlpSegmented
+      label={label}
+      items={choices}
+      value={state.shown}
+      onFlpChange={(event) => void state.change(event.detail.value as Choice)}
+    />
+  );
+}
+
+export function SaveError({ entry, error }: { entry: Entry; error: string }) {
+  return (
+    <div role="status">
+      {error && (
+        <p className="save-error">
+          <Icon name="stop" />
+          <span>
+            Couldn’t save. {entry.hasRule ? 'The rule' : 'It'} is still {choiceLabel(entry.choice)}.
+            <span className="muted small">{error}</span>
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  title: string;
+  entry: Entry;
+  onChoice: Choose;
+}
+
+export function ChoiceControl({ title, entry, onChoice }: Props) {
+  const state = useChoice(entry, onChoice);
+  const limit = choiceLimit(entry, state.shown);
 
   return (
     <section className="detail-section">
       <h3>{title}</h3>
-      <p className="muted">{choiceText(target, shown)}</p>
-      <FlpSegmented
-        label={title}
-        items={choices}
-        value={shown}
-        onFlpChange={(event) => void change(event.detail.value as Choice)}
-      />
-      {follows && pending === undefined && (
-        <p className="muted small">Same as {follows}, until you choose here.</p>
+      <p className="muted">{choiceText(entry, state.shown)}</p>
+      <div>
+        <Choices label={title} state={state} />
+        <SaveError entry={entry} error={state.error} />
+      </div>
+      {entry.follows && !state.isSaving && (
+        <p className="muted small">Same as {entry.follows}, until you choose here.</p>
       )}
       {limit && <p className="muted small">{limit}</p>}
     </section>

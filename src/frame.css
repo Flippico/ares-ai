@@ -136,6 +136,18 @@
   background: var(--flp-color-bg-raised);
 }
 
+:is(.protection, .pill)[data-state='off'] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--flp-color-bg-muted) 0 3px,
+    var(--flp-color-bg-subtle) 3px 5px
+  );
+}
+
+.protection[data-state='off'] .leaving {
+  background: var(--flp-color-bg-muted);
+}
+
 .protection-states {
   position: relative;
 }
@@ -153,7 +165,7 @@
   color: var(--flp-color-status-success-fg);
 }
 
-.protection-state:is([data-state='off'], [data-state='loading']) {
+.protection-state[data-state='loading'] {
   color: var(--flp-color-text-secondary);
 }
 
@@ -225,17 +237,17 @@
   flex: none;
 }
 
-:is(.nav-item, .row, .back, .pill, .icon-button, .view-menu, .line-rule, button.line-event):focus-visible {
-  outline: 2px solid var(--flp-color-border-focus);
-  outline-offset: -2px;
-}
-
 @media (hover: hover) {
   .nav-item:not([aria-current]):hover,
   .icon-button:hover,
   .back:hover,
   .view-menu:hover {
-    background: color-mix(in srgb, var(--flp-color-bg-muted) 60%, transparent);
+    background: var(--flp-color-bg-subtle);
+  }
+
+  /* The sidebar has that colour itself in the light theme. */
+  flp-brand[theme='light'] .nav-item:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--flp-color-border-default) 40%, transparent);
   }
 }
 
@@ -302,4 +314,41 @@
 .pill[data-state='loading'] {
   background: var(--flp-color-bg-subtle);
   color: var(--flp-color-text-secondary);
+}
+
+.menu:has(.view-menu) flp-menu {
+  width: 15rem;
+}
+
+/* A page with nothing on it yet */
+.empty-page {
+  display: grid;
+  place-items: center;
+}
+
+[data-narrow='true'] .empty-page {
+  padding-block: 0;
+}
+
+.empty-page .page-head {
+  position: absolute;
+  inset: 0 2rem auto;
+}
+
+.empty-text {
+  display: grid;
+  justify-items: center;
+  gap: 0.4375rem;
+  text-align: center;
+}
+
+.empty-text h1 {
+  font-size: 0.9375rem;
+  font-weight: var(--flp-font-weight-semibold);
+  line-height: 1.25rem;
+  letter-spacing: var(--flp-letter-spacing-dense);
+}
+
+.empty-text flp-button {
+  margin-top: 0.5625rem;
 }

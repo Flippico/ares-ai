@@ -81,7 +81,9 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             </h1>
             <p className="muted">
               {!isProtected
-                ? view.text
+                ? view.state === 'off'
+                  ? 'Claude Code works without checks. Your rules and history are kept.'
+                  : view.text
                 : !ares.status.value?.masking
                   ? 'Your prompts are checked. Files and command output are not.'
                   : isNarrow
@@ -89,17 +91,17 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
                     : 'Ares AI checks what passes between this Mac and Claude Code.'}
             </p>
           </div>
-          {view.action?.on === true && (
-            <FlpButton variant="primary" onClick={() => void ares.protect(true)}>
-              {view.action.label}
-            </FlpButton>
-          )}
           <FlpButton
             data-key="history"
             onClick={() => nav.open({ page: 'activity', history: true })}
           >
             History
           </FlpButton>
+          {view.action?.on === true && (
+            <FlpButton variant="primary" onClick={() => void ares.protect(true)}>
+              {view.action.label}
+            </FlpButton>
+          )}
         </header>
         <div className="line">
           <div className="line-row line-columns">
@@ -107,7 +109,7 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             <span className="line-stop">
               <Mark />
             </span>
-            <span className="line-event">What last happened</span>
+            <span className="line-event">{isProtected ? 'What last happened' : 'Right now'}</span>
           </div>
           {section('What Claude gets to see', sees)}
           {section('What Claude may use', uses)}

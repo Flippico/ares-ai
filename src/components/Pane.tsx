@@ -41,12 +41,18 @@ function SearchField({ nav: { search, setSearch }, label }: { nav: Nav; label: s
       className="search"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
+        event.preventDefault();
+        if (search) {
+          setSearch('');
+          return;
+        }
         setSearch(undefined);
         document.querySelector<HTMLElement>('[data-key="search"]')?.focus();
       }}
     >
       <FlpInput
         ref={input}
+        filled
         type="search"
         aria-label={label}
         placeholder={label}
@@ -54,7 +60,20 @@ function SearchField({ nav: { search, setSearch }, label }: { nav: Nav; label: s
         autoCorrect="off"
         value={search ?? ''}
         onInput={(event) => setSearch(event.currentTarget.value)}
-      />
+      >
+        <span slot="prefix">
+          <Icon name="search" size={12} />
+        </span>
+      </FlpInput>
+    </div>
+  );
+}
+
+export function NoMatches() {
+  return (
+    <div className="list-note no-matches">
+      <strong>No matches</strong>
+      <p className="muted small">Try another name.</p>
     </div>
   );
 }
