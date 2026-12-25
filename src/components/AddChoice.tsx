@@ -1,104 +1,94 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { FlpInput } from '@flippico/design-system/input';
 import { FlpSegmented } from '@flippico/design-system/segmented';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { choiceText } from '../advice';
 import type { Choice, Target } from '../api';
-import { choices } from './ChoiceList';
+import { choices } from './ChoiceControl';
 
-type Kind = 'command' | 'path' | 'skill';
+export type AddedKind = 'command' | 'path' | 'skill';
 
-const kinds: { label: string; value: Kind }[] = [
-  { label: 'Command', value: 'command' },
-  { label: 'Folder or file', value: 'path' },
-  { label: 'Skill', value: 'skill' },
-];
-
-const fields: Record<Kind, { label: string; help: string }> = {
-  command: { label: 'Command', help: 'For example curl or git push.' },
-  path: { label: 'Folder or file', help: 'For example ~/.ssh or ~/Documents/taxes.pdf.' },
-  skill: { label: 'Skill name', help: 'For example deploy.' },
+const fields: Record<AddedKind, { title: string; label: string; help: string }> = {
+  command: { title: 'Add a command', label: 'Command', help: 'For example curl or git push.' },
+  path: {
+    title: 'Add a folder',
+    label: 'Folder or file',
+    help: 'For example ~/.ssh or ~/Documents/taxes.pdf.',
+  },
+  skill: { title: 'Add a skill', label: 'Skill name', help: 'For example deploy.' },
 };
 
 interface Props {
+  kind: AddedKind;
   // Resolves to the error, or to '' when the choice is saved.
   onAdd: (target: Target, choice: Choice) => Promise<string>;
+  onAdded: (target: Target) => void;
 }
 
-export function AddChoice({ onAdd }: Props) {
-  const [kind, setKind] = useState<Kind>('command');
+export function AddChoice({ kind, onAdd, onAdded }: Props) {
+  const { title, label, help } = fields[kind];
   const [name, setName] = useState('');
   const [choice, setChoice] = useState<Choice>('ask');
   const [error, setError] = useState('');
-  const [added, setAdded] = useState('');
   const input = useRef<HTMLElementTagNameMap['flp-input']>(null);
   const saving = useRef(false);
 
+  useEffect(() => {
+    void input.current?.updateComplete.then(() => input.current?.focus());
+  }, []);
+
   const add = async () => {
-    const wanted = name.trim();
-    if (!wanted || saving.current) return;
+    const target = { kind, name: name.trim() };
+    if (!target.name || saving.current) return;
     saving.current = true;
-    setAdded('');
-    const problem = await onAdd({ kind, name: wanted }, choice);
+    const problem = await onAdd(target, choice);
     saving.current = false;
     setError(problem);
-    if (!problem) {
-      setName('');
-      setAdded(`Added ${wanted}.`);
-    }
-    input.current?.focus();
+    if (problem) input.current?.focus();
+    else onAdded(target);
   };
 
   return (
     <form
-      className="check"
-      aria-label="Add a choice"
+      aria-labelledby="add-title"
       onSubmit={(event) => {
         event.preventDefault();
         void add();
       }}
     >
-      <FlpSegmented
-        size="s"
-        label="What to add"
-        items={kinds}
-        value={kind}
-        onFlpChange={(event) => {
-          setKind(event.detail.value as Kind);
-          setError('');
-          setAdded('');
-        }}
-      />
-      <FlpInput
-        ref={input}
-        label={fields[kind].label}
-        helpText={error || fields[kind].help}
-        invalid={error !== ''}
-        spellCheck="false"
-        autoCapitalize="none"
-        autoCorrect="off"
-        value={name}
-        onInput={(event) => {
-          setName(event.currentTarget.value);
-          setError('');
-          setAdded('');
-        }}
-      />
-      <FlpSegmented
-        className="choice"
-        size="s"
-        label="Choice"
-        items={choices}
-        value={choice}
-        onFlpChange={(event) => setChoice(event.detail.value as Choice)}
-      />
-      <div className="check-actions">
-        <FlpButton type="submit" variant="primary" disabled={!name.trim()}>
-          Add
-        </FlpButton>
-        <span className="grow" role="status">
-          {added}
-          {error && <span className="sr-only">{error}</span>}
+      <h2 className="detail-title" id="add-title" data-heading="item" tabIndex={-1}>
+        {title}
+      </h2>
+      <div className="add-form">
+        <FlpInput
+          ref={input}
+          label={label}
+          helpText={error || help}
+          invalid={error !== ''}
+          spellCheck="false"
+          autoCapitalize="none"
+          autoCorrect="off"
+          value={name}
+          onInput={(event) => {
+            setName(event.currentTarget.value);
+            setError('');
+          }}
+        />
+        <FlpSegmented
+          label="Choice"
+          items={choices}
+          value={choice}
+          onFlpChange={(event) => setChoice(event.detail.value as Choice)}
+        />
+        <p className="muted">{choiceText({ kind, name }, choice)}</p>
+        <div>
+          <FlpButton type="submit" variant="primary" disabled={!name.trim()}>
+            Add
+          </FlpButton>
+        </div>
+        <span className="sr-only" role="status">
+          {error}
         </span>
       </div>
     </form>

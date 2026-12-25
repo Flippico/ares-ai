@@ -1,0 +1,206 @@
+import { FlpBadge } from '@flippico/design-system/badge';
+import { FlpButton } from '@flippico/design-system/button';
+import type { ReactNode } from 'react';
+
+import type { Item } from '../activity';
+import { explain, nextTimeClaude, stepsFor, tokenLinks } from '../advice';
+import type { Alert } from '../api';
+import type { Nav } from '../nav';
+import { skillReasonText } from '../rules';
+import { count, sourceTitle, visible } from '../skills';
+import { entryFor, targetOf } from '../targets';
+import type { Ares } from '../useAres';
+import { longTime } from '../when';
+import { ChoiceControl } from './ChoiceControl';
+import { Icon } from './Icon';
+
+function Facts({ facts }: { facts: [string, ReactNode][] }) {
+  return (
+    <dl className="facts">
+      {facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function factsOf({ findings, source, project, at }: Alert) {
+  const facts: [string, ReactNode][] = [];
+  if (findings.length > 0) {
+    facts.push([
+      'Found',
+      findings.map(({ label, preview }, index) => (
+        <div key={index}>
+          {(findings.length > 1 || !/\w/.test(preview)) && `${label} `}
+          <code>{preview}</code>
+        </div>
+      )),
+    ]);
+  }
+  const names = { command: 'Command', file: 'File', tool: 'Tool', skill: 'Skill', prompt: '' };
+  if (source.name && source.kind !== 'prompt') {
+    facts.push([names[source.kind], <code dir="ltr">{source.name}</code>]);
+  }
+  if (project) facts.push(['Project', project]);
+  facts.push(['Time', longTime(at)]);
+  return facts;
+}
+
+interface Props {
+  item: Item;
+  needsUser: boolean;
+  ares: Ares;
+  nav: Nav;
+  onDone: () => void;
+}
+
+function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> & { alert: Alert }) {
+  const { action, source, findings } = alert;
+  const policy = ares.policy.value;
+  const target = targetOf(source);
+  const entry = policy && target && entryFor(policy, target);
+  const steps = action === 'exposed' || action === 'warned' ? stepsFor(findings) : [];
+  const links = steps.length > 0 ? tokenLinks(findings, ares.tokenPages) : [];
+  const hasRuleSection = entry && action !== 'masked' && policy?.enabled;
+
+  return (
+    <>
+      <p className="muted lead">{explain(alert)}</p>
+      <Facts facts={factsOf(alert)} />
+      {steps.length > 0 && (
+        <section className="detail-section">
+          <h3>What to do</h3>
+          <ol className="steps">
+            {steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+            {needsUser && <li>Mark this as done. It moves to History.</li>}
+          </ol>
+          <div className="step-actions">
+            {needsUser && (
+              <FlpButton
+                variant="primary"
+                onClick={() => void ares.markDone([alert.id]).then((saved) => saved && onDone())}
+              >
+                Mark as done
+              </FlpButton>
+            )}
+            {links.map(({ site, kind }) => (
+              <FlpButton key={kind} onClick={() => void ares.openTokenPage(kind)}>
+                Open {site}
+              </FlpButton>
+            ))}
+          </div>
+        </section>
+      )}
+      {source.kind === 'prompt' && (action === 'blocked' || action === 'warned') && (
+        <section className="detail-section">
+          <h3>Next time a prompt contains sensitive data</h3>
+          <p className="muted">
+            {ares.status.value?.blocking
+              ? 'Ares AI stops it before it is sent.'
+              : 'Ares AI warns you, but the prompt is still sent to Claude.'}
+          </p>
+          <FlpButton
+            data-key="to-blocking"
+            onClick={() => nav.open({ page: 'settings', section: 'blocking' })}
+          >
+            Change in Settings
+          </FlpButton>
+        </section>
+      )}
+      {action === 'denied' && source.kind === 'file' && (
+        <section className="detail-section">
+          <h3>Next time Claude opens this file</h3>
+          <p className="muted">Your rules for folders decide.</p>
+          <FlpButton data-key="to-folders" onClick={() => nav.open({ page: 'files' })}>
+            Open Folders
+          </FlpButton>
+        </section>
+      )}
+      {hasRuleSection && (
+        <div className={steps.length > 0 ? 'detail-divided' : undefined}>
+          <ChoiceControl
+            title={nextTimeClaude(entry.target)}
+            target={entry.target}
+            choice={entry.choice}
+            follows={entry.follows}
+            onChoice={ares.choose}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+function SkillBody({ item, nav }: { item: Item; nav: Nav }) {
+  const { skill, at } = item;
+  if (!skill) return null;
+  const isBlocked = item.title.endsWith('is blocked');
+  const facts: [string, ReactNode][] = [
+    ['Skill', <bdi>{visible(skill.name)}</bdi>],
+    ['From', <bdi>{sourceTitle(skill.source)}</bdi>],
+  ];
+  if (skill.worst) facts.push(['Found', count(skill.findingCount, 'finding', 'findings')]);
+  if (at !== undefined) facts.push(['Last alert', longTime(at)]);
+  const reason = skill.onlyNewFindings ? 'new-finding' : skill.state === 'approved' ? 'new' : skill.state;
+
+  return (
+    <>
+      <p className="muted lead">
+        {skill.state === 'changed' && !skill.onlyNewFindings
+          ? 'Its files changed after you approved it.'
+          : skillReasonText(reason)}
+        {isBlocked && ' It can’t start until you approve it.'}
+      </p>
+      <Facts facts={facts} />
+      <section className="detail-section">
+        <h3>What to do</h3>
+        <ol className="steps">
+          <li>
+            {skill.state === 'changed' && !skill.onlyNewFindings
+              ? 'Look at what was found and at the files that changed.'
+              : 'Look at what was found.'}
+          </li>
+          <li>Approve the skill, or turn it off if you don’t trust it.</li>
+        </ol>
+        <div className="step-actions">
+          <FlpButton
+            variant="primary"
+            data-key="to-skill"
+            onClick={() => nav.open({ page: 'skills', item: skill.id })}
+          >
+            Look at the skill
+          </FlpButton>
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function ItemDetail(props: Props) {
+  const { item, needsUser } = props;
+  return (
+    <article>
+      {needsUser && (
+        <FlpBadge className="needs-badge" variant="warning">
+          <span className="badge-content">
+            <Icon name="warning" />
+            Needs you
+          </span>
+        </FlpBadge>
+      )}
+      <h2 className="detail-title" data-heading="item" tabIndex={-1}>
+        <bdi>{item.title}</bdi>
+      </h2>
+      {item.alert ? (
+        <AlertBody {...props} alert={item.alert} />
+      ) : (
+        <SkillBody item={item} nav={props.nav} />
+      )}
+    </article>
+  );
+}

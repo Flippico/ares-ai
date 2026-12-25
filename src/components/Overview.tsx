@@ -1,0 +1,127 @@
+import { FlpButton } from '@flippico/design-system/button';
+
+import type { Nav } from '../nav';
+import type { OverviewRow } from '../overview';
+import { describeProtection } from '../protection';
+import type { Ares } from '../useAres';
+import { Icon, Mark } from './Icon';
+
+interface Props {
+  ares: Ares;
+  nav: Nav;
+  isNarrow: boolean;
+  sees: OverviewRow[];
+  uses: OverviewRow[];
+}
+
+function Line({ row, nav, isNarrow }: { row: OverviewRow; nav: Nav; isNarrow: boolean }) {
+  const { id, title, opens, icon, last, lastDetail, lastOpens } = row;
+  const happened = (
+    <span className="grow">
+      <span className="line-last">{last}</span>
+      {lastDetail && <span className="row-detail">{lastDetail}</span>}
+    </span>
+  );
+  return (
+    <li className="line-row">
+      <button
+        type="button"
+        className="line-rule"
+        data-key={`rule:${id}`}
+        onClick={() => nav.open(opens)}
+      >
+        <span className="grow">
+          <span className="row-title">{title}</span>
+          <span className="row-detail">{isNarrow ? row.shortRule : row.rule}</span>
+        </span>
+        <Icon name="chevron" />
+      </button>
+      <span className="line-stop">
+        <Icon name={icon} />
+      </span>
+      {lastOpens ? (
+        <button
+          type="button"
+          className="line-event"
+          data-key={`last:${id}`}
+          onClick={() => nav.open(lastOpens)}
+        >
+          {happened}
+          <Icon name="chevron" />
+        </button>
+      ) : (
+        <div className="line-event">{happened}</div>
+      )}
+    </li>
+  );
+}
+
+export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
+  const view = describeProtection(ares.status);
+  const isProtected = view.state === 'protected';
+  const section = (title: string, rows: OverviewRow[]) => (
+    <>
+      <h2 className="line-heading">{title}</h2>
+      <ul role="list" aria-label={title}>
+        {rows.map((row) => (
+          <Line key={row.id} row={row} nav={nav} isNarrow={isNarrow} />
+        ))}
+      </ul>
+    </>
+  );
+
+  return (
+    <section className="overview" data-protected={isProtected}>
+      <div className="pane overview-body">
+        <div className="drag-strip" data-tauri-drag-region />
+        <header className="overview-head">
+          <div className="grow">
+            <h1 data-heading="page" tabIndex={-1}>
+              {isProtected ? 'Nothing needs you' : view.title}
+            </h1>
+            <p className="muted">
+              {!isProtected
+                ? view.text
+                : isNarrow
+                  ? 'Checks run on this Mac.'
+                  : 'Ares AI checks what passes between this Mac and Claude Code.'}
+            </p>
+          </div>
+          {view.action?.on === true && (
+            <FlpButton variant="primary" onClick={() => void ares.protect(true)}>
+              {view.action.label}
+            </FlpButton>
+          )}
+          <FlpButton
+            data-key="history"
+            onClick={() => nav.open({ page: 'activity', history: true })}
+          >
+            History
+          </FlpButton>
+        </header>
+        <div className="line">
+          <div className="line-row line-columns">
+            <span>Your rules</span>
+            <span className="line-stop">
+              <Mark />
+            </span>
+            <span className="line-event">What last happened</span>
+          </div>
+          {section('What Claude gets to see', sees)}
+          {section('What Claude may use', uses)}
+        </div>
+      </div>
+      <footer className="line-row line-end">
+        <strong>Not checked</strong>
+        <span className="line-stop">
+          <Icon name="none" />
+        </span>
+        <span className="line-event">
+          {isNarrow
+            ? 'Images, @ files, files like CLAUDE.md'
+            : 'Images, files you attach with @, and instruction files such as CLAUDE.md'}
+        </span>
+      </footer>
+    </section>
+  );
+}

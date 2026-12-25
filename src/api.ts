@@ -28,6 +28,8 @@ export interface Alert {
   findings: Finding[];
   // 'new', 'changed', 'new-finding', 'unchecked' or the name of a rule.
   skillReason?: string | null;
+  // The user has dealt with it.
+  done: boolean;
 }
 
 export interface Source {
@@ -116,6 +118,8 @@ export interface Skills {
   mode: SkillMode;
   enabled: boolean;
   scanning: boolean;
+  // Only critical findings count until the list was opened once.
+  quiet?: boolean;
   skills: SkillSummary[];
 }
 
@@ -147,6 +151,10 @@ export const setChoice = (target: Target, choice: Choice) =>
 export const resetDamaged = () => invoke<void>('reset_damaged');
 export const listAlerts = () => invoke<Alert[]>('list_alerts');
 export const clearAlerts = () => invoke<void>('clear_alerts');
+export const markAlertsDone = (ids: string[]) => invoke<void>('mark_alerts_done', { ids });
+// The kinds of findings that have a page where a new token can be made.
+export const tokenPages = () => invoke<string[]>('token_pages');
+export const openTokenPage = (kind: string) => invoke<void>('open_token_page', { kind });
 export const checkText = (text: string) => invoke<Finding[]>('check_text', { text });
 export const onAlert = (handler: (alert: Alert) => void) =>
   listen<Alert>('alert', (event) => handler(event.payload));

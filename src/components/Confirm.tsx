@@ -2,76 +2,85 @@ import { FlpButton } from '@flippico/design-system/button';
 import { FlpModal } from '@flippico/design-system/modal';
 import { useRef, useState } from 'react';
 
-interface Props {
-  label: string;
+interface DialogProps {
   title: string;
   lines: string[];
   confirm: string;
-  size?: 's' | 'm';
   disabled?: boolean;
   onConfirm: () => void;
+  // The dialog is gone and has given focus back to what had it before.
+  onClosed: () => void;
 }
 
-// A button that asks in a dialog first. The dialog's buttons stay visible however long the text is.
-export function Confirm({ label, title, lines, confirm, size, disabled, onConfirm }: Props) {
-  const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const trigger = useRef<HTMLElementTagNameMap['flp-button']>(null);
+// The dialog's buttons stay visible however long the text is.
+export function ConfirmDialog(props: DialogProps) {
+  const { title, lines, confirm, disabled = false, onConfirm, onClosed } = props;
+  const [open, setOpen] = useState(true);
   const confirmed = useRef<() => void>(undefined);
+
+  return (
+    <FlpModal
+      alert
+      open={open}
+      size="s"
+      label={title}
+      description={lines.join(' ')}
+      onFlpRequestClose={() => setOpen(false)}
+      onFlpAfterHide={() => {
+        onClosed();
+        // After the dialog has given focus back, because the action may move it on.
+        if (confirmed.current) setTimeout(confirmed.current);
+      }}
+    >
+      <div className="confirm">
+        {lines.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      <FlpButton slot="footer" data-autofocus="" onClick={() => setOpen(false)}>
+        Cancel
+      </FlpButton>
+      <FlpButton
+        slot="footer"
+        variant="primary"
+        disabled={disabled}
+        onClick={() => {
+          confirmed.current = onConfirm;
+          setOpen(false);
+        }}
+      >
+        {confirm}
+      </FlpButton>
+    </FlpModal>
+  );
+}
+
+interface Props extends Omit<DialogProps, 'onClosed'> {
+  label: string;
+  size?: 's' | 'm';
+}
+
+// A button that asks in a dialog first.
+export function Confirm({ label, size = 'm', ...dialog }: Props) {
+  const [asking, setAsking] = useState(false);
+  const trigger = useRef<HTMLElementTagNameMap['flp-button']>(null);
 
   return (
     <>
       <FlpButton
         ref={trigger}
-        size={size ?? 'm'}
-        disabled={disabled ?? false}
+        size={size}
+        disabled={dialog.disabled ?? false}
         aria-haspopup="dialog"
         onClick={() => {
           // The dialog gives focus back to what had it when it opened.
           trigger.current?.focus();
-          setMounted(true);
-          setOpen(true);
+          setAsking(true);
         }}
       >
         {label}
       </FlpButton>
-      {mounted && (
-        <FlpModal
-          alert
-          open={open}
-          size="s"
-          label={title}
-          description={lines.join(' ')}
-          onFlpRequestClose={() => setOpen(false)}
-          onFlpAfterHide={() => {
-            setMounted(false);
-            const action = confirmed.current;
-            confirmed.current = undefined;
-            // After the dialog has given focus back, because the action may move it on.
-            if (action) setTimeout(action);
-          }}
-        >
-          <div className="confirm">
-            {lines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-          <FlpButton slot="footer" data-autofocus="" onClick={() => setOpen(false)}>
-            Cancel
-          </FlpButton>
-          <FlpButton
-            slot="footer"
-            variant="primary"
-            disabled={disabled ?? false}
-            onClick={() => {
-              confirmed.current = onConfirm;
-              setOpen(false);
-            }}
-          >
-            {confirm}
-          </FlpButton>
-        </FlpModal>
-      )}
+      {asking && <ConfirmDialog {...dialog} onClosed={() => setAsking(false)} />}
     </>
   );
 }

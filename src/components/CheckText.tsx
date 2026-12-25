@@ -57,10 +57,7 @@ export function CheckText() {
   };
 
   return (
-    <section aria-labelledby="check-title">
-      <div className="section-head">
-        <h2 id="check-title">Check a text</h2>
-      </div>
+    <section aria-label="Check a text">
       <FlpCard>
         <div className="check">
           <div className="scanned" ref={field}>

@@ -41,6 +41,9 @@ interface Props {
   skills: Loaded<Skills>;
   status: Loaded<Status>;
   scanning: boolean;
+  // The skill to open first.
+  initial?: string;
+  onRules: () => void;
   // Called when the view appears. Returns what to call when it goes away.
   onShow: () => () => void;
   onRetry: () => Promise<boolean>;
@@ -56,6 +59,8 @@ export function SkillCheck({
   skills: { value, error },
   status: { value: status, error: statusError },
   scanning,
+  initial,
+  onRules,
   onShow,
   onRetry,
   onReset,
@@ -66,14 +71,14 @@ export function SkillCheck({
   onTurnOff,
 }: Props) {
   const [filter, setFilter] = useState('');
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initial);
   const [pendingMode, setPendingMode] = useState<SkillMode>();
   const [urgencies] = useState<Urgencies>(() => new Map());
   const title = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const beam = useRef<HTMLSpanElement>(null);
   const beams = useRef<Animation[]>([]);
-  const place = useRef<{ id: string; scroll: number }>(undefined);
+  const place = useRef(initial === undefined ? undefined : { id: initial, scroll: 0 });
   const latestMode = useRef(0);
 
   useEffect(() => onShow(), [onShow]);
@@ -87,7 +92,7 @@ export function SkillCheck({
   const groups = useMemo(() => groupSkills(matches, urgencies), [matches, urgencies]);
 
   const open = useCallback((id: string) => {
-    place.current = { id, scroll: window.scrollY };
+    place.current = { id, scroll: list.current?.closest('.pane')?.scrollTop ?? 0 };
     setSelected(id);
   }, []);
   const summary = selected === undefined ? undefined : all?.find(({ id }) => id === selected);
@@ -95,15 +100,15 @@ export function SkillCheck({
 
   // Also runs when the open skill is gone from the list.
   useLayoutEffect(() => {
-    if (onPage || !place.current) return;
+    if (onPage || !place.current || !value) return;
     const { id, scroll } = place.current;
     place.current = undefined;
     setSelected(undefined);
-    window.scrollTo(0, scroll);
+    list.current?.closest('.pane')?.scrollTo(0, scroll);
     const row = list.current?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(id)}"]`);
     (row ?? title.current)?.focus({ preventScroll: row !== null });
     row?.scrollIntoView({ block: 'nearest' });
-  }, [onPage, selected]);
+  }, [onPage, selected, value]);
 
   const damage = isDamaged(error)
     ? describeDamage(error, isDamaged(statusError) ? 'settings' : 'approvals')
@@ -150,13 +155,20 @@ export function SkillCheck({
             <span className="beam" ref={beam} aria-hidden="true">
               <span />
             </span>
-            <h1 ref={title} tabIndex={-1}>
-              Skill check
-            </h1>
-            <p className="muted">
-              Here you see what is inside your skills. In Skills and tools you decide whether Claude
-              may use them.
-            </p>
+            <div className="hero">
+              <div className="grow">
+                <h1 ref={title} data-heading="page" tabIndex={-1}>
+                  Skills
+                </h1>
+                <p className="muted">
+                  Here you see what is inside your skills. In your rules you decide whether Claude
+                  may use them.
+                </p>
+              </div>
+              <FlpButton data-key="skill-rules" onClick={onRules}>
+                Rules for skills
+              </FlpButton>
+            </div>
             {value && (
               <>
                 <div className="summary">
@@ -195,7 +207,7 @@ export function SkillCheck({
               </>
             )}
             <p className="notice" role="status">
-              {inactive && 'Skills aren’t checked when they start right now. Check the Protection view.'}
+              {inactive && 'Skills aren’t checked when they start right now, because protection isn’t on.'}
             </p>
           </FlpCard>
           {damage ? (

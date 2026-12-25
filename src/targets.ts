@@ -1,4 +1,4 @@
-import type { Choice, Policy, Rule, Seen, Target } from './api';
+import type { Alert, Choice, Policy, Rule, Seen, Target } from './api';
 import { readable, splitTool } from './describe';
 
 export type GroupId = 'skills' | 'commands' | 'files' | 'services' | 'tools';
@@ -13,6 +13,7 @@ export interface Entry {
   // The key of the service that a connected tool belongs to.
   parent?: string;
   choice: Choice;
+  hasRule: boolean;
   // The broader entry this one takes its choice from when it has none of its own.
   follows?: string;
   builtIn: boolean;
@@ -42,7 +43,7 @@ const builtInTools = new Map([
   ['Write', 'Create files'],
 ]);
 
-const keyOf = ({ kind, name }: Target) => `${kind}:${name}`;
+export const keyOf = ({ kind, name }: Target) => `${kind}:${name}`;
 
 function targetText({ kind, name }: Target, services: string[]): Text {
   switch (kind) {
@@ -88,11 +89,15 @@ function broader({ kind, name }: Target, services: string[]): Target[] {
   return targets;
 }
 
-export function entriesOf({ rules, seen }: Policy): Entry[] {
+// `extra` adds targets that have no rule and were not used yet.
+export function entriesOf({ rules, seen }: Policy, extra: Target[] = []): Entry[] {
   const ruleOf = new Map<string, Rule>(rules.map((rule) => [keyOf(rule.target), rule]));
   const seenOf = new Map<string, Seen>(seen.map((item) => [keyOf(item.target), item]));
   const targets = new Map<string, Target>(
-    [...rules, ...seen].map(({ target }) => [keyOf(target), target]),
+    [...rules, ...seen]
+      .map(({ target }) => target)
+      .concat(extra)
+      .map((target) => [keyOf(target), target]),
   );
 
   const services = [...targets.values()]
@@ -117,6 +122,7 @@ export function entriesOf({ rules, seen }: Policy): Entry[] {
       detail,
       parent: service && keyOf(service),
       choice: (own ?? inherited)?.choice ?? 'allow',
+      hasRule: own !== undefined,
       follows:
         inherited && inherited.choice !== 'allow'
           ? targetText(inherited.target, services).label
@@ -128,50 +134,39 @@ export function entriesOf({ rules, seen }: Policy): Entry[] {
   });
 }
 
-interface Rank {
-  strictness: number;
-  lastUsed: number;
-}
-
-export type Ranks = Map<string, Rank>;
+export const entryFor = (policy: Policy, target: Target) =>
+  entriesOf(policy, [target]).find(({ key }) => key === keyOf(target));
 
 const strictness: Record<Choice, number> = { block: 2, ask: 1, allow: 0 };
 
-const byRank = (a: Rank, b: Rank) => b.strictness - a.strictness || b.lastUsed - a.lastUsed;
+// The strictest first, then the latest used.
+export const inOrder = (entries: Entry[]) =>
+  entries.toSorted(
+    (a, b) =>
+      strictness[b.choice] - strictness[a.choice] ||
+      (b.seen?.lastUsed ?? 0) - (a.seen?.lastUsed ?? 0) ||
+      a.label.localeCompare(b.label),
+  );
 
-// Keeps the place an entry first had, so a row never moves while its choice is being changed.
-// A service and its tools stay together, placed by the strictest and latest of them.
-export function inOrder(entries: Entry[], ranks: Ranks): Entry[] {
-  const rankOf = ({ key, choice, seen }: Entry) => {
-    const known = ranks.get(key);
-    if (known) return known;
-    const rank = { strictness: strictness[choice], lastUsed: seen?.lastUsed ?? 0 };
-    ranks.set(key, rank);
-    return rank;
-  };
-  const families = new Map<string, { rank: Rank; members: Entry[] }>();
-  for (const entry of entries) {
-    const key = entry.parent ?? entry.key;
-    const rank = rankOf(entry);
-    const family = families.get(key);
-    if (family) {
-      family.members.push(entry);
-      family.rank = {
-        strictness: Math.max(family.rank.strictness, rank.strictness),
-        lastUsed: Math.max(family.rank.lastUsed, rank.lastUsed),
-      };
-    } else {
-      families.set(key, { rank, members: [entry] });
+// What a rule can decide about the source of an alert. A file has no rule of its own: folders do.
+export function targetOf({ kind, name }: Alert['source']): Target | undefined {
+  if (!name) return undefined;
+  // A command that could not be read is recorded under the name of the tool.
+  if (kind === 'command') return { kind: name === 'Bash' ? 'tool' : 'command', name };
+  return kind === 'tool' || kind === 'skill' ? { kind, name } : undefined;
+}
+
+export function isAbout({ kind, name }: Target, { source }: Alert) {
+  switch (kind) {
+    case 'path': {
+      const path = source.name.replace(/^\/Users\/[^/]+(?=\/|$)/, name.startsWith('~') ? '~' : '$&');
+      return source.kind === 'file' && (path === name || path.startsWith(`${name}/`));
     }
+    case 'server':
+      return source.kind === 'tool' && source.name.startsWith(`mcp__${name}__`);
+    case 'new-server':
+      return false;
+    default:
+      return source.kind === kind && source.name === name;
   }
-  return [...families]
-    .sort(([a, one], [b, other]) => byRank(one.rank, other.rank) || a.localeCompare(b))
-    .flatMap(([, { members }]) =>
-      members.sort(
-        (a, b) =>
-          Number(a.parent !== undefined) - Number(b.parent !== undefined) ||
-          byRank(rankOf(a), rankOf(b)) ||
-          a.label.localeCompare(b.label),
-      ),
-    );
 }

@@ -1,0 +1,84 @@
+import type { Nav, Page } from '../nav';
+import { pageTitles } from '../nav';
+import { describeProtection } from '../protection';
+import type { Ares } from '../useAres';
+import { BackButton, SearchButton } from './Pane';
+import { Icon } from './Icon';
+import { Menu } from './Menu';
+
+const pages: Page[] = ['activity', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
+const withoutSearch = new Set<Page>(['skills', 'check', 'settings']);
+
+interface Props {
+  ares: Ares;
+  nav: Nav;
+  backLabel: string;
+  isOverview: boolean;
+  needs?: number;
+  reviews?: number;
+}
+
+export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews = 0 }: Props) {
+  const { place, previous, search, setSearch, select, open } = nav;
+  const { state, label } = describeProtection(ares.status);
+  const text = state === 'protected' || state === 'off' ? `Protection is ${label.toLowerCase()}` : label;
+  const isItem = place.item !== undefined && !place.isPicked;
+  const detail = (page: Page) => {
+    if (page === 'activity' && needs > 0) return `${needs}`;
+    return page === 'skills' && reviews > 0 ? `${reviews} to review` : undefined;
+  };
+
+  const toggleSearch = () => {
+    // The overview and a single item have nothing to search, so the list opens first.
+    if (isOverview) open({ page: 'activity', history: true });
+    else if (isItem) select(undefined);
+    setSearch(search === undefined || isOverview || isItem ? '' : undefined);
+  };
+
+  return (
+    <header className="toolbar" data-tauri-drag-region>
+      {previous ? (
+        <BackButton label={backLabel} onClick={nav.back} />
+      ) : (
+        <Menu
+          className="view-menu"
+          items={pages.map((page) => ({
+            value: page,
+            label: pageTitles[page],
+            detail: detail(page),
+            isCurrent: page === place.page,
+          }))}
+          onSelect={(page) => nav.go(page as Page)}
+        >
+          {pageTitles[place.page]}
+          <Icon name="down" size={12} />
+        </Menu>
+      )}
+      <span className="grow" data-tauri-drag-region />
+      <button
+        type="button"
+        className="pill"
+        data-state={state}
+        data-key="protection"
+        onClick={() => open({ page: 'settings' })}
+      >
+        {state !== 'loading' && <Icon name={state === 'protected' ? 'check' : 'warning'} />}
+        {text}
+      </button>
+      {!withoutSearch.has(place.page) && (
+        <SearchButton isOpen={search !== undefined} onClick={toggleSearch} />
+      )}
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Settings"
+        title="Settings"
+        data-key="settings"
+        aria-current={place.page === 'settings' ? 'page' : undefined}
+        onClick={() => place.page !== 'settings' && open({ page: 'settings' })}
+      >
+        <Icon name="settings" />
+      </button>
+    </header>
+  );
+}

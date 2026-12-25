@@ -1,0 +1,108 @@
+import type { ReactNode } from 'react';
+
+import type { IconName } from '../alertText';
+
+type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none';
+
+const OCTAGON = 'M5.1 1.5h5.8l3.6 3.6v5.8l-3.6 3.6H5.1l-3.6-3.6V5.100z';
+const TRIANGLE = 'M8 2.200 14.600 13.500H1.400z';
+const mark = { stroke: 'var(--icon-mark)' };
+
+const shapes: Record<Name, ReactNode> = {
+  warning: (
+    <>
+      <path d={TRIANGLE} fill="currentColor" />
+      <path d="M8 6.500v3M8 11.600v.1" style={mark} />
+    </>
+  ),
+  'warning-outline': (
+    <>
+      <path d={TRIANGLE} />
+      <path d="M8 6.500v3M8 11.500v.1" />
+    </>
+  ),
+  stop: (
+    <>
+      <path d={OCTAGON} fill="currentColor" />
+      <path d="m5.900 5.900 4.200 4.200m0-4.200-4.200 4.200" style={mark} />
+    </>
+  ),
+  'stop-outline': (
+    <>
+      <path d={OCTAGON} />
+      <path d="M8 4.800v3.700M8 11v.1" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="2.500" y="7" width="11" height="7.500" rx="1.500" />
+      <path d="M5 7V4.500a3 3 0 0 1 6 0V7" />
+    </>
+  ),
+  cross: (
+    <>
+      <circle cx="8" cy="8" r="6.500" />
+      <path d="m5.900 5.900 4.200 4.200m0-4.200-4.200 4.200" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="8" cy="8" r="6.500" />
+      <path d="M8 7.300v3.700M8 5v.1" />
+    </>
+  ),
+  check: (
+    <>
+      <circle cx="8" cy="8" r="7" fill="currentColor" />
+      <path d="m5 8.200 2.100 2.100L11 6.200" style={mark} />
+    </>
+  ),
+  dot: <circle cx="8" cy="8" r="2.500" fill="currentColor" />,
+  none: <path d="M2.500 8h11" />,
+  chevron: <path d="m6 3 5 5-5 5" />,
+  back: <path d="m10 3-5 5 5 5" />,
+  down: <path d="m3 6 5 5 5-5" />,
+  search: (
+    <>
+      <circle cx="7" cy="7" r="5" />
+      <path d="m10.800 10.800 3.700 3.700" />
+    </>
+  ),
+  more: <path d="M3 8h.01M8 8h.01M13 8h.01" />,
+  plus: <path d="M8 2.500v11M2.500 8h11" />,
+  settings: (
+    <>
+      <circle cx="8" cy="8" r="2.300" />
+      <path d="M8 1.500v1.800m0 9.400v1.800M1.500 8h1.800m9.400 0h1.800M3.400 3.400l1.300 1.300m6.600 6.600 1.300 1.300m0-9.200-1.300 1.300m-6.600 6.600-1.300 1.300" />
+    </>
+  ),
+};
+
+export function Icon({ name, size = 14 }: { name: Name; size?: number }) {
+  return (
+    <svg
+      className="icon"
+      data-icon={name}
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {shapes[name]}
+    </svg>
+  );
+}
+
+export function Mark() {
+  return (
+    <svg className="mark" viewBox="0 0 64 64" width="16" height="16" aria-hidden="true">
+      <path fill="currentColor" d="M10 54 28 10h8l18 44h-8.500L32 20.500 18.500 54z" />
+      <path className="mark-line" d="M0 35h64v6H0z" />
+    </svg>
+  );
+}

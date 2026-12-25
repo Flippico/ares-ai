@@ -1,211 +1,140 @@
 import { FlpAlert } from '@flippico/design-system/alert';
-import { FlpTab, FlpTabPanel, FlpTabs } from '@flippico/design-system/tabs';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { ReactNode } from 'react';
 
-import {
-  approveSkills,
-  clearAlerts,
-  getPolicy,
-  getStatus,
-  listAlerts,
-  listSkills,
-  onAlert,
-  onSkillsChanged,
-  openSkills,
-  resetDamaged,
-  scanSkills,
-  setBlocking,
-  setChoice,
-  setMasking,
-  setPolicyEnabled,
-  setProtection,
-  setSkillChecks,
-  setSkillMode,
-  turnOffSkill,
-} from './api';
-import type { Alert, Approval, Choice, Status, Target } from './api';
-import { AlertList } from './components/AlertList';
+import { activityOf } from './activity';
+import { ActivityPage } from './components/ActivityPage';
 import { CheckText } from './components/CheckText';
-import { Protection } from './components/Protection';
+import { Overview } from './components/Overview';
+import { BackButton } from './components/Pane';
+import { RulesPage } from './components/RulesPage';
+import { SettingsPage } from './components/SettingsPage';
+import { Sidebar } from './components/Sidebar';
 import { SkillCheck } from './components/SkillCheck';
-import { Tools } from './components/Tools';
-import { isDamaged } from './damage';
-import { announcement } from './describe';
-import { settle } from './loaded';
-import type { Loaded } from './loaded';
-import { count, lookSummary } from './skills';
-import { useStore } from './useStore';
+import { Toolbar } from './components/Toolbar';
+import { focusHeading, pageTitles, useNarrow, useNav } from './nav';
+import type { Place } from './nav';
+import { overviewRows } from './overview';
+import { isActive } from './protection';
+import { needsLook } from './skills';
+import { useAres } from './useAres';
 
 export function App() {
-  const [status, setStatus] = useState<Loaded<Status>>({});
-  const [alerts, setAlerts] = useState<Loaded<Alert[]>>({});
-  const [failure, setFailure] = useState('');
-  const [news, setNews] = useState({ id: '', text: '' });
-  const { data: policy, refresh: refreshPolicy, change: changePolicy } = useStore(getPolicy);
-  const { data: skills, refresh: refreshSkills, change: changeSkills } = useStore(listSkills);
-  const [scanRequested, setScanRequested] = useState(false);
+  const ares = useAres();
+  const isNarrow = useNarrow();
+  const nav = useNav(isNarrow);
   const main = useRef<HTMLElement>(null);
-  const latest = useRef(0);
-  const running = useRef(false);
+  const wasInside = useRef(false);
+  const { place, previous } = nav;
 
-  const refresh = useCallback(async () => {
-    const current = ++latest.current;
-    const [nextStatus, nextAlerts] = await Promise.all([settle(getStatus()), settle(listAlerts())]);
-    if (current === latest.current) {
-      setStatus(nextStatus);
-      setAlerts(nextAlerts);
-    }
-    return nextStatus.error === undefined && nextAlerts.error === undefined;
-  }, []);
+  const status = ares.status.value;
+  const alerts = ares.alerts.value;
+  const policy = ares.policy.value;
+  const skills = ares.skills.value;
+  const isChecking = isActive(status) && skills?.enabled === true;
+  const { needs, history } = useMemo(
+    () => activityOf(alerts ?? [], skills, isChecking),
+    [alerts, skills, isChecking],
+  );
 
-  useEffect(() => {
-    let mounted = true;
-    const update = () => {
-      if (!mounted) return;
-      void refresh();
-      void refreshPolicy();
-      void refreshSkills();
-    };
-    const stopAlerts = onAlert((alert) => {
-      if (!mounted) return;
-      setNews({ id: alert.id, text: announcement(alert) });
-      update();
-    }).catch(() => () => {});
-    const stopSkills = onSkillsChanged(() => {
-      if (mounted) void refreshSkills();
-    }).catch(() => () => {});
-    const listening = Promise.all([stopAlerts, stopSkills]);
-    void listening.then(update);
-    window.addEventListener('focus', update);
-    return () => {
-      mounted = false;
-      latest.current++;
-      void listening.then((stops) => stops.forEach((unlisten) => unlisten()));
-      window.removeEventListener('focus', update);
-    };
-  }, [refresh, refreshPolicy, refreshSkills]);
+  // Until everything is known, it can't be said that nothing needs the user.
+  const isFirstScan = ares.scanning && skills?.skills.length === 0;
+  const isKnown = Boolean(status && alerts && policy && skills) && !isFirstScan;
+  const isLoading =
+    isFirstScan ||
+    [ares.status, ares.alerts, ares.policy, ares.skills].some(
+      ({ value, error }) => value === undefined && error === undefined,
+    );
+  const isQuiet = isKnown && needs.length === 0;
+  const isChosen = place.item !== undefined && !place.isPicked;
+  const isOverview = isQuiet && place.page === 'activity' && !place.history && !isChosen;
+  const rows = useMemo(
+    () => (status && policy && skills && alerts ? overviewRows({ status, policy, skills, alerts }) : undefined),
+    [status, policy, skills, alerts],
+  );
 
-  const run = async (action: () => Promise<void>) => {
-    if (running.current) return false;
-    running.current = true;
-    setFailure('');
-    try {
-      await action();
-      return true;
-    } catch (reason) {
-      const error = String(reason);
-      if (isDamaged(error)) {
-        setStatus({ error });
-        void refreshPolicy();
-        void refreshSkills();
-      } else {
-        setFailure(error);
-      }
-      return false;
-    } finally {
-      running.current = false;
-      void refresh();
+  const titleOf = ({ page, history: isHistory }: Place) => {
+    if (page !== 'activity') return pageTitles[page];
+    if (isHistory) return 'History';
+    return isQuiet ? 'Overview' : 'Activity';
+  };
+  // With something to do, the list and History are the same screen.
+  const isSameScreen = !isNarrow && place.page === 'activity' && previous?.page === 'activity' && !isQuiet;
+  const backLabel = previous && !isSameScreen ? titleOf(previous) : undefined;
+
+  // The screen can change by itself, for example when an alert arrives. Focus must not get lost then.
+  const screen = `${place.page} ${isOverview} ${isNarrow}`;
+  useLayoutEffect(() => {
+    if (wasInside.current && document.activeElement === document.body) focusHeading();
+  }, [screen]);
+
+  const pageOf = (): ReactNode => {
+    const list = { ares, nav, isNarrow, backLabel };
+    switch (place.page) {
+      case 'activity':
+        return isOverview && rows ? (
+          <Overview ares={ares} nav={nav} isNarrow={isNarrow} {...rows} />
+        ) : (
+          <ActivityPage {...list} needs={needs} history={history} isLoading={isLoading} />
+        );
+      case 'skill-rules':
+        return <RulesPage key="skill-rules" {...list} group="skills" />;
+      case 'commands':
+      case 'files':
+      case 'services':
+      case 'tools':
+        return <RulesPage key={place.page} {...list} group={place.page} />;
+      default:
+        return (
+          <section className="pane page-pane" key={place.page} aria-label={pageTitles[place.page]}>
+            {!isNarrow && (
+              <header className="page-head" data-tauri-drag-region>
+                {backLabel && <BackButton label={backLabel} onClick={nav.back} />}
+              </header>
+            )}
+            <div className="view">
+              {place.page === 'skills' ? (
+                <SkillCheck
+                  key={place.item ?? ''}
+                  skills={ares.skills}
+                  status={ares.status}
+                  scanning={ares.scanning}
+                  initial={place.item}
+                  onRules={() => nav.open({ page: 'skill-rules' })}
+                  onShow={ares.showSkills}
+                  onRetry={ares.retrySkills}
+                  onReset={ares.reset}
+                  onScan={() => void ares.scan()}
+                  onEnabled={ares.setSkillChecks}
+                  onMode={ares.setSkillMode}
+                  onApprove={ares.approve}
+                  onTurnOff={ares.turnOffSkill}
+                />
+              ) : (
+                <>
+                  <h1 data-heading="page" tabIndex={-1}>
+                    {pageTitles[place.page]}
+                  </h1>
+                  {place.page === 'check' ? (
+                    <CheckText />
+                  ) : (
+                    <SettingsPage ares={ares} nav={nav} isNarrow={isNarrow} />
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        );
     }
   };
 
-  const orStillFailing = async (loading: Promise<boolean>) => {
-    const loaded = await loading;
-    if (!loaded) setNews({ id: `retry-${Date.now()}`, text: 'Still not working.' });
-    return loaded;
-  };
-  const retry = () => orStillFailing(refresh());
-
-  const reset = async () => {
-    let loaded = false;
-    await run(async () => {
-      await resetDamaged();
-      const results = await Promise.all([refresh(), refreshPolicy(), refreshSkills()]);
-      loaded = await orStillFailing(Promise.resolve(results.every(Boolean)));
-      if (loaded) setNews({ id: `reset-${Date.now()}`, text: 'The damaged settings were replaced.' });
-    });
-    return loaded;
-  };
-
-  // Both take a change that resolves to its error, or to ''.
-  const settled = useCallback(
-    async (change: Promise<string>) => {
-      const error = await change;
-      if (isDamaged(error)) void refresh();
-      return error;
-    },
-    [refresh],
-  );
-  const applied = useCallback(
-    async (change: Promise<string>) => {
-      const error = await settled(change);
-      setFailure(isDamaged(error) ? '' : error);
-      return error === '';
-    },
-    [settled],
-  );
-  const choose = useCallback(
-    (target: Target, choice: Choice) => applied(changePolicy(() => setChoice(target, choice))),
-    [applied, changePolicy],
-  );
-  const approve = useCallback(
-    async (items: Approval[]) => {
-      const saved = await applied(changeSkills(() => approveSkills(items)));
-      if (saved) {
-        const text = `${count(items.length, 'skill', 'skills')} approved.`;
-        setNews({ id: `approved-${Date.now()}`, text });
-      }
-      return saved;
-    },
-    [applied, changeSkills],
-  );
-
-  const skillsOpened = useRef(false);
-  const skillsShown = useRef(false);
-  const showSkills = useCallback(() => {
-    skillsShown.current = true;
-    if (!skillsOpened.current) {
-      skillsOpened.current = true;
-      openSkills().catch(() => {
-        skillsOpened.current = false;
-      });
-    }
-    return () => {
-      skillsShown.current = false;
-    };
-  }, []);
-
-  const wasScanning = useRef(false);
-  const scan = async () => {
-    setScanRequested(true);
-    let failed = false;
-    try {
-      await scanSkills();
-      setFailure('');
-    } catch (reason) {
-      failed = true;
-      if (!isDamaged(String(reason))) setFailure(String(reason));
-    }
-    await refreshSkills();
-    // A scan that failed must not be announced as finished.
-    if (failed) wasScanning.current = false;
-    setScanRequested(false);
-  };
-  const scanning = scanRequested || (skills.value?.scanning ?? false);
-  useEffect(() => {
-    // Outside the view a scan ends silently, so its number is not heard before anyone asked for it.
-    if (wasScanning.current && !scanning && skills.value && skillsShown.current) {
-      const text = `Skill check finished. ${lookSummary(skills.value.skills)}.`;
-      setNews({ id: `scanned-${Date.now()}`, text });
-    }
-    wasScanning.current = scanning;
-  }, [scanning, skills]);
-
+  const counts = { needs: needs.length, reviews: skills?.skills.filter(needsLook).length };
   return (
-    <main className="app" ref={main} tabIndex={-1}>
+    <div className="app" data-narrow={isNarrow}>
       <p className="sr-only" role="status">
-        {news.text && <span key={news.id}>{news.text}</span>}
+        {ares.news.text && <span key={ares.news.id}>{ares.news.text}</span>}
       </p>
-      {failure && (
+      {ares.failure && (
         <div className="failure">
           <FlpAlert
             open
@@ -216,70 +145,34 @@ export function App() {
             closeLabel="Dismiss"
             onFlpRequestClose={(event) => {
               event.preventDefault();
-              setFailure('');
+              ares.dismissFailure();
               main.current?.focus({ preventScroll: true });
             }}
           >
-            {failure}
+            {ares.failure}
           </FlpAlert>
         </div>
       )}
-      <FlpTabs defaultValue="protection" variant="line" label="Views">
-        <FlpTab value="protection">Protection</FlpTab>
-        <FlpTab value="tools">Skills and tools</FlpTab>
-        <FlpTab value="skills">Skill check</FlpTab>
-        <FlpTabPanel value="protection" keepMounted>
-          <div className="view">
-            <Protection
-              status={status}
-              onRetry={retry}
-              onReset={reset}
-              onProtection={(on) => run(async () => setStatus({ value: await setProtection(on) }))}
-              onBlocking={(on) => run(async () => setStatus({ value: await setBlocking(on) }))}
-              onMasking={(on) => run(async () => setStatus({ value: await setMasking(on) }))}
-            />
-            <AlertList
-              alerts={alerts}
-              onRetry={retry}
-              onClear={(leave) =>
-                run(async () => {
-                  await clearAlerts();
-                  await leave();
-                  setAlerts({ value: [] });
-                  setNews({ id: `cleared-${Date.now()}`, text: 'Alerts cleared.' });
-                })
-              }
-            />
-            <CheckText />
-          </div>
-        </FlpTabPanel>
-        <FlpTabPanel value="tools">
-          <Tools
-            policy={policy}
-            status={status}
-            onRetry={() => orStillFailing(refreshPolicy())}
-            onReset={reset}
-            onEnabled={(on) => applied(changePolicy(() => setPolicyEnabled(on)))}
-            onChoice={choose}
-            onAdd={(target, choice) => settled(changePolicy(() => setChoice(target, choice)))}
-          />
-        </FlpTabPanel>
-        <FlpTabPanel value="skills">
-          <SkillCheck
-            skills={skills}
-            status={status}
-            scanning={scanning}
-            onShow={showSkills}
-            onRetry={() => orStillFailing(refreshSkills())}
-            onReset={reset}
-            onScan={() => void scan()}
-            onEnabled={(on) => applied(changeSkills(() => setSkillChecks(on)))}
-            onMode={(mode) => applied(changeSkills(() => setSkillMode(mode)))}
-            onApprove={approve}
-            onTurnOff={(id, off) => applied(changeSkills(() => turnOffSkill(id, off)))}
-          />
-        </FlpTabPanel>
-      </FlpTabs>
-    </main>
+      {isNarrow ? (
+        <Toolbar ares={ares} nav={nav} backLabel={previous ? titleOf(previous) : ''} isOverview={isOverview} {...counts} />
+      ) : (
+        <Sidebar ares={ares} nav={nav} {...counts} />
+      )}
+      <main
+        className="content"
+        ref={main}
+        tabIndex={-1}
+        onFocusCapture={() => {
+          wasInside.current = true;
+        }}
+        onBlurCapture={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+            wasInside.current = false;
+          }
+        }}
+      >
+        {pageOf()}
+      </main>
+    </div>
   );
 }

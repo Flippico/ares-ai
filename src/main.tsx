@@ -1,5 +1,8 @@
-import '@flippico/design-system/themes/whitelabel.css';
+import '@flippico/design-system/themes/ares.css';
 import './app.css';
+import './frame.css';
+import './lists.css';
+import './overview.css';
 
 import { FlpBrand } from '@flippico/design-system/brand';
 import { StrictMode, useSyncExternalStore } from 'react';
@@ -20,17 +23,7 @@ function Root() {
     darkMode.matches ? 'dark' : 'light',
   );
   return (
-    <FlpBrand
-      document
-      tenant={brand.tenant}
-      name={brand.name}
-      theme={theme}
-      controlSize="small"
-      accent={brand[theme].accent}
-      onAccent={brand[theme].onAccent}
-      font={brand.font}
-      radius={brand.radius}
-    >
+    <FlpBrand document tenant={brand.tenant} name={brand.name} theme={theme}>
       <App />
     </FlpBrand>
   );

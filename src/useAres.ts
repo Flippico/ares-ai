@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import * as api from './api';
+import type { Alert, Approval, Choice, SkillMode, Status, Target } from './api';
+import { isDamaged } from './damage';
+import { announcement } from './describe';
+import { settle } from './loaded';
+import type { Loaded } from './loaded';
+import { count } from './skills';
+import { useSkills } from './useSkills';
+import { useStore } from './useStore';
+
+// Everything the app knows, and everything it can change.
+export function useAres() {
+  const [status, setStatus] = useState<Loaded<Status>>({});
+  const [alerts, setAlerts] = useState<Loaded<Alert[]>>({});
+  const [tokenPages, setTokenPages] = useState<string[]>([]);
+  const [failure, setFailure] = useState('');
+  const [news, setNews] = useState({ id: '', text: '' });
+  const announce = useCallback((text: string, id = `${Date.now()}`) => setNews({ id, text }), []);
+
+  const { data: policy, refresh: refreshPolicy, change: changePolicy } = useStore(api.getPolicy);
+  const skillStore = useSkills(announce, setFailure);
+  const { refresh: refreshSkills, change: changeSkills } = skillStore;
+  const latest = useRef(0);
+  const running = useRef(false);
+
+  const refresh = useCallback(async () => {
+    const current = ++latest.current;
+    const [nextStatus, nextAlerts] = await Promise.all([
+      settle(api.getStatus()),
+      settle(api.listAlerts()),
+    ]);
+    if (current === latest.current) {
+      setStatus(nextStatus);
+      setAlerts(nextAlerts);
+    }
+    return nextStatus.error === undefined && nextAlerts.error === undefined;
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const update = () => {
+      if (!mounted) return;
+      void refresh();
+      void refreshPolicy();
+      void refreshSkills();
+    };
+    const stopAlerts = api
+      .onAlert((alert) => {
+        if (!mounted) return;
+        announce(announcement(alert), alert.id);
+        update();
+      })
+      .catch(() => () => {});
+    const stopSkills = api
+      .onSkillsChanged(() => {
+        if (mounted) void refreshSkills();
+      })
+      .catch(() => () => {});
+    const listening = Promise.all([stopAlerts, stopSkills]);
+    void listening.then(update);
+    api.tokenPages().then(
+      (kinds) => mounted && setTokenPages(kinds),
+      () => {},
+    );
+    window.addEventListener('focus', update);
+    return () => {
+      mounted = false;
+      latest.current++;
+      void listening.then((stops) => stops.forEach((unlisten) => unlisten()));
+      window.removeEventListener('focus', update);
+    };
+  }, [announce, refresh, refreshPolicy, refreshSkills]);
+
+  const run = async (action: () => Promise<void>) => {
+    if (running.current) return false;
+    running.current = true;
+    setFailure('');
+    try {
+      await action();
+      return true;
+    } catch (reason) {
+      const error = String(reason);
+      if (isDamaged(error)) {
+        setStatus({ error });
+        void refreshPolicy();
+        void refreshSkills();
+      } else {
+        setFailure(error);
+      }
+      return false;
+    } finally {
+      running.current = false;
+      void refresh();
+    }
+  };
+
+  const orStillFailing = async (loading: Promise<boolean>) => {
+    const loaded = await loading;
+    if (!loaded) announce('Still not working.');
+    return loaded;
+  };
+
+  const reset = async () => {
+    let loaded = false;
+    await run(async () => {
+      await api.resetDamaged();
+      const results = await Promise.all([refresh(), refreshPolicy(), refreshSkills()]);
+      loaded = await orStillFailing(Promise.resolve(results.every(Boolean)));
+      if (loaded) announce('The damaged settings were replaced.');
+    });
+    return loaded;
+  };
+
+  // Both take a change that resolves to its error, or to ''.
+  const settled = useCallback(
+    async (change: Promise<string>) => {
+      const error = await change;
+      if (isDamaged(error)) void refresh();
+      return error;
+    },
+    [refresh],
+  );
+  const applied = useCallback(
+    async (change: Promise<string>) => {
+      const error = await settled(change);
+      setFailure(isDamaged(error) ? '' : error);
+      return error === '';
+    },
+    [settled],
+  );
+
+  const choose = useCallback(
+    (target: Target, choice: Choice) => applied(changePolicy(() => api.setChoice(target, choice))),
+    [applied, changePolicy],
+  );
+  const approve = useCallback(
+    async (items: Approval[]) => {
+      const saved = await applied(changeSkills(() => api.approveSkills(items)));
+      if (saved) announce(`${count(items.length, 'skill', 'skills')} approved.`);
+      return saved;
+    },
+    [announce, applied, changeSkills],
+  );
+
+  return {
+    status,
+    alerts,
+    policy,
+    skills: skillStore.data,
+    scanning: skillStore.scanning,
+    tokenPages,
+    failure,
+    news,
+    dismissFailure: () => setFailure(''),
+    retryStatus: () => orStillFailing(refresh()),
+    retryPolicy: () => orStillFailing(refreshPolicy()),
+    retrySkills: () => orStillFailing(refreshSkills()),
+    reset,
+    protect: (on: boolean) => run(async () => setStatus({ value: await api.setProtection(on) })),
+    setBlocking: (on: boolean) => run(async () => setStatus({ value: await api.setBlocking(on) })),
+    setMasking: (on: boolean) => run(async () => setStatus({ value: await api.setMasking(on) })),
+    // `leave` runs once the alerts are cleared, before they go from the list.
+    clearHistory: (leave: () => Promise<void>) =>
+      run(async () => {
+        await api.clearAlerts();
+        await leave();
+        await refresh();
+        announce('History cleared.');
+      }),
+    markDone: (ids: string[]) =>
+      run(async () => {
+        await api.markAlertsDone(ids);
+        const marked = (alert: Alert) => (ids.includes(alert.id) ? { ...alert, done: true } : alert);
+        setAlerts(({ value, error }) => ({ value: value?.map(marked), error }));
+        announce('Marked as done. It is in History now.');
+      }),
+    openTokenPage: (kind: string) => run(() => api.openTokenPage(kind)),
+    setRules: (on: boolean) => applied(changePolicy(() => api.setPolicyEnabled(on))),
+    choose,
+    addChoice: (target: Target, choice: Choice) =>
+      settled(changePolicy(() => api.setChoice(target, choice))),
+    showSkills: skillStore.show,
+    scan: skillStore.scan,
+    setSkillChecks: (on: boolean) => applied(changeSkills(() => api.setSkillChecks(on))),
+    setSkillMode: (mode: SkillMode) => applied(changeSkills(() => api.setSkillMode(mode))),
+    turnOffSkill: (id: string, off: boolean) =>
+      applied(changeSkills(() => api.turnOffSkill(id, off))),
+    approve,
+  };
+}
+
+export type Ares = ReturnType<typeof useAres>;

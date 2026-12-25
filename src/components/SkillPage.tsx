@@ -191,7 +191,7 @@ export function SkillPage({ summary: { id, name, source }, list, onBack, onAppro
   }, [load, list]);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    title.current?.closest('.pane')?.scrollTo(0, 0);
     title.current?.focus({ preventScroll: true });
   }, []);
 
@@ -210,7 +210,7 @@ export function SkillPage({ summary: { id, name, source }, list, onBack, onAppro
         </FlpButton>
       </div>
       <div className="skill-title">
-        <h1 ref={title} tabIndex={-1}>
+        <h1 ref={title} data-heading="item" tabIndex={-1}>
           <bdi>{visible(name)}</bdi>
         </h1>
         <p className="muted">
