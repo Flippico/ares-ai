@@ -144,6 +144,18 @@ test("adds a note without changing the text before it", async () => {
   assert.deepEqual(done.result.content, [...content, { type: "text", text: "note" }])
 })
 
+test("marks a message to a running subagent, once", async () => {
+  await answer(undefined)
+  const hooks = await start()
+  await hooks["execute.before"](call({ tool: "subagent", input: { sessionID: "child", prompt: "go on" } }))
+  const event = () => ({ sessionID: "child", prompt: { text: "go on" } })
+  await hooks.prompt({ ...event(), sessionID: "other" })
+  await hooks.prompt(event())
+  await hooks.prompt(event())
+  const prompts = (await sent()).filter((input) => input.hook_event_name === "UserPromptSubmit")
+  assert.deepEqual(prompts.map((input) => input.from_agent), [undefined, true, undefined])
+})
+
 test("continues when Ares AI is gone or answers nonsense", async () => {
   const hooks = await start()
   await writeFile(`${program}.out`, "{")

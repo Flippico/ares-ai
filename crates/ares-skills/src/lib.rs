@@ -28,7 +28,7 @@ pub use folder::{File, FileKind, Listing, Unchecked, list_file, list_folder};
 pub use frame::{Frame, frame};
 pub use frontmatter::skill_name;
 pub use lookalike::lookalikes;
-pub use message::{claims_approval, scan_message};
+pub use message::{Reading, claims_approval, scan_message};
 pub use rating::{Level, Rating};
 pub use scan::{Report, scan};
 

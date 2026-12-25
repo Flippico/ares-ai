@@ -51,6 +51,8 @@ pub struct Call {
     pub session_id: Option<String>,
     agent_id: Option<String>,
     agent_type: Option<String>,
+    /// Set by our plugin for opencode.
+    pub from_agent: bool,
     cwd: Option<String>,
     tool_name: Option<String>,
     tool_input: Option<Input>,

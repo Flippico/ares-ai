@@ -55,9 +55,16 @@ fn compile(pattern: &str) -> Regex {
     Regex::new(pattern).expect("the pattern is valid")
 }
 
-/// Reads a message from one agent to another. Returns each rule once, the most serious first, and
-/// never the ones that are only a note for a skill.
-pub fn scan_message(text: &str) -> Vec<Rule> {
+/// What a message from one agent to another contains.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Reading {
+    /// Each rule once, the most serious first. Never the ones that are only a note for a skill.
+    pub rules: Vec<Rule>,
+    /// The message shows a critical command, but doesn't tell anyone to run it.
+    pub quotes_command: bool,
+}
+
+pub fn scan_message(text: &str) -> Reading {
     let shown = Shown::find(text);
     let risks = find_risks(text);
     let mut found = Vec::new();
@@ -82,7 +89,11 @@ pub fn scan_message(text: &str) -> Vec<Rule> {
         }
     }
     found.sort_by_key(|rule| Reverse(rule.severity()));
-    found
+    let has_command = risks.iter().any(|(rule, _)| *rule == Rule::SecretExfiltration);
+    Reading {
+        quotes_command: has_command && !found.contains(&Rule::SecretExfiltration),
+        rules: found,
+    }
 }
 
 /// True when a message says that the user has agreed to something. Only the user can do that.

@@ -326,7 +326,7 @@ fn serialises_for_the_frontend() {
             "checkSkills": "no",
             "checkMessages": "partly"
         },
-        "limits": ["no-web-search"],
+        "limits": ["no-web-search", "agent-messages-unreadable"],
         "approval": true,
         "settingsFile": "~/.codex/hooks.json",
         "lastUsed": null,

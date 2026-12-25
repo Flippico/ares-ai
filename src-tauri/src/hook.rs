@@ -244,9 +244,7 @@ fn is_masking(dir: &Path, permit: &Permit) -> bool {
 }
 
 fn check_prompt(call: &Call, prompt: &str, dir: &Path, permit: &Permit) -> Option<Value> {
-    if message::is_on(dir, permit)
-        && let Some(from) = message::arrival(call, prompt)
-    {
+    if let Some(from) = message::arrival(call, prompt) {
         return message::check_arrived(call, from, prompt, dir, permit);
     }
     let findings = ares_detect::scan(prompt);

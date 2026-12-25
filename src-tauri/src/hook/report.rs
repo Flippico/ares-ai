@@ -3,10 +3,11 @@ use std::path::Path;
 use ares_detect::Finding;
 use ares_policy::{Decision, TargetKind};
 
-use super::call::Call;
+use super::call::{Call, without_secrets};
 use super::marker;
 use super::masking::Secret;
 use crate::alerts::{self, Action, Message, Source, SourceKind};
+use crate::notice;
 use crate::sessions::Session;
 
 /// Names masks and records alerts for one hook call. It works without a session file too: the
@@ -85,8 +86,9 @@ impl<'c> Reporter<'c> {
         }
     }
 
-    /// Records the first time in a session that this text is stopped or let through. The session
-    /// keeps a keyed hash of the text, and the alert nothing of it.
+    /// Records the first time in a session that this text is stopped or let through. What needs
+    /// the user is recorded once until it is done, whatever the text. The session keeps a keyed
+    /// hash of the text, and the alert nothing of it.
     pub fn report_message(
         &mut self,
         action: Action,
@@ -96,14 +98,29 @@ impl<'c> Reporter<'c> {
     ) {
         self.source = Source {
             kind: SourceKind::Message,
-            name: self.call.tool().to_owned(),
+            name: notice::clean(&without_secrets(self.call.tool())),
         };
         let to = message.to.as_deref().unwrap_or_default();
         let value = format!("{} {to} {text}", message.reason);
-        if self.is_new(action, &value) {
-            let mut alert = self.call.alert(self.source.clone(), action, findings);
-            alert.message = Some(message);
+        let mut alert = self.call.alert(self.source.clone(), action, findings);
+        alert.message = Some(message);
+        let is_new = match alert.needs_user() {
+            true => !alerts::is_open_already(self.dir, &alert),
+            false => self.is_new(action, &value),
+        };
+        if is_new {
             let _ = alerts::append(self.dir, &alert);
+        }
+    }
+
+    /// Records the first message in a session that could not be read.
+    pub fn report_unreadable(&mut self, message: Message) {
+        let session = self.session.as_mut();
+        let is_new = |s: &mut Session| {
+            s.is_first_alert(&Source::default(), Action::Warned, &message.reason)
+        };
+        if session.is_none_or(is_new) {
+            self.report_message(Action::Warned, message, Vec::new(), "");
         }
     }
 

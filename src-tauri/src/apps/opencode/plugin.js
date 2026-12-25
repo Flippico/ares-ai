@@ -58,8 +58,15 @@ function withNote(content, note) {
   return [...parts, { type: "text", text: note }]
 }
 
+// A message to a running subagent arrives there like a prompt of the user.
+const followUp = (call) =>
+  call.tool === "subagent" && call.input?.sessionID
+    ? JSON.stringify([call.input.sessionID, call.input.prompt])
+    : undefined
+
 async function setup(ctx) {
   const asked = new Set()
+  const sent = new Set()
   const event = (name, event, fields) =>
     send({
       hook_event_name: name,
@@ -71,7 +78,11 @@ async function setup(ctx) {
   await ctx.session.hook("prompt", async (prompt) => {
     try {
       const input = prompt.prompt
-      const answer = await event("UserPromptSubmit", prompt, { prompt: input.text })
+      const isSent = sent.delete(JSON.stringify([prompt.sessionID, input.text]))
+      const answer = await event("UserPromptSubmit", prompt, {
+        prompt: input.text,
+        from_agent: isSent || undefined,
+      })
       if (answer?.decision === "block") {
         input.text = `${answer.reason} (This message from Ares AI replaces the prompt. Tell the user, and do nothing else.)`
         input.files = []
@@ -107,6 +118,8 @@ async function setup(ctx) {
     const decision = answer?.hookSpecificOutput?.permissionDecision
     const message = answer?.hookSpecificOutput?.permissionDecisionReason
     if (decision === "deny") throw new Error(message)
+    const key = followUp(call)
+    if (key) sent.add(key)
     if (decision !== "ask") return
 
     if (ctx.permission?.assert) {
@@ -126,6 +139,7 @@ async function setup(ctx) {
   })
 
   await ctx.tool.hook("execute.after", async (call) => {
+    sent.delete(followUp(call))
     try {
       const failed = call.status === "error"
       const answer = await event("PostToolUse", call, {
