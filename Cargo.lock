@@ -45,6 +45,7 @@ dependencies = [
  "aho-corasick",
  "ares-detect",
  "ares-policy",
+ "ares-skills",
  "hmac",
  "serde",
  "serde_json",
@@ -72,6 +73,18 @@ version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
+name = "ares-skills"
+version = "0.3.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "thiserror 2.0.24",
 ]
 
