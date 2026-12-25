@@ -29,8 +29,6 @@ interface Data {
   alerts: Alert[];
 }
 
-const OFF = 'Not checked right now';
-
 function promptRule({ blocking }: Status): [string, string] {
   return blocking
     ? ['Blocked if they contain sensitive data', 'Sensitive data is blocked']
@@ -81,6 +79,8 @@ const isContent = ({ action }: Alert) => action === 'masked' || action === 'expo
 
 export function overviewRows({ status, policy, skills, alerts }: Data) {
   const active = isActive(status);
+  // Some checks can still run while protection needs repair.
+  const off = status.protection === 'broken' ? 'May not be checked' : 'Not checked right now';
   const entries = entriesOf(policy);
   const newestFirst = alerts.toSorted((a, b) => b.at - a.at);
 
@@ -93,7 +93,7 @@ export function overviewRows({ status, policy, skills, alerts }: Data) {
   ): OverviewRow => {
     const alert = newestFirst.find(matches);
     const text = alert && alertText(alert);
-    const [long, short] = active ? rule : [OFF, OFF];
+    const [long, short] = active ? rule : [off, off];
     return {
       id,
       title,

@@ -103,7 +103,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
         {isLoading && <FlpSkeleton size="s" lines={5} className="list-note" />}
         {shownNeeds.length > 0 && (
           <h2 className="list-label">
-            Needs you <span className="list-count">{needs.length}</span>
+            Needs you <span className="list-count">{shownNeeds.length}</span>
           </h2>
         )}
         {needs.length > 0 && list('Needs you', needs, shownNeeds)}
