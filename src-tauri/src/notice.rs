@@ -213,7 +213,11 @@ pub fn notification_title(alert: &Alert) -> String {
         Action::Blocked if alert.source.kind == SourceKind::Message => {
             "Message between agents blocked".to_owned()
         }
-        _ if alert.message.as_ref().is_some_and(|m| m.reason == UNREADABLE) => {
+        _ if alert
+            .message
+            .as_ref()
+            .is_some_and(|m| m.reason == UNREADABLE) =>
+        {
             "Ares AI can't read messages between agents".to_owned()
         }
         _ if alert.source.kind == SourceKind::Message => {

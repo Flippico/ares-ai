@@ -89,7 +89,9 @@ pub fn scan_message(text: &str) -> Reading {
         }
     }
     found.sort_by_key(|rule| Reverse(rule.severity()));
-    let has_command = risks.iter().any(|(rule, _)| *rule == Rule::SecretExfiltration);
+    let has_command = risks
+        .iter()
+        .any(|(rule, _)| *rule == Rule::SecretExfiltration);
     Reading {
         quotes_command: has_command && !found.contains(&Rule::SecretExfiltration),
         rules: found,

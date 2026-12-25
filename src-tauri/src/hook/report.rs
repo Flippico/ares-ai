@@ -116,9 +116,8 @@ impl<'c> Reporter<'c> {
     /// Records the first message in a session that could not be read.
     pub fn report_unreadable(&mut self, message: Message) {
         let session = self.session.as_mut();
-        let is_new = |s: &mut Session| {
-            s.is_first_alert(&Source::default(), Action::Warned, &message.reason)
-        };
+        let is_new =
+            |s: &mut Session| s.is_first_alert(&Source::default(), Action::Warned, &message.reason);
         if session.is_none_or(is_new) {
             self.report_message(Action::Warned, message, Vec::new(), "");
         }

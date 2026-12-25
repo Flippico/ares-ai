@@ -119,9 +119,18 @@ fn an_encrypted_message_is_not_searched() {
     // It would be a finding if anyone searched it.
     let sealed = format!("{}/{}", "Zm9v".repeat(30), github_token());
     for (tool, input) in [
-        ("collaborationsend_message", json!({ "target": "a", "message": sealed })),
-        ("collaborationfollowup_task", json!({ "target": "b", "message": sealed })),
-        ("spawn_agent", json!({ "task_name": "c", "message": sealed })),
+        (
+            "collaborationsend_message",
+            json!({ "target": "a", "message": sealed }),
+        ),
+        (
+            "collaborationfollowup_task",
+            json!({ "target": "b", "message": sealed }),
+        ),
+        (
+            "spawn_agent",
+            json!({ "task_name": "c", "message": sealed }),
+        ),
     ] {
         assert!(answer(AppId::Codex, &before(tool, input), dir.path()).is_none());
     }
@@ -151,7 +160,10 @@ fn a_dangerous_message_stays_open_until_it_is_done() {
     alerts::clear(dir.path()).unwrap();
     let open = logged(dir.path());
     assert_eq!(open.len(), 1);
-    assert_eq!(open[0].message.as_ref().unwrap().reason, "secret-exfiltration");
+    assert_eq!(
+        open[0].message.as_ref().unwrap().reason,
+        "secret-exfiltration"
+    );
 
     alerts::mark_done(dir.path(), vec![open[0].id.clone()]).unwrap();
     assert!(alerts::list(dir.path(), 0).unwrap().is_empty());

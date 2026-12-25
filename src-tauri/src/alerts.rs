@@ -156,7 +156,8 @@ impl Alert {
         let (Some(own), Some(others)) = (&self.message, &other.message) else {
             return false;
         };
-        let is_same = (&own.reason, &own.from, own.step) == (&others.reason, &others.from, others.step);
+        let is_same =
+            (&own.reason, &own.from, own.step) == (&others.reason, &others.from, others.step);
         is_same && self.app == other.app && self.session_id == other.session_id
     }
 }
