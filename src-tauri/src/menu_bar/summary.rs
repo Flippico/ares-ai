@@ -116,9 +116,10 @@ impl Summary {
         };
         let working = named(Standing::Working).len();
         let off = named(Standing::Off);
+        let not_allowed = named(Standing::NotAllowed);
         let to_repair = named(Standing::Repair);
         let found = facts.tools.len();
-        let wanted = found - off.len();
+        let wanted = found - off.len() - not_allowed.len();
         let is_only_repair = wanted > 0 && to_repair.len() == wanted;
 
         let connect_by = facts.license.connect_by.as_ref();
@@ -134,6 +135,10 @@ impl Summary {
             "Your settings are damaged".to_owned()
         } else if found == 0 {
             "No AI tools found".to_owned()
+        } else if not_allowed.len() == found {
+            hints.push("Your AI tools work without checks.".to_owned());
+            let tools = in_words(&not_allowed);
+            format!("Your company doesn’t allow checks in {tools}")
         } else if wanted == 0 {
             hints.push("Your AI tools work without checks.".to_owned());
             hints.push("Your rules and history are kept.".to_owned());
@@ -161,6 +166,10 @@ impl Summary {
         };
         if working > 0 && !off.is_empty() {
             hints.push(format!("Off for {}", in_words(&off)));
+        }
+        if !not_allowed.is_empty() && not_allowed.len() < found {
+            let tools = in_words(&not_allowed);
+            hints.push(format!("Not allowed by your company: {tools}"));
         }
         if needs > 0 {
             hints.push(match needs {
@@ -268,7 +277,7 @@ pub fn off_text(decision: Decision) -> &'static str {
 /// What is wrong with a tool, in the words of the window.
 fn problem(name: &str, standing: Standing) -> Option<String> {
     Some(match standing {
-        Standing::Off | Standing::Working => return None,
+        Standing::Off | Standing::NotAllowed | Standing::Working => return None,
         Standing::NeedsApproval => format!("{name} needs your approval"),
         Standing::HooksOff if name == AppId::Opencode.name() => {
             format!("The Ares AI plugin is switched off in {name}")
@@ -332,6 +341,42 @@ mod tests {
         ];
         check(&facts(&[Off, Off]), Icon::Off, &lines, &[Action::Choose]);
         check(&facts(&[]), Icon::Off, &["No AI tools found"], &[]);
+    }
+
+    #[test]
+    fn a_company_that_allows_no_checks_is_no_warning() {
+        use Standing::{NotAllowed, Off, TooOld, Working};
+        let with = |tools: &[(&'static str, Standing)]| Facts {
+            tools: tools.to_vec(),
+            ..facts(&[])
+        };
+        let copilot = ("GitHub Copilot", NotAllowed);
+        let lines = [
+            "Protection is on for 1 of 2 tools",
+            "Not allowed by your company: GitHub Copilot",
+        ];
+        let one = with(&[("Codex", Working), copilot]);
+        check(&one, Icon::On, &lines, &[]);
+        let lines = [
+            "Your company doesn’t allow checks in GitHub Copilot",
+            "Your AI tools work without checks.",
+        ];
+        check(&with(&[copilot]), Icon::Off, &lines, &[]);
+        let lines = [
+            "Protection is off",
+            "Your AI tools work without checks.",
+            "Your rules and history are kept.",
+            "Not allowed by your company: GitHub Copilot",
+        ];
+        let off = with(&[("Codex", Off), copilot]);
+        check(&off, Icon::Off, &lines, &[Action::Choose]);
+        let lines = [
+            "Codex is too old",
+            "Not allowed by your company: GitHub Copilot",
+            "1 thing needs you",
+        ];
+        let old = with(&[copilot, ("Codex", TooOld)]);
+        check(&old, Icon::NotProtected, &lines, &[Action::Review]);
     }
 
     #[test]
