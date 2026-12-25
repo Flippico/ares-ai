@@ -69,7 +69,7 @@ fn applies_the_rules_of_the_same_tools() {
         ("write_file", json!({ "file_path": "/a" })),
         ("read_file", json!({ "file_path": "~/.ssh/id" })),
         ("list_directory", json!({ "dir_path": "~/.ssh" })),
-        ("grep_search", json!({ "dir_path": "~/.aws", "pattern": "x" })),
+        ("grep_search", json!({ "dir_path": "~/.aws" })),
         ("glob", json!({ "dir_path": "/", "pattern": "~/.ssh/*" })),
         ("read_many_files", json!({ "include": ["a", "~/.ssh/**"] })),
     ] {
