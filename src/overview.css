@@ -118,6 +118,12 @@
   line-height: 1.1875rem;
 }
 
+/* So that all rows fit under the buttons. */
+.app[data-narrow='false'] .overview-head[data-choice='true'] + .line {
+  margin-top: 1rem;
+  padding-bottom: 0.25rem;
+}
+
 .app[data-narrow='false'] .overview-head[data-choice='true'] + .line .line-heading {
   padding-top: 0.6875rem;
 }
