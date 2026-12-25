@@ -149,7 +149,7 @@ If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when ope
 
 The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service.
 
-**This is not connected yet.** `crates/ares-license` answers the question and `crates/ares-account` talks to the service, but nothing in the app or the hook uses them. A license can also leave out single parts, such as masking.
+**This is not connected yet.** `crates/ares-license` answers the question and `crates/ares-account` talks to the service, but nothing in the app or the hook uses them. A license can also leave out single parts, such as masking. Your rules (Allow, Ask, Block) are not such a part: they work whenever Ares AI may run.
 
 | Answer | When |
 | --- | --- |
