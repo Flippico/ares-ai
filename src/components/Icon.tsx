@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { IconName } from '../alertText';
 
-type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none' | 'off' | 'refresh' | 'shield';
+type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none' | 'off' | 'refresh' | 'shield' | 'tick';
 
 const OCTAGON = 'M5.1 1.5h5.8l3.6 3.6v5.8l-3.6 3.6H5.1l-3.6-3.6V5.100z';
 const TRIANGLE = 'M8 2.200 14.600 13.500H1.400z';
@@ -80,6 +80,7 @@ const shapes: Record<Name, ReactNode> = {
       <path d="M13.500 1.800v3.200h-3.200" />
     </>
   ),
+  tick: <path d="m3 8.500 3.300 3.300L13 5" />,
   shield: (
     <>
       <path d="M8 1.500 13.500 3.500V8c0 3.200-2.300 5.500-5.500 6.500C4.800 13.500 2.500 11.200 2.500 8V3.500z" />

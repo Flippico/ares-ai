@@ -14,7 +14,7 @@ function Tool({ entry, service, onChoice }: { entry: Entry; service: Entry; onCh
             {entry.hasRule ? 'Own rule' : `Same as ${service.label}`}. {timesUsed(entry.seen)}
           </span>
         </span>
-        <Choices label={`When Claude uses ${entry.label}`} state={state} />
+        <Choices label={`When an AI tool uses ${entry.label}`} state={state} />
       </div>
       <SaveError entry={entry} error={state.error} />
     </li>
@@ -31,8 +31,8 @@ export function ServiceTools({ service, tools, onChoice }: Props) {
   if (tools.length === 0) return null;
   return (
     <section className="detail-section">
-      <h3>Tools of this service</h3>
-      <p className="muted">A rule for one tool counts more than the rule for its service.</p>
+      <h3>Actions of this service</h3>
+      <p className="muted">A rule for one action counts more than the rule for its service.</p>
       <ul className="events" role="list">
         {tools
           .toSorted((a, b) => a.label.localeCompare(b.label))

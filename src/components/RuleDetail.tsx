@@ -1,6 +1,7 @@
 import { alertKey } from '../activity';
-import { whenClaude } from '../advice';
+import { whenUsed } from '../advice';
 import { alertText } from '../alertText';
+import { namesOf } from '../apps';
 import { splitTool } from '../describe';
 import type { Nav } from '../nav';
 import { isAbout, timesUsed } from '../targets';
@@ -22,7 +23,7 @@ function usage({ seen, target }: Entry, last: (at: number) => string) {
 function about(entry: Entry) {
   const { target, detail, hasRule, builtIn } = entry;
   return [
-    target.kind === 'tool' && detail && (splitTool(target.name) ? detail : `Claude Code calls this tool ${detail}`),
+    target.kind === 'tool' && splitTool(target.name) && detail,
     usage(entry, (at) => `last ${longTimeInText(at)}`),
     builtIn && 'This rule is set by Ares AI. You can change it.',
     hasRule && !builtIn && target.kind === 'path' && 'This rule is set by you.',
@@ -41,6 +42,7 @@ interface Props {
 
 export function RuleDetail({ entry, tools, ares, nav }: Props) {
   const { target, label } = entry;
+  const nameOf = namesOf(ares.apps.value);
   const alerts = ares.alerts.value
     ?.filter((alert) => isAbout(target, alert))
     .sort((a, b) => b.at - a.at)
@@ -52,7 +54,7 @@ export function RuleDetail({ entry, tools, ares, nav }: Props) {
         {label}
       </h2>
       <p className="muted lead">{about(entry)}</p>
-      <ChoiceControl title={whenClaude(entry)} entry={entry} onChoice={ares.choose} />
+      <ChoiceControl title={whenUsed(entry)} entry={entry} apps={ares.apps.value} onChoice={ares.choose} />
       <ServiceTools service={entry} tools={tools} onChoice={ares.choose} />
       {alerts && target.kind !== 'new-server' && (
         <section className="detail-section">
@@ -75,9 +77,10 @@ export function RuleDetail({ entry, tools, ares, nav }: Props) {
                     }
                   >
                     <span className="grow">
-                      <span className="row-title">{alertText(alert).title}</span>
+                      <span className="row-title">{alertText(alert, nameOf).title}</span>
                       <span className="row-detail">
-                        {[alert.project, longTimeInText(alert.at)].filter(Boolean).join(', ')}
+                        {nameOf(alert.app)}
+                        {alert.project && ` in ${alert.project}`}, {longTimeInText(alert.at)}
                       </span>
                     </span>
                     <Icon name="chevron" />

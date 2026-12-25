@@ -1,6 +1,7 @@
-import { ai } from './ai';
 import { isCredential, nounOf, sourceName, whatWasFound } from './alertText';
-import type { Alert, Choice, Finding } from './api';
+import type { Alert, App, Choice, Finding } from './api';
+import { askNote, skillNote } from './apps';
+import type { NameOf } from './apps';
 import { isUnchecked, readable, splitTool } from './describe';
 import { skillReasonText } from './rules';
 import { toolUse } from './targets';
@@ -22,9 +23,9 @@ const sites = new Map([
 ]);
 
 const NEW_CONVERSATION =
-  'If it’s real, start a new conversation in Claude Code, so that it isn’t sent again.';
+  'If it’s real, start a new conversation, so that it isn’t sent again.';
 
-// What to do about a value that Claude has seen.
+// What to do about a value that the AI has seen.
 export function stepsFor(findings: Finding[]) {
   const steps = new Set<string>();
   for (const finding of findings) {
@@ -50,43 +51,44 @@ export function tokenLinks(findings: Finding[], pages: string[]) {
   return [...links].map(([site, kind]) => ({ site, kind }));
 }
 
-export function explain(alert: Alert) {
+export function explain(alert: Alert, nameOf: NameOf) {
+  const app = nameOf(alert.app);
   const { action, source, findings, done, skillReason } = alert;
   const isOne = findings.length === 1;
   const place =
     source.kind === 'file'
-      ? 'in a file that Claude read'
+      ? `in a file that ${app} read`
       : source.kind === 'command'
         ? 'in the output of a command'
         : source.kind === 'tool'
-          ? 'in the result of a tool'
+          ? 'in the result of an action'
           : 'in your prompt';
   if (isUnchecked(alert)) {
-    return 'It was too large or not readable, so nothing in it was hidden from Claude.';
+    return `It was too large or not readable, so nothing in it was hidden from ${app}.`;
   }
   switch (action) {
     case 'exposed': {
       const text = isOne
-        ? `It was ${place} and was not hidden. It is now part of your conversation with Claude.`
-        : `They were ${place} and were not hidden. They are now part of your conversation with Claude.`;
+        ? `It was ${place} and was not hidden. It is now part of your conversation with ${app}.`
+        : `They were ${place} and were not hidden. They are now part of your conversation with ${app}.`;
       return done ? `${text} You marked this as done.` : text;
     }
     case 'masked':
       return isOne
-        ? `It was ${place}. Claude saw a placeholder and not the value.`
-        : `They were ${place}. Claude saw placeholders and not the values.`;
+        ? `It was ${place}. ${app} saw a placeholder and not the value.`
+        : `They were ${place}. ${app} saw placeholders and not the values.`;
     case 'blocked':
-      return `The prompt contained ${whatWasFound(findings)}, so it was not sent to Claude.`;
+      return `The prompt contained ${whatWasFound(findings)}, so it was not sent to the AI.`;
     case 'warned':
-      return `The prompt contained ${whatWasFound(findings)}. It was sent to Claude, and Claude Code showed you a warning.`;
+      return `The prompt contained ${whatWasFound(findings)}. It was sent to the AI, and ${app} showed you a warning.`;
     case 'denied':
       return source.kind === 'command'
         ? 'Your rule doesn’t allow this command, so it did not run.'
         : source.kind === 'file'
-          ? 'Your rule doesn’t allow this file or its folder, so Claude could not use it.'
+          ? `Your rule doesn’t allow this file or its folder, so ${app} could not use it.`
           : source.kind === 'skill'
             ? 'Your rule doesn’t allow this skill, so it did not start.'
-            : 'Your rule doesn’t allow this tool, so Claude could not use it.';
+            : `Your rule doesn’t allow this action, so ${app} could not use it.`;
     case 'skill-blocked':
     case 'skill-warned':
       return skillReason ? skillReasonText(skillReason) : 'Look at the skill before you use it.';
@@ -124,56 +126,57 @@ function usesOf(subject: Subject) {
       return toolUse(name) ?? `uses ${object}`;
   }
 }
-export const whenClaude = (subject: Subject) => `When Claude ${usesOf(subject)}`;
-export const nextTimeClaude = (subject: Subject) => `Next time Claude ${usesOf(subject)}`;
+export const whenUsed = (subject: Subject) => `When an AI tool ${usesOf(subject)}`;
+export const nextTime = (subject: Subject) => `Next time an AI tool ${usesOf(subject)}`;
 
-export function choiceText(subject: Subject, choice: Choice) {
+export function choiceText(subject: Subject, choice: Choice, apps?: App[]) {
   const { kind } = subject.target;
   const before =
-    kind === 'command' ? 'the command runs' : kind === 'skill' ? 'the skill starts' : 'Claude uses it';
+    kind === 'command' ? 'the command runs' : kind === 'skill' ? 'the skill starts' : 'it is used';
   if (choice === 'allow') {
     if (kind === 'skill') {
-      return `Allowed follows ${ai.app}’s own permissions. The skill check still counts.`;
+      return 'Allowed follows the tool’s own permissions. The skill check still counts.';
     }
     return kind === 'command'
-      ? `With Ask me, Claude Code asks you before ${before}.`
-      : 'Allowed follows Claude Code’s own permissions. Ares AI adds nothing.';
+      ? `With Ask me, the tool asks you before ${before}. ${askNote(apps)}`.trim()
+      : 'Allowed follows the tool’s own permissions. Ares AI adds nothing.';
   }
   if (choice === 'ask') {
-    return kind === 'path' ? 'Claude Code asks you first.' : `Claude Code asks you before ${before}.`;
+    const asks = kind === 'path' ? 'The tool asks you first.' : `The tool asks you before ${before}.`;
+    return `${asks} ${askNote(apps)}`.trim();
   }
   switch (kind) {
     case 'command':
-      return 'The command does not run, and Claude is told that you don’t allow it.';
+      return 'The command does not run, and the tool is told that you don’t allow it.';
     case 'skill':
-      return 'The skill does not start, and Claude is told that you don’t allow it.';
+      return 'The skill does not start, and the tool is told that you don’t allow it.';
     case 'server':
-      return 'The tools do not run, and Claude is told that you don’t allow it.';
+      return 'Nothing from this service runs, and the AI tool is told that you don’t allow it.';
     case 'path':
       return isChangesOnly(subject)
-        ? 'Claude can’t change it, and is told that you don’t allow it.'
-        : 'Claude can’t open or change it, and is told that you don’t allow it.';
+        ? 'The tool can’t change it, and is told that you don’t allow it.'
+        : 'The tool can’t open or change it, and is told that you don’t allow it.';
     default:
-      return 'Claude can’t use it, and is told that you don’t allow it.';
+      return 'The tool can’t use it, and is told that you don’t allow it.';
   }
 }
 
 // A limit of the choice that would otherwise surprise.
-export function choiceLimit(subject: Subject, choice: Choice) {
+export function choiceLimit(subject: Subject, choice: Choice, apps?: App[]) {
   const { kind, name } = subject.target;
   if (kind === 'command' && choice !== 'allow') {
     return `A ${choice === 'block' ? 'blocked ' : ''}command can still be started by another program or script.`;
   }
   if (kind === 'path' && choice !== 'allow') {
     const verb = isChangesOnly(subject) ? 'change' : 'open';
-    return `A program that Claude starts can still ${verb} ${isFolder(name) ? 'these files' : 'it'}.`;
+    return `A program that the tool starts can still ${verb} ${isFolder(name) ? 'these files' : 'it'}.`;
   }
   if (kind === 'skill' && choice !== 'allow') {
     const typed = choice === 'ask' ? 'If you type the skill yourself, you only get a warning. ' : '';
-    return `${typed}The rule is for this name. Some skills can also be started by a second name.`;
+    return `${typed}The rule is for this name. Some skills can also be started by a second name. ${skillNote(apps)}`.trim();
   }
   if (kind !== 'tool') return undefined;
-  if (splitTool(name)) return 'A rule for one tool counts more than the rule for its service.';
+  if (splitTool(name)) return 'A rule for one action counts more than the rule for its service.';
   if (fileTools.has(name) && choice !== 'block') {
     return 'When your rule for a folder is stricter, that rule counts.';
   }

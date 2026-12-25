@@ -303,6 +303,75 @@ h3 + div > .list-note {
   min-height: 2.75rem;
 }
 
+/* AI tools */
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.title-row flp-switch {
+  flex: none;
+  margin-right: -0.375rem;
+}
+
+.abilities > li {
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+}
+
+.abilities > li > .icon {
+  margin-top: 0.1875rem;
+  color: var(--flp-color-text-secondary);
+}
+
+.abilities > li[data-answer='yes'] > :is(.icon, .row-choice) {
+  color: var(--flp-color-text-primary);
+}
+
+.abilities > li:not([data-answer='yes']) > .row-choice {
+  color: var(--flp-color-text-secondary);
+}
+
+.filter {
+  padding: 0 0.5rem 0.25rem;
+}
+
+.filter-button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--flp-color-border-strong);
+  border-radius: 0.375rem;
+  background: var(--flp-color-bg-raised);
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.menu:has(.filter-button) flp-menu {
+  width: 12.5rem;
+}
+
+.first-apps > li {
+  display: block;
+  min-height: 0;
+  padding: 0.4375rem 0;
+}
+
+.first-apps flp-checkbox {
+  display: block;
+}
+
+.first-apps p {
+  margin-left: 1.5rem;
+  line-height: 1.25;
+}
+
 /* The first start */
 .app[data-first='true'] {
   display: block;

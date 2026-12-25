@@ -44,7 +44,7 @@ const builtInTools = new Map([
   ['Write', 'Create files'],
 ]);
 
-// "Read files" as in "Claude reads files".
+// "Read files" as in "an AI tool reads files".
 export const toolUse = (name: string) =>
   builtInTools
     .get(name)
@@ -61,9 +61,9 @@ function targetText({ kind, name }: Target, services: string[]): Text {
     case 'path':
       return { group: 'files', label: name, isCode: true };
     case 'server':
-      return { group: 'services', label: readable(name), detail: 'All tools of this service' };
+      return { group: 'services', label: readable(name), detail: 'All actions of this service' };
     case 'new-server':
-      return { group: 'services', label: 'Services Claude hasn’t used before' };
+      return { group: 'services', label: 'Services not used before' };
     case 'tool': {
       const connected = splitTool(name, services);
       if (connected) {

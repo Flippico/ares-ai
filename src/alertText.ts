@@ -1,4 +1,5 @@
 import type { Alert, Finding } from './api';
+import type { NameOf } from './apps';
 import { isUnchecked, readable, splitPath, splitTool } from './describe';
 import { shortTime } from './when';
 
@@ -59,7 +60,7 @@ export function sourceName({ kind, name }: Alert['source']) {
 function originOf(source: Alert['source']) {
   const name = sourceName(source);
   if (source.kind === 'command') return name ? `Output of ${name}` : 'Output of a command';
-  if (source.kind === 'tool') return name ? `Result of ${name}` : 'Result of a tool';
+  if (source.kind === 'tool') return name ? `Result of ${name}` : 'Result of an action';
   if (source.kind === 'prompt') return 'Your prompt';
   return name || 'A file';
 }
@@ -73,47 +74,53 @@ interface Text {
   lineDetail: string;
 }
 
-export function alertText(alert: Alert): Text {
+export function alertText(alert: Alert, nameOf: NameOf): Text {
   const { action, source, findings, project, at } = alert;
   const inside = (text: string) => (project ? `${text} in ${project}` : text);
-  const comma = (text: string) => (project ? `${text}, in ${project}` : text);
-  const place = [project, shortTime(at)].filter(Boolean).join(', ');
+  const app = nameOf(alert.app);
+  const by = inside(app);
   const name = sourceName(source);
   const origin = originOf(source);
   const what = whatWasFound(findings);
-  const text = (icon: IconName, title: string, detail: string, lineTitle = title) => ({
+  const text = (icon: IconName, title: string, detail: string, lineTitle = title, where = by) => ({
     icon,
     title,
     detail,
     lineTitle,
-    lineDetail: place,
+    lineDetail: `${where}, ${shortTime(at)}`,
   });
 
   if (isUnchecked(alert)) {
     const title = `${origin} was not checked`;
-    return text('info', title, comma('Too large or unreadable'));
+    return text('info', title, `Too large or unreadable, ${by}`);
   }
   switch (action) {
     case 'exposed':
-      return text(alert.done ? 'warning-outline' : 'warning', `Claude saw ${what}`, inside(origin));
+      return text(
+        alert.done ? 'warning-outline' : 'warning',
+        `${app} saw ${what}`,
+        inside(origin),
+        undefined,
+        [alert.done && 'Marked as done', project && `in ${project}`].filter(Boolean).join(', ') || origin,
+      );
     case 'masked': {
       if (findings.length === 1) {
         const where = source.kind === 'file' ? `in ${name}` : `from ${name}`;
-        return text('lock', `Hid ${what}`, inside(origin), name ? `Hid ${what} ${where}` : undefined);
+        return text('lock', `Hid ${what}`, `${origin}, ${by}`, name ? `Hid ${what} ${where}` : undefined);
       }
-      const kind = source.kind === 'file' ? 'File' : source.kind === 'command' ? 'Command' : 'Tool';
+      const kind = source.kind === 'tool' ? 'action' : source.kind;
       const where = source.kind === 'file' ? name : origin.replace(/^\w/, (first) => `the ${first.toLowerCase()}`);
-      return text('lock', `Hid ${what} in ${where}`, inside(kind));
+      return text('lock', `Hid ${what} in ${where}`, inside(`${app}, ${kind}`));
     }
     case 'blocked': {
       const labels = [...new Set(findings.map(({ label }) => label))].join(', ');
-      return text('cross', 'Stopped a prompt', comma(labels), `Stopped a prompt with ${what}`);
+      return text('cross', 'Stopped a prompt', `${labels}, ${by}`, `Stopped a prompt with ${what}`);
     }
     case 'warned':
       return text(
         'warning-outline',
         'Sent a prompt with a warning',
-        inside('Your prompt'),
+        by,
         `Sent a prompt with ${what}`,
       );
     case 'denied': {
@@ -123,17 +130,17 @@ export function alertText(alert: Alert): Text {
         return text(
           'cross',
           `Blocked ${name}`,
-          comma(`Your rule for ${service}`),
+          `${service}, ${by}`,
           `Blocked ${name} from ${service}`,
         );
       }
       const object =
         source.kind === 'file' ? `access to ${name}` : source.kind === 'skill' ? `the skill ${name}` : name;
-      return text('cross', `Blocked ${object || 'a tool'}`, comma('Your rule'));
+      return text('cross', `Blocked ${object || 'an action'}`, by);
     }
     case 'skill-blocked':
-      return text('cross', `Blocked the skill ${name}`, inside('Skill check'));
+      return text('cross', `Blocked the skill ${name}`, by);
     case 'skill-warned':
-      return text('warning-outline', `Warned about the skill ${name}`, inside('Skill check'));
+      return text('warning-outline', `Warned about the skill ${name}`, by);
   }
 }

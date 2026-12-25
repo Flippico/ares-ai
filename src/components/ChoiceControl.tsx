@@ -2,7 +2,7 @@ import { FlpSegmented } from '@flippico/design-system/segmented';
 import { useRef, useState } from 'react';
 
 import { choiceLimit, choiceText } from '../advice';
-import type { Choice, Target } from '../api';
+import type { App, Choice, Target } from '../api';
 import type { Entry } from '../targets';
 import { Icon } from './Icon';
 
@@ -72,17 +72,19 @@ interface Props {
   title: string;
   entry: Entry;
   note?: string;
+  // Some of them can't do what the choice says.
+  apps?: App[];
   onChoice: Choose;
 }
 
-export function ChoiceControl({ title, entry, note, onChoice }: Props) {
+export function ChoiceControl({ title, entry, note, apps, onChoice }: Props) {
   const state = useChoice(entry, onChoice);
-  const limit = choiceLimit(entry, state.shown);
+  const limit = choiceLimit(entry, state.shown, apps);
 
   return (
     <section className="detail-section">
       <h3>{title}</h3>
-      <p className="muted">{choiceText(entry, state.shown)}</p>
+      <p className="muted">{choiceText(entry, state.shown, apps)}</p>
       <div>
         <Choices label={title} state={state} />
         <SaveError entry={entry} error={state.error} />

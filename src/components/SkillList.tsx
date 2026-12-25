@@ -1,7 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ai } from '../ai';
 import type { Approval, SkillSummary } from '../api';
 import {
   approvalsFor,
@@ -173,7 +172,7 @@ export function SkillList(props: Props) {
       )}
       {!isSearching && (
         <p className="muted small list-note">
-          Skills that are built into {ai.app} or come from a connected service have no files that Ares
+          Skills that are built into an AI tool or come from a connected service have no files that Ares
           AI can check.
         </p>
       )}

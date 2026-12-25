@@ -3,6 +3,8 @@ import { FlpSkeleton } from '@flippico/design-system/skeleton';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Item } from '../activity';
+import type { AppId } from '../api';
+import { namesOf } from '../apps';
 import { fade, ms, wait } from '../motion';
 import type { Nav } from '../nav';
 import { count } from '../skills';
@@ -28,14 +30,22 @@ interface Props {
 export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, isLoading }: Props) {
   const { place, search, select, open, home } = nav;
   const [asking, setAsking] = useState(false);
+  const [filter, setFilter] = useState<AppId>();
   const past = useRef<HTMLDivElement>(null);
   const query = search?.trim().toLowerCase() ?? '';
+  // Only worth a menu when the alerts come from more than one app.
+  const apps = [...new Set(ares.alerts.value?.map(({ app }) => app))];
+  const only = apps.length > 1 && filter !== undefined && apps.includes(filter) ? filter : undefined;
+  const nameOf = namesOf(ares.apps.value);
+  const inFilter = (items: Item[]) => (only ? items.filter((item) => item.apps.includes(only)) : items);
   const matching = (items: Item[]) =>
-    query ? items.filter(({ title, detail }) => `${title} ${detail}`.toLowerCase().includes(query)) : items;
+    inFilter(items).filter(
+      ({ title, detail }) => !query || `${title} ${detail}`.toLowerCase().includes(query),
+    );
   const shownNeeds = matching(needs);
   const shownHistory = matching(history);
 
-  const all = [...needs, ...history];
+  const all = inFilter([...needs, ...history]);
   const chosen = all.find(({ id }) => id === place.item);
   const first = shownNeeds[0] ?? shownHistory[0];
   const toPick = !isNarrow && !isLoading && !chosen ? first?.id : undefined;
@@ -95,6 +105,22 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
           </Menu>
         }
       >
+        {apps.length > 1 && (
+          <div className="filter">
+            <Menu
+              label={`Show: ${only ? nameOf(only) : 'All tools'}`}
+              className="filter-button"
+              items={[
+                { value: '', label: 'All tools', isCurrent: only === undefined },
+                ...apps.map((app) => ({ value: app, label: nameOf(app), isCurrent: app === only })),
+              ]}
+              onSelect={(value) => setFilter(apps.find((app) => app === value))}
+            >
+              {only ? nameOf(only) : 'All tools'}
+              <Icon name="down" size={12} />
+            </Menu>
+          </div>
+        )}
         <Notices ares={ares} nav={nav} />
         {query && (
           <p className="sr-only" role="status">
@@ -107,10 +133,10 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
             Needs you <span className="list-count">{shownNeeds.length}</span>
           </h2>
         )}
-        {needs.length > 0 && list('Needs you', needs, shownNeeds)}
+        {needs.length > 0 && list('Needs you', inFilter(needs), shownNeeds)}
         {ares.alerts.value && (
           <div ref={past}>
-            {(shownHistory.length > 0 || !query) && (
+            {(shownHistory.length > 0 || (!query && !only)) && (
               <h2 className="list-label">
                 <span className="grow">History</span>
                 {isNarrow && history.length > 0 && (
@@ -120,7 +146,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
                 )}
               </h2>
             )}
-            {list('History', history, shownHistory)}
+            {list('History', inFilter(history), shownHistory)}
             {history.length === 0 && !query && <p className="muted list-note">Nothing here yet.</p>}
           </div>
         )}

@@ -3,7 +3,6 @@ import { FlpButton } from '@flippico/design-system/button';
 import { isDamaged } from '../damage';
 import { thenFocusHeading } from '../nav';
 import type { Nav, Page } from '../nav';
-import { describeProtection } from '../protection';
 import type { Ares } from '../useAres';
 import { Notice } from './Notice';
 
@@ -16,12 +15,13 @@ interface Missing {
   isOff?: boolean;
 }
 
-function noticesOf({ status, alerts, policy, skills, ...ares }: Ares): Missing[] {
+function noticesOf({ status, apps, alerts, policy, skills, ...ares }: Ares): Missing[] {
   const notices: Missing[] = [];
-  const { state, title, text, action } = describeProtection(status);
-  if (status.value && (state === 'attention' || state === 'off')) {
-    const repair = action?.on === true ? () => ares.protect(true) : undefined;
-    notices.push({ text: title, detail: text, isOff: state === 'off', retry: repair, retryLabel: action?.label });
+  const { state, title, text, action, isListed } = ares.protection;
+  // Apps that need the user are items of the list.
+  if (status.value && apps.value && (state === 'off' || (state === 'attention' && !isListed))) {
+    const retry = action ? () => ares.protectAll(true) : ares.retryApps;
+    notices.push({ text: title, detail: text, isOff: state === 'off', retry, retryLabel: action });
   }
   const add = (error: string | undefined, text: string, retry: () => Promise<boolean>, page?: Page) => {
     if (error === undefined) return;
@@ -29,6 +29,7 @@ function noticesOf({ status, alerts, policy, skills, ...ares }: Ares): Missing[]
     else notices.push({ text, detail: error, retry });
   };
   add(status.error, 'Can’t tell if protection is on', ares.retryStatus);
+  add(apps.error, 'Can’t load your AI tools', ares.retryApps);
   add(alerts.error, 'Can’t load your alerts', ares.retryStatus);
   add(policy.error, 'Can’t load your rules', ares.retryPolicy, 'commands');
   add(skills.error, 'Can’t load your skills', ares.retrySkills, 'skills');

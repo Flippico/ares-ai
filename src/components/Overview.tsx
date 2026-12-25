@@ -1,9 +1,9 @@
 import { FlpButton } from '@flippico/design-system/button';
 
+import { inWords, isOff, isWorking } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import type { OverviewRow } from '../overview';
-import { describeProtection } from '../protection';
 import type { Ares } from '../useAres';
 import { Icon, Mark } from './Icon';
 
@@ -57,8 +57,21 @@ function Line({ row, nav, isNarrow }: { row: OverviewRow; nav: Nav; isNarrow: bo
   );
 }
 
+// What is checked right now, in which apps.
+function whatIsChecked({ apps: { value: apps = [] }, status }: Ares, isNarrow: boolean) {
+  const off = apps.filter(isOff).map(({ name }) => name);
+  if (off.length > 0) {
+    const on = apps.filter(isWorking).map(({ name }) => name);
+    return `Ares AI checks ${inWords(on)}. Nothing is checked in ${inWords(off)}.`;
+  }
+  if (!status.value?.masking) return 'Your prompts are checked. Files and command output are not.';
+  return isNarrow
+    ? 'Ares AI checks what your AI tools see and use.'
+    : 'Ares AI checks what passes between this Mac and your AI tools.';
+}
+
 export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
-  const view = describeProtection(ares.status);
+  const view = ares.protection;
   const isProtected = view.state === 'protected';
   const section = (title: string, rows: OverviewRow[]) => (
     <>
@@ -81,13 +94,7 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
               {isProtected ? 'Nothing needs you' : view.title}
             </h1>
             <p className="muted">
-              {!isProtected
-                ? view.text
-                : !ares.status.value?.masking
-                  ? 'Your prompts are checked. Files and command output are not.'
-                  : isNarrow
-                    ? 'Checks run on this Mac.'
-                    : 'Ares AI checks what passes between this Mac and Claude Code.'}
+              {isProtected ? whatIsChecked(ares, isNarrow) : view.text}
             </p>
           </div>
           <FlpButton
@@ -96,9 +103,9 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
           >
             History
           </FlpButton>
-          {view.action?.on === true && (
-            <FlpButton variant="primary" onClick={() => thenFocusHeading(ares.protect(true))}>
-              {view.action.label}
+          {view.action && (
+            <FlpButton variant="primary" onClick={() => thenFocusHeading(ares.protectAll(true))}>
+              {view.action}
             </FlpButton>
           )}
         </header>
@@ -110,8 +117,8 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             </span>
             <span className="line-event">{isProtected ? 'What last happened' : 'Right now'}</span>
           </div>
-          {section('What Claude gets to see', sees)}
-          {section('What Claude may use', uses)}
+          {section('What AI gets to see', sees)}
+          {section('What AI may use', uses)}
         </div>
       </div>
       <footer className="line-row line-end">

@@ -1,8 +1,8 @@
 import { FlpButton } from '@flippico/design-system/button';
 
-import { ai } from '../ai';
-import { whenClaude } from '../advice';
+import { whenUsed } from '../advice';
 import type { SkillDetail as Skill, SkillSummary, Skills } from '../api';
+import { canStop, inWords, isWorking, namesOf, ofSkill } from '../apps';
 import { shortPath } from '../describe';
 import { thenFocusHeading } from '../nav';
 import { ruleText } from '../rules';
@@ -53,13 +53,15 @@ function foundRows({ findings }: Skill) {
 interface Props {
   summary: SkillSummary;
   list: Skills;
-  isChecking: boolean;
   ares: Ares;
 }
 
 function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => void }) {
   const { id, checksum, state, canTurnOff, turnedOff, source } = skill;
   const name = visible(skill.name);
+  // Only Claude Code can turn off a single skill.
+  const app = namesOf(ares.apps.value)('claude');
+  const others = ofSkill(ares.apps.value, skill).filter((each) => each.found && each.id !== 'claude');
   const rows = foundRows(skill);
   const canApprove = checksum !== null && (state === 'new' || state === 'changed');
   const finish = (action: Promise<boolean>) =>
@@ -94,11 +96,14 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
             title={`Turn ${turnedOff ? 'on' : 'off'} ${name}?`}
             lines={[
               turnedOff
-                ? `${ai.model} learns about it again in new sessions.`
-                : `${ai.model} no longer learns about it in new sessions. Open sessions may still know the skill.`,
+                ? `${app} learns about it again in new sessions.`
+                : `${app} no longer learns about it in new sessions. Open sessions may still know the skill.`,
             ]}
             notes={[
-              `This applies to every skill named ${name}, except skills from plugins. Ares AI changes your ${ai.app} settings, not the skill.`,
+              `This applies to every skill named ${name}, except skills from plugins. Ares AI changes your ${app} settings, not the skill.`,
+              ...(others.length > 0
+                ? [`It stays as it is in ${inWords(others.map((each) => each.name))}.`]
+                : []),
             ]}
             confirm={turnedOff ? 'Turn on' : 'Turn off'}
             onConfirm={() => finish(ares.turnOffSkill(id, !turnedOff))}
@@ -107,7 +112,7 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
       </div>
       {!canTurnOff && source.kind === 'plugin' && (
         <p className="muted small action-note">
-          To turn this skill off, turn off its plugin. Type /plugin in {ai.app}.
+          To turn this skill off, turn off its plugin. Type /plugin in {app}.
         </p>
       )}
     </>
@@ -137,6 +142,10 @@ function Details({ skill, ares }: { skill: Skill; ares: Ares }) {
       )}
       <dl className="facts">
         <div>
+          <dt>AI tools</dt>
+          <dd>{inWords(source.apps.map(namesOf(ares.apps.value)))}</dd>
+        </div>
+        <div>
           <dt>Source</dt>
           <dd>
             <bdi>{sourceTitle(source)}</bdi>
@@ -165,8 +174,9 @@ function Details({ skill, ares }: { skill: Skill; ares: Ares }) {
       </dl>
       {entry && (
         <ChoiceControl
-          title={visible(whenClaude(entry))}
+          title={visible(whenUsed(entry))}
           entry={entry}
+          apps={ofSkill(ares.apps.value, skill)}
           note={policy.enabled ? undefined : 'Your rules are off, so this doesn’t count right now.'}
           onChoice={ares.choose}
         />
@@ -175,13 +185,17 @@ function Details({ skill, ares }: { skill: Skill; ares: Ares }) {
   );
 }
 
-export function SkillDetail({ summary, list, isChecking, ares }: Props) {
+export function SkillDetail({ summary, list, ares }: Props) {
   const { value, error, isReplaced, load, seen } = useSkill(summary.id, list);
   const skill = value && {
     ...value,
     findings: value.findings.toSorted((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)),
   };
   const isOpenQuestion = needsLook(summary);
+  const apps = ares.apps.value;
+  const isBlocked = isOpenQuestion && isHeld(summary, list, canStop(apps, list, summary));
+  // Apps that load the skill, but don't say when it starts.
+  const blind = ofSkill(apps, summary).filter((app) => isWorking(app) && app.can.checkSkills !== 'yes');
 
   return (
     <article className="skill-detail" aria-busy={!skill && error === undefined}>
@@ -208,7 +222,10 @@ export function SkillDetail({ summary, list, isChecking, ares }: Props) {
       ) : (
         <>
           <p className="muted lead">
-            {stateText(skill, isOpenQuestion && isHeld(summary, list, isChecking))}
+            {stateText(skill, isBlocked)}
+            {isBlocked &&
+              blind.length > 0 &&
+              ` It can still start in ${inWords(blind.map(({ name }) => name))}.`}
             {skill.turnedOff && ' It is turned off.'}
           </p>
           <Actions skill={skill} ares={ares} seen={seen} />

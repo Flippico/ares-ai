@@ -1,12 +1,11 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 
-import { ai } from '../ai';
+import { coverage, isActive, isWorking, skillNote } from '../apps';
 import { isDamaged } from '../damage';
 import { cancelAll, reducedMotion, sweep } from '../motion';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
-import { describeProtection, isActive } from '../protection';
 import { count, groupSkills, needsLook, worstFirst } from '../skills';
 import { entriesOf, inOrder } from '../targets';
 import type { Ares } from '../useAres';
@@ -31,7 +30,8 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   const { place, search, select, open, back } = nav;
   const { showSkills, scanning } = ares;
   const { value, error } = ares.skills;
-  const status = ares.status.value;
+  const { protection } = ares;
+  const apps = ares.apps.value ?? [];
   const policy = ares.policy.value;
   const beam = useRef<HTMLSpanElement>(null);
   const beams = useRef<Animation[]>([]);
@@ -72,7 +72,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
         </PagePane>
       );
     }
-    const isChecked = isActive(status) && ares.skillChecks;
+    const isChecked = isActive(apps) && ares.skillChecks && coverage(apps, 'checkSkills') === 'all';
     return (
       <EmptyPage
         {...page}
@@ -90,19 +90,18 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   const isLoading = !value || (scanning && value.skills.length === 0);
   if (!isLoading && value.skills.length === 0 && withoutFiles.length === 0) {
     return (
-      <EmptyPage {...page} title="No skills yet" text={`Skills that you install for ${ai.app} show up here.`}>
+      <EmptyPage {...page} title="No skills yet" text="Skills that you install for your AI tools show up here.">
         <FlpButton onClick={() => void ares.scan()}>Check again</FlpButton>
       </EmptyPage>
     );
   }
 
-  const isChecking = isActive(status) && value?.enabled === true;
   const skill = hasMatches ? (chosen ?? (isNarrow || chosenRule ? undefined : first)) : undefined;
   const rule = hasMatches ? chosenRule : undefined;
   const detail =
     value && skill ? (
       <DetailPane key={skill.id} label={skill.name}>
-        <SkillDetail summary={skill} list={value} isChecking={isChecking} ares={ares} />
+        <SkillDetail summary={skill} list={value} ares={ares} />
       </DetailPane>
     ) : (
       rule && (
@@ -166,12 +165,15 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
                 </FlpButton>
               </Notice>
             )}
-            {value?.enabled && status && !isActive(status) && (
+            {value?.enabled && ares.apps.value && !isActive(apps) && (
               <Notice
-                isOff={status.protection === 'off'}
-                title={describeProtection(ares.status).title}
-                text={`Skills ${status.protection === 'broken' ? 'may not be' : 'aren’t'} checked when they start right now.`}
+                isOff={protection.state === 'off'}
+                title={protection.title}
+                text={`Skills ${protection.isUnsure ? 'may not be' : 'aren’t'} checked when they start right now.`}
               />
+            )}
+            {value?.enabled && apps.some(isWorking) && coverage(apps, 'checkSkills') !== 'all' && (
+              <Notice title="Not checked in every AI tool" text={skillNote(apps)} />
             )}
             {query && (
               <span className="sr-only">{count(matches.length + rules.length, 'match', 'matches')}</span>

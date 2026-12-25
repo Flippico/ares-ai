@@ -19,10 +19,10 @@ export const addedKinds: Partial<Record<RuleGroupId, AddedKind>> = {
 };
 
 export const emptyTexts: Record<RuleGroupId, { title: string; text: string }> = {
-  commands: { title: 'No commands yet', text: 'Commands show up here after Claude Code uses them.' },
-  files: { title: 'No folders yet', text: 'Add a folder or file that Claude should not open without asking.' },
-  services: { title: 'No services yet', text: 'Services show up here after Claude Code uses them.' },
-  tools: { title: 'No tools yet', text: 'Tools show up here after Claude Code uses them.' },
+  commands: { title: 'No commands yet', text: 'Commands show up here after an AI tool uses them.' },
+  files: { title: 'No folders yet', text: 'Add a folder or file that AI should not open without asking.' },
+  services: { title: 'No services yet', text: 'Services show up here after an AI tool uses them.' },
+  tools: { title: 'No actions yet', text: 'Actions show up here after an AI tool uses them.' },
 };
 
 export function listed(all: Entry[], group: RuleGroupId) {
@@ -49,7 +49,7 @@ export function groupsOf(group: RuleGroupId, entries: Entry[]): RuleGroup[] {
     case 'tools': {
       const isNew = ({ target }: Entry) => target.kind === 'new-server';
       return [
-        where('Used by Claude', ({ seen }) => seen !== undefined),
+        where('Used by your AI tools', ({ seen }) => seen !== undefined),
         where('Not used yet', (entry) => !entry.seen && !isNew(entry)),
         where('New services', isNew),
       ];
@@ -67,7 +67,7 @@ export function detailOf(entry: Entry, all: Entry[]) {
   if (target.kind === 'path') return builtIn ? 'You can change this rule' : 'Set by you';
   if (target.kind === 'new-server') return 'Set by Ares AI';
   const tools = toolsOf(all, entry).filter((tool) => tool.seen).length;
-  const used = tools > 0 ? `${count(tools, 'tool', 'tools')} used` : timesUsed(seen);
+  const used = tools > 0 ? `${count(tools, 'action', 'actions')} used` : timesUsed(seen);
   const usage = seen ? `${used}, ${lastTime(seen.lastUsed)}` : used;
   return [follows ? `Same as ${follows}` : parent && detail, usage].filter(Boolean).join('. ');
 }

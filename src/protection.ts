@@ -1,5 +1,5 @@
-import { ai } from './ai';
-import type { Status } from './api';
+import { inWords, isOff, isWorking, problemOf, problemText } from './apps';
+import type { App, Status } from './api';
 import { describeDamage, isDamaged } from './damage';
 import type { Loaded } from './loaded';
 
@@ -7,84 +7,88 @@ export type ProtectionState = 'loading' | 'protected' | 'attention' | 'off';
 
 export interface ProtectionView {
   state: ProtectionState;
-  // One or two words for the sidebar and the toolbar.
+  // A few words for the sidebar and the toolbar.
   label: string;
   title: string;
   text?: string;
   isDamaged?: boolean;
-  action?: { label: string; on?: boolean };
+  // Checks may or may not run.
+  isUnsure?: boolean;
+  // The apps that need the user are listed in Activity.
+  isListed?: boolean;
+  // Whether there is something to turn on or off.
+  hasSwitch?: boolean;
+  action?: string;
 }
 
-export function describeProtection({ value: status, error }: Loaded<Status>): ProtectionView {
+export function describeProtection(
+  { value: status, error }: Loaded<Status>,
+  { value: apps, error: appsError }: Loaded<App[]>,
+): ProtectionView {
   if (isDamaged(error)) {
-    const damage = describeDamage(error, 'settings');
+    const { title, text } = describeDamage(error, 'settings');
+    return { state: 'attention', label: 'Can’t read settings', title, text, isDamaged: true };
+  }
+  const failure = error ?? appsError;
+  if (failure !== undefined) {
+    return { state: 'attention', label: 'Unknown', title: 'Can’t tell if protection is on', text: failure };
+  }
+  if (!status || !apps) return { state: 'loading', label: 'Checking', title: 'Checking protection' };
+
+  const found = apps.filter((app) => app.found);
+  const [only] = found;
+  if (!only) {
     return {
       state: 'attention',
-      label: 'Can’t read settings',
-      title: damage.title,
-      text: damage.text,
-      isDamaged: true,
+      label: 'No AI tools',
+      title: 'No AI tools found',
+      text: `Ares AI works with ${inWords(apps.map(({ name }) => name))}. Install one, run it once, and come back here.`,
     };
   }
-  if (error !== undefined) {
-    return {
-      state: 'attention',
-      label: 'Unknown',
-      title: 'Can’t tell if protection is on',
-      text: error,
-      action: { label: 'Try again' },
-    };
-  }
-  if (!status) return { state: 'loading', label: 'Checking', title: 'Checking protection' };
-  if (!status.claudeFound) {
-    return {
-      state: 'attention',
-      label: 'Not working',
-      title: 'Claude Code not found',
-      text: 'Install Claude Code and run it once, then come back here.',
-    };
-  }
-  if (status.protection === 'broken') {
-    return {
-      state: 'attention',
-      label: 'Needs repair',
-      title: 'Protection needs repair',
-      text: 'Some or all checks aren’t running in Claude Code.',
-      action: { label: 'Repair', on: true },
-    };
-  }
-  if (status.protection === 'off') {
+  if (found.every(isOff)) {
     return {
       state: 'off',
       label: 'Off',
       title: 'Protection is off',
-      text: `${ai.app} works without checks. Your rules and history are kept.`,
-      action: { label: 'Turn on', on: true },
+      text: 'Your AI tools work without checks. Your rules and history are kept.',
+      hasSwitch: true,
+      action: 'Turn on',
     };
   }
-  if (status.hooksDisabled) {
+  if (isSingleRepair(apps)) {
     return {
       state: 'attention',
-      label: 'Not working',
-      title: 'Claude Code has hooks turned off',
-      text: 'Remove disableAllHooks from the Claude Code settings so Ares AI can run its checks.',
-      action: { label: 'Turn off', on: false },
+      label: 'Needs repair',
+      title: 'Protection needs repair',
+      text: problemText(only, 'repair').text,
+      isUnsure: true,
+      hasSwitch: true,
+      action: 'Repair',
     };
   }
-  const on = { state: 'protected', label: 'On', action: { label: 'Turn off', on: false } } as const;
-  if (status.masking) {
+
+  const working = found.filter(isWorking).length;
+  const some = `On for ${working} of ${found.length} tools`;
+  const troubled = found.find((app) => problemOf(app) !== undefined);
+  const problem = troubled && problemOf(troubled);
+  if (troubled && problem) {
+    const { badge, title, text } = problemText(troubled, problem);
     return {
-      ...on,
-      title: 'Watching prompts, files and command output',
-      text: 'Checks run on this Mac. Ares AI never saves or sends the text it checks. Images, files you attach with @ and instruction files such as CLAUDE.md are not checked.',
+      state: 'attention',
+      label: working > 0 ? some : badge,
+      title: working > 0 ? `Protection is ${some.toLowerCase()}` : title,
+      text,
+      isListed: true,
+      hasSwitch: true,
     };
   }
-  return {
-    ...on,
-    title: 'Watching your Claude Code prompts',
-    text: 'Checks run on this Mac. Ares AI never saves or sends your prompts.',
-  };
+  return working === found.length
+    ? { state: 'protected', label: 'On', title: 'Protection is on', hasSwitch: true }
+    : { state: 'protected', label: some, title: `Protection is ${some.toLowerCase()}`, hasSwitch: true };
 }
 
-export const isActive = (status?: Status) =>
-  status !== undefined && status.protection === 'on' && !status.hooksDisabled && status.claudeFound;
+// With one app the overview itself says so, and Activity doesn't list it.
+export function isSingleRepair(apps: App[]) {
+  const found = apps.filter((app) => app.found);
+  return found.length === 1 && found.every((app) => problemOf(app) === 'repair');
+}

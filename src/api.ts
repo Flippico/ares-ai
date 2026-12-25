@@ -1,6 +1,35 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+export type AppId = 'claude' | 'codex' | 'kimi' | 'gemini' | 'opencode';
+export type Ability = 'yes' | 'partly' | 'no';
+
+export interface Abilities {
+  // Missing when Ares AI can't say.
+  checkPrompts?: Ability;
+  followRules?: Ability;
+  // With 'no', a call that should ask is blocked.
+  ask: Ability;
+  hideOutput: Ability;
+  hideFailedOutput: Ability;
+  subagents: Ability;
+  // With 'no', the skills are only scanned.
+  checkSkills: Ability;
+}
+
+// An AI tool. In the data a "tool" is something that such an app calls.
+export interface App {
+  id: AppId;
+  name: string;
+  found: boolean;
+  // 'needs-approval': the user still has to approve the checks in the app.
+  protection: 'on' | 'off' | 'broken' | 'needs-approval';
+  hooksDisabled: boolean;
+  // Its settings can't be read.
+  error: string | null;
+  can: Abilities;
+}
+
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 
 export interface Finding {
@@ -15,6 +44,7 @@ export interface Alert {
   at: number;
   project: string;
   sessionId: string;
+  app: AppId;
   action:
     | 'warned'
     | 'blocked'
@@ -38,11 +68,8 @@ export interface Source {
 }
 
 export interface Status {
-  protection: 'on' | 'off' | 'broken';
   blocking: boolean;
   masking: boolean;
-  claudeFound: boolean;
-  hooksDisabled: boolean;
 }
 
 export type Choice = 'allow' | 'ask' | 'block';
@@ -62,6 +89,7 @@ export interface Seen {
   target: Target;
   lastUsed: number;
   count: number;
+  apps: AppId[];
 }
 
 export interface Policy {
@@ -76,6 +104,8 @@ export type SkillMode = 'warn' | 'block';
 export interface SkillSource {
   kind: 'personal' | 'project' | 'plugin' | 'synced' | 'command';
   label: string;
+  // The apps that load skills from this place.
+  apps: AppId[];
 }
 
 export interface SkillSummary {
@@ -141,7 +171,9 @@ export const turnOffSkill = (id: string, off: boolean) =>
 export const onSkillsChanged = (handler: () => void) => listen('skills-changed', () => handler());
 
 export const getStatus = () => invoke<Status>('get_status');
-export const setProtection = (on: boolean) => invoke<Status>('set_protection', { on });
+export const listApps = () => invoke<App[]>('list_apps');
+export const setAppProtection = (id: AppId, on: boolean) =>
+  invoke<App[]>('set_app_protection', { id, on });
 export const setBlocking = (on: boolean) => invoke<Status>('set_blocking', { on });
 export const setMasking = (on: boolean) => invoke<Status>('set_masking', { on });
 export const getPolicy = () => invoke<Policy>('get_policy');

@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 
-import { ai } from '../ai';
-import type { Status } from '../api';
+import type { App, Status } from '../api';
+import { hidingNote, isActive } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
-import { isActive } from '../protection';
 import type { Ares } from '../useAres';
 import { Icon } from './Icon';
 import { DetailPane, ListPane } from './Pane';
@@ -19,12 +18,12 @@ const sections = [
   {
     id: 'prompts',
     title: 'Your prompts',
-    text: `each prompt before it goes to ${ai.model}.`,
+    text: 'each prompt before it goes to the AI.',
   },
   {
     id: 'files',
     title: 'Files and command output',
-    text: `what ${ai.app} reads on this Mac.`,
+    text: 'what your AI tools read on this Mac.',
   },
   { id: 'skills', title: 'Skills', text: 'What happens when a skill starts.' },
   {
@@ -69,13 +68,13 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
         <>
           <SettingRow
             title="Hide keys and passwords"
-            help={`${ai.model} sees a placeholder and not the value.`}
+            help="AI sees a placeholder and not the value."
             checked={masking}
             onChange={ares.setMasking}
           />
           <Box title="Not hidden">
             Personal data, output that is too large to check, the output of failed commands, and
-            instruction files such as CLAUDE.md.
+            instruction files such as CLAUDE.md. {hidingNote(ares.apps.value)}
           </Box>
         </>
       ));
@@ -88,7 +87,7 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
             checked={value.enabled}
             onChange={ares.setSkillChecks}
           />
-          <SkillMode skills={value} onMode={ares.setSkillMode} />
+          <SkillMode skills={value} apps={ares.apps.value} onMode={ares.setSkillMode} />
         </>
       ));
     case 'rules':
@@ -101,7 +100,7 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
             onChange={ares.setRules}
           />
           <Box title="Ares AI only makes things stricter">
-            Allowed still follows {ai.app}’s own permissions.
+            Allowed still follows the tool’s own permissions.
           </Box>
         </>
       ));
@@ -109,9 +108,9 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
 }
 
 // Says that something is checked only while it is.
-function leadOf({ id, text }: (typeof sections)[number], status?: Status) {
+function leadOf({ id, text }: (typeof sections)[number], status?: Status, apps?: App[]) {
   if (id !== 'prompts' && id !== 'files') return text;
-  if (!isActive(status)) return `When protection is on, Ares AI checks ${text}`;
+  if (!isActive(apps)) return `When protection is on, Ares AI checks ${text}`;
   return id === 'files' && !status?.masking
     ? `When this is on, Ares AI checks ${text}`
     : `Ares AI checks ${text}`;
@@ -133,7 +132,7 @@ export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         {section.title}
       </h2>
-      <p className="muted lead">{leadOf(section, ares.status.value)}</p>
+      <p className="muted lead">{leadOf(section, ares.status.value, ares.apps.value)}</p>
       <Content id={section.id} ares={ares} />
     </DetailPane>
   );

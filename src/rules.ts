@@ -26,14 +26,14 @@ const rules = new Map<string, RuleText>([
     'ignore-rules',
     {
       title: 'Tells the AI to ignore its rules',
-      why: 'This can make Claude do things that you didn’t ask for. Skills about security sometimes only quote such text.',
+      why: 'This can make the AI do things that you didn’t ask for. Skills about security sometimes only quote such text.',
     },
   ],
   [
     'hide-from-user',
     {
       title: 'Tells the AI to hide something from you',
-      why: 'You may not learn what Claude really did.',
+      why: 'You may not learn what the AI really did.',
     },
   ],
   [
@@ -47,14 +47,14 @@ const rules = new Map<string, RuleText>([
     'runs-on-load',
     {
       title: 'Runs a command while it loads',
-      why: 'The command runs before Claude has read the skill.',
+      why: 'The command runs before the AI has read the skill.',
     },
   ],
   [
     'adds-hooks',
     {
       title: 'Adds automatic commands',
-      why: 'Claude Code runs them by itself at certain moments, without a decision by you or Claude.',
+      why: 'They run by themselves at certain moments, without a decision by you or the AI.',
     },
   ],
   [
@@ -68,7 +68,7 @@ const rules = new Map<string, RuleText>([
     'broad-tools',
     {
       title: 'Approves its own tools',
-      why: 'It allows itself every tool or command, so Claude Code may not ask you first.',
+      why: 'It allows itself every tool or command, so you may not be asked first.',
     },
   ],
   [

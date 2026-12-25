@@ -1,10 +1,11 @@
 import { alertText } from './alertText';
 import type { IconName } from './alertText';
 import { alertKey } from './activity';
-import type { Alert, Policy, Skills, Status } from './api';
+import type { Alert, App, Policy, Skills, Status } from './api';
+import { coverage, isActive, namesOf } from './apps';
 import { splitTool } from './describe';
 import type { Place } from './nav';
-import { isActive } from './protection';
+import { isSingleRepair } from './protection';
 import { count, lookSummary } from './skills';
 import { entriesOf } from './targets';
 import type { Entry, GroupId } from './targets';
@@ -27,19 +28,33 @@ interface Data {
   policy: Policy;
   skills: Skills;
   alerts: Alert[];
+  apps: App[];
 }
 
-function promptRule({ blocking }: Status): [string, string] {
+const PARTLY: [string, string] = ['Checked, but not in every AI tool', 'Not in every tool'];
+
+function promptRule({ blocking }: Status, apps: App[]): [string, string] {
+  const where = coverage(apps, 'checkPrompts');
+  if (where === 'none') return ['Not checked', 'Not checked'];
+  if (where === 'some') return PARTLY;
   return blocking
     ? ['Blocked if they contain sensitive data', 'Sensitive data is blocked']
     : ['Sent with a warning if they contain sensitive data', 'You get a warning'];
 }
 
-const maskRule = ({ masking }: Status): [string, string] =>
-  masking ? ['Keys and passwords are hidden', 'Secrets are hidden'] : ['Not checked', 'Not checked'];
+function maskRule({ masking }: Status, apps: App[]): [string, string] {
+  if (!masking) return ['Not checked', 'Not checked'];
+  const where = coverage(apps, 'hideOutput');
+  if (where === 'none') return ['Keys and passwords are not hidden', 'Secrets are not hidden'];
+  return where === 'some'
+    ? ['Hidden, but not in every AI tool', 'Not in every tool']
+    : ['Keys and passwords are hidden', 'Secrets are hidden'];
+}
 
-function skillRule({ enabled, mode, quiet }: Skills): [string, string] {
-  if (!enabled) return ['Not checked when they start', 'Not checked'];
+function skillRule({ enabled, mode, quiet }: Skills, apps: App[]): [string, string] {
+  const where = coverage(apps, 'checkSkills');
+  if (!enabled || where === 'none') return ['Not checked when they start', 'Not checked'];
+  if (where === 'some') return PARTLY;
   if (quiet) return ['Only critical ones are blocked so far', 'Critical ones are blocked'];
   return mode === 'block'
     ? ['New and changed ones are blocked', 'New and changed blocked']
@@ -77,10 +92,11 @@ function groupRule(policy: Policy, group: GroupId, entries: Entry[]): [string, s
 const isDenied = ({ action }: Alert) => action === 'denied';
 const isContent = ({ action }: Alert) => action === 'masked' || action === 'exposed';
 
-export function overviewRows({ status, policy, skills, alerts }: Data) {
-  const active = isActive(status);
+export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
+  const nameOf = namesOf(apps);
+  const active = isActive(apps);
   // Some checks can still run while protection needs repair.
-  const last = status.protection === 'broken' ? 'May not be checked' : 'Not checked';
+  const last = isSingleRepair(apps) ? 'May not be checked' : 'Not checked';
   const now = { icon: 'none', last } as const;
   const entries = entriesOf(policy);
   const newestFirst = alerts.toSorted((a, b) => b.at - a.at);
@@ -95,7 +111,7 @@ export function overviewRows({ status, policy, skills, alerts }: Data) {
     const about = { id, title, rule: long, shortRule: short, opens };
     if (!active) return { ...about, ...now };
     const alert = newestFirst.find(matches);
-    const text = alert && alertText(alert);
+    const text = alert && alertText(alert, nameOf);
     return {
       ...about,
       icon: text?.icon ?? 'dot',
@@ -108,21 +124,21 @@ export function overviewRows({ status, policy, skills, alerts }: Data) {
     row(id, title, groupRule(policy, id, entries), { page: opens }, (each) => isDenied(each) && matches(each));
 
   const sees = [
-    row('prompts', 'Your prompts', promptRule(status), { page: 'settings', item: 'prompts' }, (each) =>
+    row('prompts', 'Your prompts', promptRule(status, apps), { page: 'settings', item: 'prompts' }, (each) =>
       each.source.kind === 'prompt',
     ),
-    row('read-files', 'Files', maskRule(status), { page: 'settings', item: 'files' }, (each) =>
+    row('read-files', 'Files', maskRule(status, apps), { page: 'settings', item: 'files' }, (each) =>
       each.source.kind === 'file' && isContent(each),
     ),
-    row('output', 'Command output', maskRule(status), { page: 'settings', item: 'files' }, (each) =>
+    row('output', 'Command output', maskRule(status, apps), { page: 'settings', item: 'files' }, (each) =>
       (each.source.kind === 'command' || each.source.kind === 'tool') && isContent(each),
     ),
   ];
   const uses = [
     {
-      ...row('skills', 'Skills', skillRule(skills), { page: 'skills' }, () => false),
+      ...row('skills', 'Skills', skillRule(skills, apps), { page: 'skills' }, () => false),
       ...(active && {
-        icon: skills.enabled ? ('check' as const) : ('dot' as const),
+        icon: skills.enabled && coverage(apps, 'checkSkills') !== 'none' ? ('check' as const) : ('dot' as const),
         last: lookSummary(skills.skills),
         lastDetail: `${count(skills.skills.length, 'skill', 'skills')} on this Mac`,
       }),
@@ -132,7 +148,7 @@ export function overviewRows({ status, policy, skills, alerts }: Data) {
     group('services', 'Connected services', 'services', ({ source }) =>
       source.kind === 'tool' && splitTool(source.name) !== undefined,
     ),
-    group('tools', 'Other tools', 'tools', ({ source }) =>
+    group('tools', 'Other actions', 'tools', ({ source }) =>
       source.kind === 'tool' && splitTool(source.name) === undefined,
     ),
   ];

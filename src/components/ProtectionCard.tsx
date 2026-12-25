@@ -1,7 +1,6 @@
 import { FlpButton } from '@flippico/design-system/button';
 
 import type { Ares } from '../useAres';
-import { describeProtection } from '../protection';
 import type { ProtectionView } from '../protection';
 import { useLeaving } from '../useLeaving';
 import { Icon } from './Icon';
@@ -19,12 +18,8 @@ function State({ view: { state, label } }: { view: ProtectionView }) {
 }
 
 export function ProtectionCard({ ares, onDetails }: { ares: Ares; onDetails: () => void }) {
-  const { status, protect } = ares;
-  const view = describeProtection(status);
+  const { protection: view, protectAll } = ares;
   const { leaving, cover, beam } = useLeaving(view);
-  // It is turned on, but needs repair.
-  const isBroken = status.value?.protection === 'broken' && view.action?.on === true;
-  const hasSwitch = view.state === 'protected' || view.state === 'off' || isBroken;
 
   return (
     <div className="protection scanned" data-state={view.state}>
@@ -46,8 +41,8 @@ export function ProtectionCard({ ares, onDetails }: { ares: Ares; onDetails: () 
           )}
         </div>
       </div>
-      {hasSwitch ? (
-        <Switch label="Protection" checked={view.state !== 'off'} onChange={protect} />
+      {view.hasSwitch ? (
+        <Switch label="Protection" checked={view.state !== 'off'} onChange={protectAll} />
       ) : (
         view.state === 'attention' &&
         !view.isDamaged && (

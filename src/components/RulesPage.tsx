@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Target } from '../api';
 import type { Nav } from '../nav';
 import { focusHeading, pageTitles, thenFocusHeading } from '../nav';
-import { describeProtection, isActive } from '../protection';
+import { isActive } from '../apps';
 import { addedKinds, detailOf, emptyTexts, groupsOf, isMatch, listed } from '../ruleGroups';
 import type { RuleGroup, RuleGroupId } from '../ruleGroups';
 import { count } from '../skills';
@@ -120,7 +120,7 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
     );
 
   const isLoading = !policy && error === undefined;
-  const status = ares.status.value;
+  const { apps, protection } = ares;
   return (
     <>
       <ListPane
@@ -155,11 +155,11 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
               </FlpButton>
             </Notice>
           )}
-          {policy?.enabled && status && !isActive(status) && (
+          {policy?.enabled && apps.value && !isActive(apps.value) && (
             <Notice
-              isOff={status.protection === 'off'}
-              title={describeProtection(ares.status).title}
-              text={`Your rules ${status.protection === 'broken' ? 'may not' : 'don’t'} work right now.`}
+              isOff={protection.state === 'off'}
+              title={protection.title}
+              text={`Your rules ${protection.isUnsure ? 'may not' : 'don’t'} work right now.`}
             />
           )}
           {query && <span className="sr-only">{count(matches.length, 'match', 'matches')}</span>}

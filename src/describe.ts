@@ -27,8 +27,8 @@ export function splitTool(name: string, services: string[] = []) {
 const outcomes = {
   warned: 'Prompt sent with a warning',
   blocked: 'Blocked',
-  masked: 'Hidden from Claude',
-  exposed: 'Claude saw sensitive data',
+  masked: 'Hidden from the AI',
+  exposed: 'The AI saw sensitive data',
   denied: 'Blocked by your choice',
   'skill-blocked': 'Skill blocked',
   'skill-warned': 'Warning about a skill',
@@ -38,14 +38,14 @@ function origin({ kind, name }: Alert['source']) {
   if (kind === 'prompt') return 'your prompt';
   if (kind === 'file') return `file ${splitPath(name).file}`.trim();
   const connected = kind === 'tool' ? splitTool(name) : undefined;
-  if (connected) return `tool ${readable(connected.tool)} from ${readable(connected.service)}`;
-  return `${kind} ${name}`.trim();
+  if (connected) return `action ${readable(connected.tool)} from ${readable(connected.service)}`;
+  return `${kind === 'tool' ? 'action' : kind} ${name}`.trim();
 }
 
-export function announcement(alert: Alert) {
-  const place = `${alert.project && ` in ${alert.project}`}, ${origin(alert.source)}`;
+export function announcement(alert: Alert, app: string) {
+  const place = ` in ${app}${alert.project && `, project ${alert.project}`}, ${origin(alert.source)}`;
   if (isUnchecked(alert)) {
-    return `Not checked${place}: too large to check, so nothing in it was hidden from Claude.`;
+    return `Not checked${place}: too large to check, so nothing in it was hidden.`;
   }
   if (alert.skillReason) {
     return `${outcomes[alert.action]}${place}. ${skillReasonText(alert.skillReason)}`;

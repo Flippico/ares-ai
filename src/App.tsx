@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 import { activityOf } from './activity';
+import { AppsPage } from './components/AppsPage';
 import { ActivityPage } from './components/ActivityPage';
 import { CheckText } from './components/CheckText';
 import { Overview } from './components/Overview';
@@ -18,7 +19,7 @@ import { isDamaged } from './damage';
 import { focusHeading, pageTitles, useNarrow, useNav } from './nav';
 import type { Place } from './nav';
 import { overviewRows } from './overview';
-import { isActive } from './protection';
+import { problemOf } from './apps';
 import { needsLook } from './skills';
 import { useAres } from './useAres';
 import { useFirstStart } from './useFirstStart';
@@ -36,26 +37,28 @@ export function App() {
   const alerts = ares.alerts.value;
   const policy = ares.policy.value;
   const skills = ares.skills.value;
-  const isChecking = isActive(status) && skills?.enabled === true;
+  const apps = ares.apps.value;
   const { needs, history } = useMemo(
-    () => activityOf(alerts ?? [], skills, isChecking),
-    [alerts, skills, isChecking],
+    () => activityOf(alerts ?? [], skills, apps),
+    [alerts, skills, apps],
   );
 
   // Until everything is known, it can't be said that nothing needs the user.
   const isFirstScan = ares.scanning && skills?.skills.length === 0;
-  const isKnown = Boolean(status && alerts && policy && skills) && !isFirstScan;
+  const isKnown = Boolean(status && apps && alerts && policy && skills) && !isFirstScan;
   const isLoading =
     isFirstScan ||
-    [ares.status, ares.alerts, ares.policy, ares.skills].some(
+    [ares.status, ares.apps, ares.alerts, ares.policy, ares.skills].some(
       ({ value, error }) => value === undefined && error === undefined,
     );
   const isQuiet = isKnown && needs.length === 0;
   const isChosen = place.item !== undefined && !place.isPicked;
   const isOverview = isQuiet && place.page === 'activity' && !place.history && !isChosen;
   const rows = useMemo(
-    () => (status && policy && skills && alerts ? overviewRows({ status, policy, skills, alerts }) : undefined),
-    [status, policy, skills, alerts],
+    () => (status && policy && skills && alerts && apps
+        ? overviewRows({ status, policy, skills, alerts, apps })
+        : undefined),
+    [status, policy, skills, alerts, apps],
   );
 
   const titleOf = ({ page, history: isHistory }: Place) => {
@@ -91,6 +94,8 @@ export function App() {
         ) : (
           <ActivityPage {...list} needs={needs} history={history} isLoading={isLoading} />
         );
+      case 'apps':
+        return <AppsPage {...list} />;
       case 'skills':
         return <SkillsPage {...list} />;
       case 'settings':
@@ -106,7 +111,11 @@ export function App() {
     }
   };
 
-  const counts = { needs: needs.length, reviews: skills?.skills.filter(needsLook).length };
+  const counts = {
+    needs: needs.length,
+    reviews: skills?.skills.filter(needsLook).length,
+    troubled: apps?.filter(problemOf).length,
+  };
   return (
     <div
       className="app"
@@ -144,6 +153,7 @@ export function App() {
         <FirstStart
           step={first.step}
           ares={ares}
+          onChoose={first.choose}
           onNext={first.next}
           onLook={() => {
             first.finish();

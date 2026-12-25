@@ -161,7 +161,11 @@
   color: var(--flp-color-text-secondary);
 }
 
-.row > .icon[data-icon='warning'] {
+.row > .icon[data-icon='check'] {
+  color: var(--flp-color-status-success-fg);
+}
+
+.row > .icon:is([data-icon='warning'], [data-icon='off']) {
   color: var(--flp-color-status-warning-fg);
 }
 

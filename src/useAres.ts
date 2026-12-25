@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import * as api from './api';
-import type { Alert, Approval, Choice, SkillMode, Status, Target } from './api';
+import type { Alert, App, AppId, Approval, Choice, SkillMode, Status, Target } from './api';
+import { isOff, isWorking, namesOf, problemOf } from './apps';
 import { isDamaged } from './damage';
 import { announcement } from './describe';
 import { settle } from './loaded';
 import type { Loaded } from './loaded';
+import { describeProtection } from './protection';
 import { count } from './skills';
 import { useSkills } from './useSkills';
 import { useStore } from './useStore';
@@ -20,6 +22,9 @@ export function useAres() {
   const announce = useCallback((text: string, id = `${Date.now()}`) => setNews({ id, text }), []);
 
   const { data: policy, refresh: refreshPolicy, change: changePolicy } = useStore(api.getPolicy);
+  const { data: apps, refresh: refreshApps, change: changeApps } = useStore(api.listApps);
+  const names = useRef(namesOf());
+  names.current = namesOf(apps.value);
   const skillStore = useSkills(announce, setFailure);
   const { refresh: refreshSkills, change: changeSkills } = skillStore;
   const latest = useRef(0);
@@ -45,11 +50,12 @@ export function useAres() {
       void refresh();
       void refreshPolicy();
       void refreshSkills();
+      void refreshApps();
     };
     const stopAlerts = api
       .onAlert((alert) => {
         if (!mounted) return;
-        announce(announcement(alert), alert.id);
+        announce(announcement(alert, names.current(alert.app)), alert.id);
         update();
       })
       .catch(() => () => {});
@@ -71,7 +77,7 @@ export function useAres() {
       void listening.then((stops) => stops.forEach((unlisten) => unlisten()));
       window.removeEventListener('focus', update);
     };
-  }, [announce, refresh, refreshPolicy, refreshSkills]);
+  }, [announce, refresh, refreshApps, refreshPolicy, refreshSkills]);
 
   const run = async (action: () => Promise<void>) => {
     if (running.current) return false;
@@ -106,7 +112,7 @@ export function useAres() {
     let loaded = false;
     await run(async () => {
       await api.resetDamaged();
-      const results = await Promise.all([refresh(), refreshPolicy(), refreshSkills()]);
+      const results = await Promise.all([refresh(), refreshApps(), refreshPolicy(), refreshSkills()]);
       loaded = await orStillFailing(Promise.resolve(results.every(Boolean)));
       if (loaded) announce('The damaged settings were replaced.');
     });
@@ -130,6 +136,28 @@ export function useAres() {
     },
     [settled],
   );
+
+  // One app after the other, so a problem with one doesn't stop the rest.
+  const protect = async (ids: AppId[], on: boolean) => {
+    const problems: string[] = [];
+    for (const id of ids) {
+      const error = await changeApps(() => api.setAppProtection(id, on));
+      if (error) problems.push(error);
+    }
+    if (problems.some(isDamaged)) void refresh();
+    setFailure(problems.filter((error) => !isDamaged(error)).join(' '));
+    return problems.length === 0;
+  };
+  // All found apps at once. An app that needs the user's approval can't be helped by turning it on again.
+  const protectAll = (on: boolean) => {
+    const isMeant = (app: App) =>
+      on ? !isWorking(app) && app.protection !== 'needs-approval' : !isOff(app);
+    const meant = apps.value?.filter((app) => app.found && isMeant(app)) ?? [];
+    return protect(
+      meant.map(({ id }) => id),
+      on,
+    );
+  };
 
   // Resolves to the error, or to '', so that it can be shown where the choice was made.
   const choose = useCallback(
@@ -157,11 +185,25 @@ export function useAres() {
     news,
     announce,
     dismissFailure: () => setFailure(''),
-    retryStatus: () => orStillFailing(refresh()),
+    apps,
+    protection: describeProtection(status, apps),
+    retryStatus: () =>
+      orStillFailing(Promise.all([refresh(), refreshApps()]).then((results) => results.every(Boolean))),
+    retryApps: () => orStillFailing(refreshApps()),
+    // Says so when nothing has changed, because then nothing on the screen does.
+    checkApp: async ({ id, name }: App) => {
+      const next = await settle(api.listApps());
+      const app = next.value?.find((each) => each.id === id);
+      const isSame = app !== undefined && (!app.found || problemOf(app) !== undefined);
+      if (isSame) announce(`${name} is still not ${app.found ? 'protected' : 'found'}.`);
+      await refreshApps();
+      return !isSame;
+    },
     retryPolicy: () => orStillFailing(refreshPolicy()),
     retrySkills: () => orStillFailing(refreshSkills()),
     reset,
-    protect: (on: boolean) => run(async () => setStatus({ value: await api.setProtection(on) })),
+    protect,
+    protectAll,
     setBlocking: (on: boolean) => run(async () => setStatus({ value: await api.setBlocking(on) })),
     setMasking: (on: boolean) => run(async () => setStatus({ value: await api.setMasking(on) })),
     // `leave` runs once the alerts are cleared, before they go from the list.

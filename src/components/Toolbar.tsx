@@ -1,13 +1,12 @@
 import type { Nav, Page } from '../nav';
 import { pageTitles } from '../nav';
-import { describeProtection } from '../protection';
 import type { Ares } from '../useAres';
 import { BackButton, SearchButton } from './Pane';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 
-const pages: Page[] = ['activity', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
-const withoutSearch = new Set<Page>(['check', 'settings']);
+const pages: Page[] = ['activity', 'apps', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
+const withoutSearch = new Set<Page>(['apps', 'check', 'settings']);
 
 interface Props {
   ares: Ares;
@@ -16,16 +15,18 @@ interface Props {
   isOverview: boolean;
   needs?: number;
   reviews?: number;
+  troubled?: number;
 }
 
-export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews = 0 }: Props) {
+export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews = 0, troubled = 0 }: Props) {
   const { place, previous, search, setSearch, select, open, home } = nav;
-  const { state, label, isDamaged } = describeProtection(ares.status);
-  const words = state === 'protected' || state === 'off' ? `Protection is ${label.toLowerCase()}` : label;
+  const { state, label, isDamaged } = ares.protection;
+  const words = label === 'On' || label === 'Off' ? `Protection is ${label.toLowerCase()}` : label;
   const text = isDamaged ? 'Needs you' : words;
   const isItem = place.item !== undefined && !place.isPicked;
   const detail = (page: Page) => {
     if (page === 'activity' && needs > 0) return `${needs}`;
+    if (page === 'apps' && troubled > 0) return `${troubled} ${troubled === 1 ? 'needs' : 'need'} you`;
     return page === 'skills' && reviews > 0 ? `${reviews} to review` : undefined;
   };
 
@@ -48,7 +49,7 @@ export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews =
             label: pageTitles[page],
             detail: detail(page),
             isCurrent: page === place.page,
-            group: page === 'skills' ? 'What Claude may use' : undefined,
+            group: page === 'skills' ? 'What AI may use' : undefined,
           }))}
           onSelect={(page) => nav.go(page as Page)}
         >

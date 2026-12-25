@@ -3,14 +3,16 @@ import { FlpButton } from '@flippico/design-system/button';
 import type { ReactNode } from 'react';
 
 import type { Item } from '../activity';
-import { explain, nextTimeClaude, stepsFor, tokenLinks } from '../advice';
+import { explain, nextTime, stepsFor, tokenLinks } from '../advice';
 import type { Alert } from '../api';
+import { namesOf, problemOf } from '../apps';
 import type { Nav } from '../nav';
 import { skillReasonText } from '../rules';
 import { count, sourceTitle, visible } from '../skills';
 import { entryFor, targetOf } from '../targets';
 import type { Ares } from '../useAres';
 import { longTime } from '../when';
+import { AppProblem } from './AppProblem';
 import { ChoiceControl } from './ChoiceControl';
 import { Icon } from './Icon';
 
@@ -27,7 +29,7 @@ function Facts({ facts }: { facts: [string, ReactNode][] }) {
   );
 }
 
-function factsOf({ findings, source, project, at }: Alert) {
+function factsOf({ findings, source, project, at }: Alert, app: string) {
   const facts: [string, ReactNode][] = [];
   if (findings.length > 0) {
     facts.push([
@@ -40,10 +42,11 @@ function factsOf({ findings, source, project, at }: Alert) {
       )),
     ]);
   }
-  const names = { command: 'Command', file: 'File', tool: 'Tool', skill: 'Skill', prompt: '' };
+  const names = { command: 'Command', file: 'File', tool: 'Action', skill: 'Skill', prompt: '' };
   if (source.name && source.kind !== 'prompt') {
     facts.push([names[source.kind], <code dir="ltr">{source.name}</code>]);
   }
+  facts.push(['AI tool', app]);
   if (project) facts.push(['Project', project]);
   facts.push(['Time', longTime(at)]);
   return facts;
@@ -60,6 +63,7 @@ interface Props {
 function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> & { alert: Alert }) {
   const { action, source, findings } = alert;
   const policy = ares.policy.value;
+  const nameOf = namesOf(ares.apps.value);
   const target = targetOf(source);
   const entry = policy && target && entryFor(policy, target);
   const steps = action === 'exposed' || action === 'warned' ? stepsFor(findings) : [];
@@ -68,8 +72,8 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
 
   return (
     <>
-      <p className="muted lead">{explain(alert)}</p>
-      <Facts facts={factsOf(alert)} />
+      <p className="muted lead">{explain(alert, nameOf)}</p>
+      <Facts facts={factsOf(alert, nameOf(alert.app))} />
       {steps.length > 0 && (
         <section className="detail-section">
           <h3>What to do</h3>
@@ -102,7 +106,7 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
           <p className="muted">
             {ares.status.value?.blocking
               ? 'Ares AI stops it before it is sent.'
-              : 'Ares AI warns you, but the prompt is still sent to Claude.'}
+              : 'Ares AI warns you, but the prompt is still sent.'}
           </p>
           <FlpButton
             data-key="to-prompts"
@@ -114,7 +118,7 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
       )}
       {action === 'denied' && source.kind === 'file' && (
         <section className="detail-section">
-          <h3>Next time Claude opens this file</h3>
+          <h3>Next time an AI tool opens this file</h3>
           <p className="muted">Your rules for folders decide.</p>
           <FlpButton data-key="to-folders" onClick={() => nav.open({ page: 'files' })}>
             Open Folders
@@ -124,8 +128,9 @@ function AlertBody({ alert, needsUser, ares, nav, onDone }: Omit<Props, 'item'> 
       {hasRuleSection && (
         <div className={steps.length > 0 ? 'detail-divided' : undefined}>
           <ChoiceControl
-            title={nextTimeClaude(entry)}
+            title={nextTime(entry)}
             entry={entry}
+            apps={ares.apps.value}
             onChoice={ares.choose}
           />
         </div>
@@ -180,7 +185,9 @@ function SkillBody({ item, nav }: { item: Item; nav: Nav }) {
 }
 
 export function ItemDetail(props: Props) {
-  const { item, needsUser } = props;
+  const { item, needsUser, ares } = props;
+  const problem = item.app && problemOf(item.app);
+  if (item.app && problem) return <AppProblem app={item.app} problem={problem} ares={ares} />;
   return (
     <article>
       {needsUser && (

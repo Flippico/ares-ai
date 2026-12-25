@@ -15,13 +15,13 @@ export const addFields: Record<AddedKind, { title: string; label: string; help: 
     title: 'Add a command',
     label: 'Command',
     help: 'For example curl or git push.',
-    when: 'When Claude runs it',
+    when: 'When an AI tool runs it',
   },
   path: {
     title: 'Add a folder',
     label: 'Folder or file',
     help: 'For example ~/.ssh or ~/Documents/taxes.pdf.',
-    when: 'When Claude opens or changes it',
+    when: 'When an AI tool opens or changes it',
   },
 };
 

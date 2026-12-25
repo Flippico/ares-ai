@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { isOff } from './apps';
 import type { Ares } from './useAres';
 
 const KEY = 'ares.started';
@@ -20,15 +21,16 @@ function remember() {
   }
 }
 
-export type FirstStep = 'welcome' | 'skills';
+export type FirstStep = 'welcome' | 'apps' | 'skills';
 
 // The first start is over once protection was on, or when something shows that the app was used before.
-export function useFirstStart({ status, alerts }: Ares) {
+export function useFirstStart({ apps, alerts }: Ares) {
   const [step, setStep] = useState<FirstStep | 'done' | undefined>(() =>
     wasStarted() ? 'done' : undefined,
   );
-  const isKnown = status.value !== undefined && alerts.value !== undefined;
-  const isNew = status.value?.protection === 'off' && alerts.value?.length === 0;
+  const isKnown = apps.value !== undefined && alerts.value !== undefined;
+  const isNew =
+    alerts.value?.length === 0 && (apps.value?.every((app) => !app.found || isOff(app)) ?? false);
 
   useEffect(() => {
     if (step !== undefined || !isKnown) return;
@@ -36,11 +38,12 @@ export function useFirstStart({ status, alerts }: Ares) {
     setStep(isNew ? 'welcome' : 'done');
   }, [step, isKnown, isNew]);
 
-  const hasFailed = status.error !== undefined || alerts.error !== undefined;
+  const hasFailed = apps.error !== undefined || alerts.error !== undefined;
   return {
     // Nothing is shown until it is clear which screen comes first.
     isDeciding: step === undefined && !hasFailed,
     step: step === 'done' ? undefined : step,
+    choose: () => setStep('apps'),
     next: () => {
       remember();
       setStep('skills');

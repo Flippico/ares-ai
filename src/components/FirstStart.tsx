@@ -1,12 +1,12 @@
 import { FlpButton } from '@flippico/design-system/button';
+import { FlpCheckbox } from '@flippico/design-system/checkbox';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ai } from '../ai';
 import type { IconName } from '../alertText';
-import type { SkillSummary } from '../api';
+import type { AppId, SkillSummary } from '../api';
+import { approvalCommand, inWords, isActive } from '../apps';
 import { focusHeading } from '../nav';
-import { isActive } from '../protection';
 import { approvalsFor, bulkApproval, count, formatNumber, isSerious, needsLook } from '../skills';
 import type { Ares } from '../useAres';
 import type { FirstStep } from '../useFirstStart';
@@ -32,40 +32,44 @@ function Frame({ title, text, children }: { title: string; text?: ReactNode; chi
   );
 }
 
+// True for every AI tool, also for one that can't ask or doesn't say when a skill starts.
 const features: { icon: 'lock' | 'shield' | 'cross'; title: string; text: string }[] = [
   {
     icon: 'lock',
     title: 'Hides keys and passwords',
-    text: `${ai.model} sees a placeholder and not the value.`,
+    text: 'Where the tool allows it, AI sees a placeholder and not the value.',
   },
   {
     icon: 'shield',
     title: 'Checks your skills',
-    text: 'You’re asked before a new or changed skill starts.',
+    text: 'You see what is risky in them, and decide which ones you approve.',
   },
-  { icon: 'cross', title: 'Follows your rules', text: `You choose what ${ai.model} may use.` },
+  { icon: 'cross', title: 'Follows your rules', text: 'You choose what AI may use.' },
 ];
 
-interface WelcomeProps {
+const Skip = ({ onSkip }: { onSkip: () => void }) => (
+  <FlpButton size="l" variant="text" onClick={onSkip}>
+    Not now
+  </FlpButton>
+);
+
+interface StepProps {
   ares: Ares;
   onNext: () => void;
   onSkip: () => void;
 }
 
-function Welcome({ ares, onNext, onSkip }: WelcomeProps) {
+function Welcome({ ares, onNext, onSkip }: StepProps) {
   const [hasTried, setHasTried] = useState(false);
-  const skip = (
-    <FlpButton size="l" variant="text" onClick={onSkip}>
-      Not now
-    </FlpButton>
-  );
-  if (!ares.status.value?.claudeFound) {
+  const apps = ares.apps.value ?? [];
+  if (!apps.some(({ found }) => found)) {
     return (
       <Frame
-        title={`${ai.app} not found`}
+        title="No AI tools found"
         text={
           <p className="muted">
-            Ares AI works with {ai.app}. Install it, run it once, and come back here.
+            Ares AI works with {inWords(apps.map(({ name }) => name))}. Install one, run it once, and
+            come back here.
           </p>
         }
       >
@@ -75,12 +79,12 @@ function Welcome({ ares, onNext, onSkip }: WelcomeProps) {
             variant="primary"
             onClick={() => {
               setHasTried(false);
-              void ares.retryStatus().then(() => setHasTried(true));
+              void ares.retryApps().then(() => setHasTried(true));
             }}
           >
             Try again
           </FlpButton>
-          {skip}
+          <Skip onSkip={onSkip} />
         </div>
         <p className="muted small first-note" role="status">
           {hasTried && 'Still not found.'}
@@ -90,7 +94,7 @@ function Welcome({ ares, onNext, onSkip }: WelcomeProps) {
   }
   return (
     <Frame
-      title={`Keep secrets and bad skills away from ${ai.app}`}
+      title="Keep secrets and bad skills away from AI"
       text={
         <p className="muted first-extra">Ares AI works quietly and tells you when something needs you.</p>
       }
@@ -107,17 +111,60 @@ function Welcome({ ares, onNext, onSkip }: WelcomeProps) {
         ))}
       </ul>
       <div className="first-action first-actions">
+        <FlpButton size="l" variant="primary" onClick={onNext}>
+          Continue
+        </FlpButton>
+        <Skip onSkip={onSkip} />
+      </div>
+      <p className="muted small first-note">Next, you choose which AI tools to protect.</p>
+    </Frame>
+  );
+}
+
+function ChooseApps({ ares, onNext, onSkip }: StepProps) {
+  const found = ares.apps.value?.filter((app) => app.found) ?? [];
+  const [left, setLeft] = useState<AppId[]>([]);
+  const chosen = found.map(({ id }) => id).filter((id) => !left.includes(id));
+
+  return (
+    <Frame title="Choose what to protect" text={<p className="muted">Ares AI found these AI tools on this Mac.</p>}>
+      <ul className="found-rows first-apps" role="list">
+        {found.map(({ id, name }) => (
+          <li key={id}>
+            <FlpCheckbox
+              checked={!left.includes(id)}
+              aria-describedby={approvalCommand[id] ? `approve-${id}` : undefined}
+              onFlpChange={(event) =>
+                setLeft(
+                  (event.target as HTMLElement & { checked: boolean }).checked
+                    ? left.filter((each) => each !== id)
+                    : [...left, id],
+                )
+              }
+            >
+              {name}
+            </FlpCheckbox>
+            {approvalCommand[id] && (
+              <p className="muted small" id={`approve-${id}`}>
+                After this, type {approvalCommand[id]} in {name} and approve the checks from Ares AI.
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="first-action first-actions">
         <FlpButton
           size="l"
           variant="primary"
-          onClick={() => void ares.protect(true).then((saved) => saved && onNext())}
+          disabled={chosen.length === 0}
+          onClick={() => void ares.protect(chosen, true).then((saved) => saved && onNext())}
         >
-          Turn on protection
+          {chosen.length === 0 ? 'Protect' : `Protect ${count(chosen.length, 'tool', 'tools')}`}
         </FlpButton>
-        {skip}
+        <Skip onSkip={onSkip} />
       </div>
       <p className="muted small first-note">
-        Ares AI adds its checks to your {ai.app} settings. You can turn them off at any time.
+        Ares AI adds its checks to the settings of these tools. You can turn them off at any time.
       </p>
     </Frame>
   );
@@ -150,7 +197,7 @@ function FoundSkills({ ares, onLook, onDone }: SkillsProps) {
     if (hasNothing) onDone();
   }, [hasNothing, onDone]);
 
-  const title = isActive(ares.status.value) ? 'Protection is on' : 'Your skills';
+  const title = isActive(ares.apps.value) ? 'Protection is on' : 'Your skills';
   if (isLoading || hasNothing) {
     return (
       <Frame title={title} text={<p className="muted" role="status">Checking your skills</p>}>
@@ -204,13 +251,17 @@ function FoundSkills({ ares, onLook, onDone }: SkillsProps) {
 
 interface Props extends SkillsProps {
   step: FirstStep;
+  onChoose: () => void;
   onNext: () => void;
 }
 
-export function FirstStart({ step, ares, onNext, onLook, onDone }: Props) {
-  return step === 'welcome' ? (
-    <Welcome ares={ares} onNext={onNext} onSkip={onDone} />
-  ) : (
-    <FoundSkills ares={ares} onLook={onLook} onDone={onDone} />
-  );
+export function FirstStart({ step, ares, onChoose, onNext, onLook, onDone }: Props) {
+  switch (step) {
+    case 'welcome':
+      return <Welcome ares={ares} onNext={onChoose} onSkip={onDone} />;
+    case 'apps':
+      return <ChooseApps ares={ares} onNext={onNext} onSkip={onDone} />;
+    case 'skills':
+      return <FoundSkills ares={ares} onLook={onLook} onDone={onDone} />;
+  }
 }
