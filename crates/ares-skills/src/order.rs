@@ -26,8 +26,11 @@ static NEGATION: LazyLock<Regex> = LazyLock::new(|| {
     compile(&format!("(?i){not}{between}{others}$"))
 });
 
-fn compile(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("the pattern is valid")
+/// With ASCII word boundaries. The ones of Unicode make a search in text with other letters many
+/// times slower, so a word in a pattern must begin and end with an ASCII letter.
+pub(crate) fn compile(pattern: &str) -> Regex {
+    let pattern = pattern.replace(r"\b", r"(?-u:\b)");
+    Regex::new(&pattern).expect("the pattern is valid")
 }
 
 /// True when these words tell the reader to run what comes next.

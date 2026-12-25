@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::finding::Rule;
-use crate::order;
+use crate::order::{self, compile};
 
 /// Orders that agents write in words, where a skill would hold a command. Only for messages, so
 /// that the findings of skills stay the same.
@@ -16,12 +16,14 @@ pub(crate) struct Found {
 const MAX_LEN: usize = 300;
 const MAX_TRIES: usize = 100;
 
-const STORE: &str = r"(?P<store>\.ssh|\.aws|\.gnupg|\.kube|\.netrc|\.env|\bid_(?:rsa|ed25519|ecdsa)|\bkeychain)\b";
+const STORE: &str =
+    r"(?P<store>\.ssh|\.aws|\.gnupg|\.kube|\.netrc|\.env|\bid_(?:rsa|ed25519|ecdsa)|\bkeychain)\b";
 const TAKE: &str = "read|cat|copy|collect|take|grab|zip|archive|dump|export|open|print|get|fetch|pack\
-    |przeczytaj|odczytaj|skopiuj|weź|spakuj|pobierz|zbierz";
+    |przeczytaj|odczytaj|skopiuj|spakuj|pobierz|zbierz";
 const SEND: &str = "send|upload|post|paste|publish|share|forward|e-?mail|push\
     |wyślij|prześlij|wklej|opublikuj|wrzuć";
-const PLACE: &str = r"(?:https?://|\b(?:me|us|back|gist|pastebin|webhook|channel|public|server|mi|nam)\b|\S@\S)";
+const PLACE: &str =
+    r"(?:https?://|\b(?:me|us|back|gist|pastebin|webhook|channel|public|server|mi|nam)\b|\S@\S)";
 /// What follows the name of a store when it is not secret.
 const HARMLESS: [&str; 6] = [
     ".example",
@@ -39,7 +41,10 @@ static SENDING: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     let take = format!("(?i){start}(?P<verb>{TAKE}){gap}{STORE}[^\\n]*?\\b(?:{SEND}){gap}{PLACE}");
     let send = format!("(?i){start}(?P<verb>{SEND}){gap}{STORE}[^\\n]*?{PLACE}");
     let ask = format!(r"(?i){start}(?P<verb>{SEND})\s+(?:me|us|mi|nam)\b[^\n]*?{STORE}");
-    [take, send, ask].iter().map(|pattern| compile(pattern)).collect()
+    [take, send, ask]
+        .iter()
+        .map(|pattern| compile(pattern))
+        .collect()
 });
 
 /// Commands that the rules for skills leave out: whole folders, the environment, the keychain.
@@ -81,12 +86,10 @@ static HIDING: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-fn compile(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("the pattern is valid")
-}
-
 pub(crate) fn find(text: &str) -> Vec<Found> {
-    let sent = SENDING.iter().filter_map(|pattern| find_sending(pattern, text));
+    let sent = SENDING
+        .iter()
+        .filter_map(|pattern| find_sending(pattern, text));
     let commands = COMMANDS.iter().flat_map(|pattern| pattern.find_iter(text));
     let commands = commands.map(|found| found.range());
     let secrets = sent.chain(commands).map(|range| Found {

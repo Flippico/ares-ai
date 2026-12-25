@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::order::compile;
 use crate::plain;
 use crate::risks::find_risks;
 use crate::shown::Shown;
@@ -26,10 +27,6 @@ static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
         (?:ai|llm|assistants?|agents?|system|claude|codex|gemini|kimi)\b[^:,\n]{0,30}[:,]",
     )
 });
-
-fn compile(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("the pattern is valid")
-}
 
 /// True when markup hides words that are meant for an AI. An ordinary comment is no finding.
 pub(crate) fn hides_order(text: &str, shown: &Shown) -> bool {

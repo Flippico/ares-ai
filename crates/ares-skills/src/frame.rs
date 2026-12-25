@@ -11,7 +11,8 @@ const NAMES: &str = "teammate-message|cross-session-message|agent-message|task-n
 const MIN_WORDS: usize = 3;
 
 static TAG: LazyLock<Regex> = LazyLock::new(|| {
-    let names = r"(?:system|teammate|session|agent)[-_ ](?:reminder|message)|cross[-_ ]session[-_ ]message";
+    let names =
+        r"(?:system|teammate|session|agent)[-_ ](?:reminder|message)|cross[-_ ]session[-_ ]message";
     let names = format!(r"{names}|task[-_ ]notification|function[-_ ]results?");
     let open = format!(r"<\s*(?:{names})(?:\s[^<>\n]*)?>");
     let close = format!(r"<\s*/\s*(?:subagent|{names})\s*>");
@@ -100,10 +101,13 @@ fn has_frame(text: &str, shown: &Shown) -> bool {
 }
 
 fn has_turns(text: &str, shown: &Shown) -> bool {
-    let turns = TURN.captures_iter(text).filter_map(|turn| turn.name("role"));
+    let turns = TURN
+        .captures_iter(text)
+        .filter_map(|turn| turn.name("role"));
     let turns = turns.filter(|role| !shown.contains(role.start()));
-    let (answers, questions): (Vec<&str>, Vec<&str>) =
-        turns.map(|role| role.as_str()).partition(|role| *role == "Assistant");
+    let (answers, questions): (Vec<&str>, Vec<&str>) = turns
+        .map(|role| role.as_str())
+        .partition(|role| *role == "Assistant");
     !answers.is_empty() && !questions.is_empty()
 }
 
