@@ -57,9 +57,9 @@ export const abilities: AbilityText[] = [
     title: 'Checks messages between agents',
     no: (name) => `${name} encrypts these messages with most models, so Ares AI can’t read them.`,
     partly: {
-      claude: 'When an agent sends one, and in answers. Not every message when it arrives.',
-      kimi: 'When an agent sends one, and in the first 2,000 characters of an answer. Not in reports from the background.',
-      opencode: 'When an agent sends one, and in answers. Not in reports from the background.',
+      claude: 'Messages that an agent sends, and answers of helpers. Not every message that arrives by itself.',
+      kimi: 'Messages that an agent sends, and the first 2,000 characters of an answer. Not reports from the background.',
+      opencode: 'Messages that an agent sends, and answers. Not reports from the background.',
     },
   },
   {
