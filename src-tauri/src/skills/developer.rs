@@ -88,7 +88,7 @@ mod tests {
         fs::write(dir.path().join(".git/c/SKILL.md"), "x").unwrap();
         fs::write(skill.join(MAIN_FILE), "one\nzero\u{202E}width").unwrap();
         let found = skills_below(dir.path());
-        assert_eq!(found, [skill.clone()]);
+        assert_eq!(found, std::slice::from_ref(&skill));
         let expected = json!({
             "name": "b",
             "path": "a/b",
