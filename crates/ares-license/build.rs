@@ -17,7 +17,10 @@ fn main() {
     match (setting(URL), setting(KEY)) {
         (None, None) if !is_release => {}
         (Some(url), Some(key)) => {
-            assert!(url.starts_with("https://"), "{URL} must be an https address");
+            assert!(
+                url.starts_with("https://"),
+                "{URL} must be an https address"
+            );
             let bytes = STANDARD.decode(&key).unwrap_or_default();
             assert!(bytes.len() == 32, "{KEY} must be 32 bytes in base64");
             assert!(key != EXAMPLE_KEY, "{KEY} is the key of the example");
