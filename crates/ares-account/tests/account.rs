@@ -1,6 +1,8 @@
 mod common;
 
-use ares_account::{Account, Failure, KeyOutcome, Phase, SignIn, SignOutOutcome, UserToken};
+use ares_account::{
+    Account, Failure, KeyOutcome, OtherMac, Phase, SignIn, SignOutOutcome, UserToken,
+};
 use common::{Memory, Service, mac, session, user};
 use tempfile::{TempDir, tempdir};
 
@@ -87,11 +89,14 @@ fn makes_room_by_removing_another_mac() {
     service.change(|answers| answers.macs = vec!["Old Mac".into(), "Desk".into()]);
     let (account, _dir) = account(&service, Some(Box::new(AtOnce)));
     sign_in(&account);
-    let names = vec!["Old Mac".to_owned(), "Desk".to_owned()];
-    assert_eq!(account.phase(), Phase::TooManyMacs(names.clone()));
+    let macs = ["Old Mac", "Desk"].map(|name| OtherMac {
+        name: name.into(),
+        last_contact: Some(1_798_192_800),
+    });
+    assert_eq!(account.phase(), Phase::TooManyMacs(macs.to_vec()));
     service.change(|answers| answers.is_down = true);
     assert!(account.remove_mac(0).is_err());
-    assert_eq!(account.phase(), Phase::TooManyMacs(names));
+    assert_eq!(account.phase(), Phase::TooManyMacs(macs.to_vec()));
     service.change(|answers| answers.is_down = false);
     account.remove_mac(9).unwrap();
     assert!(matches!(account.phase(), Phase::TooManyMacs(_)));

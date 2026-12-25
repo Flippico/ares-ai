@@ -13,7 +13,7 @@ mod keys;
 mod session;
 mod settings;
 
-pub use account::{Account, KeyOutcome, Phase, SignIn, SignOutOutcome};
+pub use account::{Account, KeyOutcome, OtherMac, Phase, SignIn, SignOutOutcome};
 pub use client::{Client, MacInfo, UserToken};
 pub use failure::Failure;
 pub use keeper::{run, wait_after};
