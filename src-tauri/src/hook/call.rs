@@ -1,13 +1,12 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use ares_detect::Finding;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::alerts::{Action, Alert, Source, SourceKind};
+use crate::alerts::{self, Action, Alert, Source, SourceKind};
 use crate::events;
 
 const HIDDEN: &str = "••••";
@@ -23,21 +22,38 @@ pub struct Call {
     pub session_id: Option<String>,
     cwd: Option<String>,
     tool_name: Option<String>,
-    tool_input: Option<Target>,
+    tool_input: Option<Input>,
+    mcp_server: Option<Value>,
+    expansion_type: Option<String>,
+    command_name: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Target {
+struct Input {
     file_path: Option<Value>,
     notebook_path: Option<Value>,
     command: Option<Value>,
+    path: Option<Value>,
+    pattern: Option<Value>,
+    skill: Option<Value>,
+}
+
+/// What a tool call uses.
+pub enum Subject<'c> {
+    Skill(&'c str),
+    Shell(&'c str),
+    Reads(Vec<PathBuf>),
+    Writes(Vec<PathBuf>),
+    /// A tool of a connected service. The name is the part of the tool name that stands for the
+    /// service, and the origin says where the service was set up.
+    Service(&'c str, &'c str),
+    Other,
 }
 
 impl Call {
     pub fn alert(&self, source: Source, action: Action, findings: Vec<Finding>) -> Alert {
-        let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
-        let at = since_epoch.map_or(0, |elapsed| elapsed.as_millis() as u64);
+        let at = alerts::now();
         let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
         Alert {
             id: format!("{at}-{}-{sequence}", process::id()),
@@ -54,7 +70,13 @@ impl Call {
         if self.hook_event_name == events::PROMPT {
             return Source::default();
         }
-        let tool = self.tool_name.as_deref().unwrap_or_default();
+        if let Some(name) = self.skill() {
+            return Source {
+                kind: SourceKind::Skill,
+                name: without_secrets(name),
+            };
+        }
+        let tool = self.tool();
         let (kind, name) = match tool {
             "Bash" | "PowerShell" | "Monitor" => (SourceKind::Command, self.program()),
             "Read" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
@@ -72,6 +94,67 @@ impl Call {
         }
     }
 
+    pub fn tool(&self) -> &str {
+        self.tool_name.as_deref().unwrap_or_default()
+    }
+
+    /// A skill or command that the user typed. The prompts of a service do not count.
+    pub fn typed_skill(&self) -> Option<&str> {
+        let is_typed = self.hook_event_name == events::TYPED_SKILL
+            && self.expansion_type.as_deref() != Some("mcp_prompt");
+        let name = self.command_name.as_deref().filter(|_| is_typed)?;
+        Some(name.trim_start_matches('/'))
+    }
+
+    pub fn subject(&self) -> Subject<'_> {
+        if let Some(name) = self.skill() {
+            return Subject::Skill(name);
+        }
+        let input = |field: fn(&Input) -> &Option<Value>| {
+            let value = self.tool_input.as_ref().map(field)?;
+            value.as_ref()?.as_str()
+        };
+        let (paths, writes): (Vec<&str>, bool) = match self.tool() {
+            "Bash" | "PowerShell" | "Monitor" => {
+                let command = input(|input| &input.command);
+                return command.map_or(Subject::Other, Subject::Shell);
+            }
+            "Read" => (self.path().into_iter().collect(), false),
+            "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+                (self.path().into_iter().collect(), true)
+            }
+            "Grep" => (vec![input(|input| &input.path).unwrap_or(".")], false),
+            "Glob" => {
+                let folder = input(|input| &input.path).unwrap_or(".");
+                let pattern = input(|input| &input.pattern).unwrap_or_default();
+                let start = pattern.split(['*', '?', '[', '{']).next();
+                (vec![folder, start.unwrap_or_default()], false)
+            }
+            tool => return self.service(tool).unwrap_or(Subject::Other),
+        };
+        let cwd = Path::new(self.cwd.as_deref().unwrap_or("/"));
+        let paths = from_folder(cwd, &paths);
+        match writes {
+            true => Subject::Writes(paths),
+            false => Subject::Reads(paths),
+        }
+    }
+
+    fn service<'c>(&'c self, tool: &'c str) -> Option<Subject<'c>> {
+        let field = |name: &str| self.mcp_server.as_ref()?.get(name)?.as_str();
+        let server = server_in(tool, field("name").unwrap_or_default())?;
+        let origin = field("source").unwrap_or_default();
+        Some(Subject::Service(server, origin))
+    }
+
+    fn skill(&self) -> Option<&str> {
+        if self.tool() != "Skill" {
+            return self.typed_skill();
+        }
+        let name = self.tool_input.as_ref()?.skill.as_ref()?.as_str()?;
+        Some(name.trim_start_matches('/'))
+    }
+
     fn path(&self) -> Option<&str> {
         let input = self.tool_input.as_ref()?;
         let path = input.file_path.as_ref().or(input.notebook_path.as_ref());
@@ -81,6 +164,40 @@ impl Call {
     fn program(&self) -> Option<&str> {
         program(self.tool_input.as_ref()?.command.as_ref()?.as_str()?)
     }
+}
+
+/// A name can hold `__` itself, so the name from the settings shows where it ends.
+fn server_in<'t>(tool: &'t str, name: &str) -> Option<&'t str> {
+    let rest = tool.strip_prefix("mcp__")?;
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+    let plain = name.chars().map(|c| if is_plain(c) { c } else { '_' });
+    let plain: String = plain.collect();
+    let parts: Vec<&str> = plain.split('_').filter(|part| !part.is_empty()).collect();
+    let is_server = |name: &str| {
+        let tool = rest.strip_prefix(name);
+        !name.is_empty() && tool.is_some_and(|tool| tool.starts_with("__"))
+    };
+    for name in [plain.as_str(), &parts.join("_")] {
+        if is_server(name) {
+            return rest.get(..name.len());
+        }
+    }
+    let server = rest.split_once("__").map_or(rest, |(server, _)| server);
+    (!server.is_empty()).then_some(server)
+}
+
+/// Each path is relative to the one before it.
+fn from_folder(cwd: &Path, paths: &[&str]) -> Vec<PathBuf> {
+    let mut folder = cwd.to_owned();
+    let mut found = Vec::new();
+    for path in paths {
+        folder = match path.starts_with('~') {
+            true => PathBuf::from(path),
+            false => folder.join(path),
+        };
+        found.push(folder.clone());
+    }
+    found
 }
 
 /// Finds the program name, and gives up rather than return anything that could be an argument.
@@ -135,7 +252,7 @@ fn is_program(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_PROGRAM_LEN && name.bytes().all(valid)
 }
 
-fn without_secrets(name: &str) -> String {
+pub fn without_secrets(name: &str) -> String {
     let mut clean = name.to_owned();
     for location in ares_detect::locate(name).into_iter().rev() {
         clean.replace_range(location.span, HIDDEN);
@@ -199,6 +316,47 @@ mod tests {
         let mcp = source("mcp__db__query", json!({ "command": ["x"] }));
         assert_eq!(mcp, (SourceKind::Tool, "mcp__db__query".to_owned()));
         assert_eq!(source("Read", json!(null)).0, SourceKind::Tool);
+    }
+
+    #[test]
+    fn finds_the_service_in_a_tool_name() {
+        for (tool, name, expected) in [
+            ("mcp__slack__read", "slack", Some("slack")),
+            ("mcp__a__b__read", "a__b", Some("a__b")),
+            ("mcp__a__b__read", "", Some("a")),
+            ("mcp__my_db__read", "my db", Some("my_db")),
+            ("mcp__plugin_x_db__q", "plugin:x:db", Some("plugin_x_db")),
+            ("mcp__c_ai_Mail__q", "c.ai (Mail)", Some("c_ai_Mail")),
+            ("mcp__real__read", "other", Some("real")),
+            ("mcp__alone", "", Some("alone")),
+            ("mcp____read", "", None),
+            ("Read", "slack", None),
+        ] {
+            assert_eq!(server_in(tool, name), expected, "{tool}");
+        }
+    }
+
+    fn paths(names: &[&str]) -> Vec<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn finds_the_folders_of_a_search() {
+        let folders = |tool: &str, input: Value| {
+            let call = json!({ "cwd": "/work", "tool_name": tool, "tool_input": input });
+            let call: Call = serde_json::from_value(call).unwrap();
+            let Subject::Reads(paths) = call.subject() else {
+                panic!("{tool}");
+            };
+            paths
+        };
+        assert_eq!(folders("Grep", json!({})), paths(&["/work/."]));
+        let named = folders("Grep", json!({ "path": "a" }));
+        assert_eq!(named, paths(&["/work/a"]));
+        let home = folders("Glob", json!({ "pattern": "~/.ssh/*" }));
+        assert_eq!(home, paths(&["/work/.", "~/.ssh/"]));
+        let both = folders("Glob", json!({ "path": "/a", "pattern": "b/{c,d}" }));
+        assert_eq!(both, paths(&["/a", "/a/b/"]));
     }
 
     #[test]

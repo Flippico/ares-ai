@@ -148,6 +148,23 @@ mod tests {
     }
 
     #[test]
+    fn repairs_an_install_from_version_0_2() {
+        let (dir, exe) = setup();
+        let dir = dir.path();
+        let path = dir.join(SETTINGS_FILE);
+        install(dir, &exe).unwrap();
+        settings::update(&path, |settings| {
+            let hooks = settings["hooks"].as_object_mut().unwrap();
+            hooks.remove("UserPromptExpansion").unwrap();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(state(dir, &exe), Protection::Broken);
+        install(dir, &exe).unwrap();
+        assert_eq!(state(dir, &exe), Protection::On);
+    }
+
+    #[test]
     fn refuses_temporary_locations() {
         let (dir, _) = setup();
         for exe in [

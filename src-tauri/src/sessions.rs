@@ -3,7 +3,6 @@ use std::fs::{self, DirEntry, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::thread;
 use std::time::{Duration, SystemTime};
 
 use ares_detect::Kind;
@@ -17,8 +16,6 @@ use crate::files;
 const DIR: &str = "sessions";
 const NAME_KEY: &[u8] = b"ares-session-name";
 const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-const LOCK_ATTEMPTS: u32 = 400;
-const LOCK_PAUSE: Duration = Duration::from_millis(5);
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,7 +49,7 @@ impl Session {
         let mut options = OpenOptions::new();
         options.read(true).append(true).create(true).mode(0o600);
         let mut file = options.open(folder.join(name))?;
-        lock(&file)?;
+        files::lock(&file)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         let mut session = Self {
@@ -167,16 +164,6 @@ fn is_old(entry: &DirEntry) -> bool {
     age.is_some_and(|age| age > MAX_AGE)
 }
 
-fn lock(file: &File) -> io::Result<()> {
-    for _ in 0..LOCK_ATTEMPTS {
-        if file.try_lock().is_ok() {
-            return Ok(());
-        }
-        thread::sleep(LOCK_PAUSE);
-    }
-    Err(io::ErrorKind::TimedOut.into())
-}
-
 fn random_key() -> io::Result<String> {
     let mut bytes = [0; 32];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
@@ -203,6 +190,7 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
+    use std::thread;
 
     use tempfile::tempdir;
 

@@ -4,7 +4,7 @@ A desktop antivirus for developers, macOS first. It checks what you send to Clau
 
 ## How it works
 
-1. **Turn on** adds four hooks to `~/.claude/settings.json`: `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure`. The original is backed up to `settings.json.ares-backup`, and other hooks are left alone. **Turn off** removes only the hooks of Ares AI.
+1. **Turn on** adds five hooks to `~/.claude/settings.json`: `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure`. The original is backed up to `settings.json.ares-backup`, and other hooks are left alone. **Turn off** removes only the hooks of Ares AI.
 2. Claude Code runs `ares-ai hook` with each prompt and each tool call. The hook checks the data on your Mac and exits, so protection works even when the app is closed.
 3. **Prompts.** If a prompt contains sensitive data, Claude Code shows a warning. With **Block prompts with sensitive data** on, the prompt is not sent.
 4. **Files and command output.** Credentials in a tool's result are replaced before Claude sees them: `GITHUB_TOKEN=ghp_…` becomes `GITHUB_TOKEN=[ares:github-token:1]`. The same value keeps its number within a session. Personal data (cards, IBAN, PESEL, NIP) is only reported. With masking off, files and command output are not checked at all.
@@ -12,14 +12,50 @@ A desktop antivirus for developers, macOS first. It checks what you send to Clau
 
 The open app shows a notification and adds an alert for each finding. The same value from the same file or program is reported once per session.
 
-If you used version 0.1, the app shows that protection needs a repair. Turn it on again to add the new hooks.
+If you used version 0.1 or 0.2, the app shows that protection needs a repair. Turn it on again to add the new hooks.
 
 Ares AI makes no network requests. Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 
 - **Alerts** keep the type of data, a masked preview, the project folder name, the time, and the file path, program name or tool name.
 - **Sessions** keep a random key and keyed hashes of the values, so that they can be numbered. Files unused for 30 days are deleted.
+- **Rules** keep your choices for tools and skills.
+- **Usage** keeps which tools, programs, services and skills Claude Code used, how often and when. No arguments and no paths, and at most 200 names of each type.
 
 Prompts, file contents, command arguments and secrets are never saved by Ares AI. Claude Code may still keep a blocked prompt, or the original output of a tool, in its own local files.
+
+## Control over tools and skills
+
+For each skill, program, folder, tool and connected service (MCP), you choose **Allow**, **Ask** or **Block**. Ares AI checks this before a call runs. It only makes things stricter: it never approves a call, so the permissions of Claude Code still apply.
+
+- **The most specific rule wins**, also when it allows something that a wider rule blocks:
+
+  | Call | Order of the rules |
+  | --- | --- |
+  | Terminal command | Program with its arguments (`git push`), program (`git`), the Bash tool |
+  | Tool of a connected service | That tool, its service, then **new services** if the service was never used |
+  | File | The closest folder around it |
+  | Skill | That skill, then the Skill tool if Claude starts it |
+
+- **The stricter rule wins** in three cases: between the parts of a joined command, between a folder and a file tool such as Read, and between a folder and the settings files that are protected everywhere. For a settings file, a rule for exactly that file wins.
+- **Bash, PowerShell and Monitor** all run commands. The rule for Bash covers the other two unless they have their own.
+- **New tools of a known service** follow the choice for the service.
+- **Commands that can't be read reliably**, such as `$TOOL x` or `… | sh`, get the strictest of your program rules.
+- **Folders** cover reading, changing and searching with Claude Code's file tools. Links and `..` are followed first.
+- **Skills that you type** can be blocked, but Claude Code can't ask about them. You get a warning instead.
+
+It starts with a few rules that ask and block nothing. You can change each of them: the key folders `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.kube`, changes to the Claude Code settings files and to the folder of Ares AI, and the first use of a connected service. A service with the same name from a different place counts as new.
+
+### Ways around the rules
+
+Rules help against mistakes and simple attacks. They are not a sandbox:
+
+- **Commands are not checked for paths.** `cat ~/.ssh/id_rsa` in the terminal is not covered by a folder rule.
+- **Programs can start other programs.** A script, `python`, `make`, `npx`, an alias or a renamed copy can run a blocked program.
+- **Searches from above.** A search in your home folder can also find files in a protected folder.
+- **Hard links** to a protected file are not recognised.
+- **Commands inside a skill file** that run while the skill loads are not checked.
+- **Add-ons (mods)** of Claude Code can approve a call that Ares AI blocked, unless your company manages the settings.
+- **If Ares AI fails, the call continues**, also when a rule would block it. A stricter mode needs a newer version of Claude Code and comes later.
 
 ## What it covers
 
@@ -58,6 +94,7 @@ npm run tauri dev
 | Path | What it is |
 | --- | --- |
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
+| `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
 | `src-tauri` | The app and the hook, one binary. |
 | `src` | The interface: React with Desy (`@flippico/design-system`). |
 | `src/brand.ts` | The white-label brand. Change it to the `ares` tenant once Desy publishes it. |

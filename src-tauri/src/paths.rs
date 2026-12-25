@@ -1,4 +1,8 @@
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+const MAX_LINKS: usize = 40;
 
 pub fn data_dir() -> Option<PathBuf> {
     let home = std::env::home_dir()?;
@@ -9,5 +13,100 @@ pub fn claude_dir() -> Option<PathBuf> {
     match std::env::var_os("CLAUDE_CONFIG_DIR") {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         _ => Some(std::env::home_dir()?.join(".claude")),
+    }
+}
+
+/// The path as it is written, and the place that its links lead to.
+pub fn spellings(path: &Path) -> Vec<String> {
+    let written = without_dots(path);
+    let resolved = resolve(path);
+    let mut spellings = vec![written.to_string_lossy().into_owned()];
+    if resolved != written {
+        spellings.push(resolved.to_string_lossy().into_owned());
+    }
+    spellings
+}
+
+fn without_dots(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::from("/");
+    for component in path.components() {
+        match component {
+            Component::Normal(name) => plain.push(name),
+            Component::ParentDir => {
+                plain.pop();
+            }
+            _ => {}
+        }
+    }
+    plain
+}
+
+/// Follows links like the system does, also when the last parts do not exist yet.
+fn resolve(path: &Path) -> PathBuf {
+    let mut real = PathBuf::from("/");
+    let mut left = reversed(path);
+    let mut links = 0;
+    while let Some(name) = left.pop() {
+        if name == ".." {
+            real.pop();
+            continue;
+        }
+        let next = real.join(&name);
+        match fs::read_link(&next) {
+            Ok(target) if links < MAX_LINKS => {
+                links += 1;
+                if target.is_absolute() {
+                    real = PathBuf::from("/");
+                }
+                left.extend(reversed(&target));
+            }
+            _ => real = next,
+        }
+    }
+    real
+}
+
+fn reversed(path: &Path) -> Vec<OsString> {
+    let components = path.components().rev();
+    let names = components.filter(|c| matches!(c, Component::Normal(_) | Component::ParentDir));
+    names.map(|c| c.as_os_str().to_owned()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[test]
+    fn follows_links_and_dots_to_missing_files() {
+        let dir = tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        fs::create_dir_all(root.join("keys/deep")).unwrap();
+        fs::create_dir(root.join("work")).unwrap();
+        symlink("../keys/deep", root.join("work/link")).unwrap();
+        symlink(root.join("keys/new"), root.join("work/dangling")).unwrap();
+        for (path, expected) in [
+            ("work/link/id", "keys/deep/id"),
+            ("work/link/../id", "keys/id"),
+            ("work/dangling", "keys/new"),
+            ("work/missing/./a/../b", "work/missing/b"),
+        ] {
+            assert_eq!(resolve(&root.join(path)), root.join(expected), "{path}");
+        }
+        let both = spellings(&root.join("work/link/../id"));
+        assert_eq!(both.len(), 2);
+        assert!(both[0].ends_with("/work/id"));
+        assert!(both[1].ends_with("/keys/id"));
+    }
+
+    #[test]
+    fn survives_a_loop_of_links() {
+        let dir = tempdir().unwrap();
+        symlink("b", dir.path().join("a")).unwrap();
+        symlink("a", dir.path().join("b")).unwrap();
+        assert!(resolve(&dir.path().join("a/x")).ends_with("x"));
     }
 }

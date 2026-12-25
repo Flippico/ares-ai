@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ares_detect::Finding;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,8 @@ pub enum Action {
     Masked,
     /// Claude saw it.
     Exposed,
+    /// A rule blocked the call.
+    Denied,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +35,7 @@ pub enum SourceKind {
     File,
     Command,
     Tool,
+    Skill,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,8 +55,13 @@ pub struct Alert {
     /// Missing in alerts from version 0.1, which only checked prompts.
     #[serde(default)]
     pub source: Source,
-    /// Empty when the input was too large to check.
+    /// Empty when the input was too large to check, and for a call that a rule blocked.
     pub findings: Vec<Finding>,
+}
+
+pub fn now() -> u64 {
+    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
+    since_epoch.map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 pub fn log_path(dir: &Path) -> PathBuf {

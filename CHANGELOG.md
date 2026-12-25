@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Allow, ask about or block skills, programs, folders, tools and connected services (MCP) before Claude Code uses them. Ares AI never approves a call by itself.
+- Starts with a few rules that only ask: key folders, changes to the settings of Claude Code and Ares AI, and the first use of a connected service.
+- Shows which tools, programs, services and skills were used, how often and when, without arguments or paths.
+- Alerts for blocked calls.
+- Protection now needs a fifth hook, for skills that you type. After an update from 0.2, turn it on again to add it.
+
 ## 0.2.0 (unreleased)
 
 - Hides credentials in files that Claude reads and in the output of commands and tools, before Claude sees them. Each value becomes a numbered placeholder, such as `[ares:github-token:1]`.

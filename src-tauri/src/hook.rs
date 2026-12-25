@@ -1,4 +1,5 @@
 mod call;
+mod control;
 mod marker;
 mod masking;
 mod repair;
@@ -10,6 +11,7 @@ use std::path::Path;
 
 use ares_detect::Finding;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::alerts::{self, Action};
@@ -63,7 +65,7 @@ fn respond(mut input: impl Read, limit: u64, dir: &Path) -> Option<Value> {
         return evaluate(&start, dir);
     }
     let call = serde_json::from_reader(start.as_slice().chain(input));
-    report_unchecked(&call.unwrap_or_default(), dir)
+    check_without_body(&call.unwrap_or_default(), dir)
 }
 
 fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
@@ -74,8 +76,21 @@ fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
     output.unwrap_or_else(|_| {
         let call: Call = serde_json::from_slice(input).ok()?;
         let is_handled = events::ALL.contains(&call.hook_event_name.as_str());
-        is_handled.then(|| report_unchecked(&call, dir)).flatten()
+        is_handled.then(|| check_without_body(&call, dir)).flatten()
     })
+}
+
+/// The rules still apply to input that is too large or not readable in full.
+fn check_without_body(call: &Call, dir: &Path) -> Option<Value> {
+    match call.hook_event_name.as_str() {
+        events::BEFORE_TOOL => control::check(call, dir),
+        events::TYPED_SKILL => control::check_typed_skill(call, dir),
+        events::AFTER_TOOL | events::AFTER_FAILURE => {
+            control::record(call, dir);
+            report_unchecked(call, dir)
+        }
+        _ => report_unchecked(call, dir),
+    }
 }
 
 /// Returns an error only before it has recorded anything.
@@ -86,21 +101,31 @@ fn check(input: &[u8], dir: &Path) -> serde_json::Result<Option<Value>> {
             let body: Prompt = serde_json::from_slice(input)?;
             check_prompt(&call, &body.prompt, dir)
         }
+        events::TYPED_SKILL => control::check_typed_skill(&call, dir),
         events::BEFORE_TOOL => {
             let body: Request = serde_json::from_slice(input)?;
-            guard(&body.tool_input)
+            guard(&body.tool_input).or_else(|| control::check(&call, dir))
         }
-        events::AFTER_TOOL if is_masking(dir) => {
-            let body: Response = serde_json::from_slice(input)?;
-            mask(&call, body.tool_response, dir)
+        events::AFTER_TOOL => {
+            let body = body_to_mask::<Response>(input, dir)?;
+            control::record(&call, dir);
+            body.and_then(|body| mask(&call, body.tool_response, dir))
         }
-        events::AFTER_FAILURE if is_masking(dir) => {
-            let body: Failure = serde_json::from_slice(input)?;
-            report_failure(&call, body.error, dir)
+        events::AFTER_FAILURE => {
+            let body = body_to_mask::<Failure>(input, dir)?;
+            control::record(&call, dir);
+            body.and_then(|body| report_failure(&call, body.error, dir))
         }
         _ => None,
     };
     Ok(output)
+}
+
+fn body_to_mask<T: DeserializeOwned>(input: &[u8], dir: &Path) -> serde_json::Result<Option<T>> {
+    match is_masking(dir) {
+        true => serde_json::from_slice(input).map(Some),
+        false => Ok(None),
+    }
 }
 
 fn is_masking(dir: &Path) -> bool {
@@ -194,11 +219,10 @@ fn report_failure(call: &Call, error: String, dir: &Path) -> Option<Value> {
     has_credential.then(|| json!({ "systemMessage": notice::exposure(&fresh) }))
 }
 
-/// The write guard never creates an alert, and with masking off only prompts do.
+/// With masking off, only prompts create this alert.
 fn report_unchecked(call: &Call, dir: &Path) -> Option<Value> {
     let is_reported = match call.hook_event_name.as_str() {
         events::PROMPT => true,
-        events::BEFORE_TOOL => false,
         _ => is_masking(dir),
     };
     if !is_reported {

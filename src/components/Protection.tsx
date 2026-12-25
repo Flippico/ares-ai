@@ -1,10 +1,11 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { FlpCard } from '@flippico/design-system/card';
-import { FlpSwitch } from '@flippico/design-system/switch';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { Status } from '../api';
 import type { Loaded } from '../loaded';
+import { cancelAll, fade, reducedMotion, sweep, wipe } from '../motion';
+import { Setting } from './Setting';
 import { StatusGlyph } from './StatusGlyph';
 import type { GlyphState } from './StatusGlyph';
 
@@ -74,41 +75,20 @@ function describe({ value: status, error }: Loaded<Status>): View {
   };
 }
 
-interface SettingProps {
-  id: string;
-  label: string;
-  help: string;
-  checked: boolean;
-  onChange: (on: boolean) => Promise<boolean>;
+// The view that is going away. It lies on top of the new one until its animation ends.
+interface Leaving {
+  view: View;
+  beam: boolean;
 }
 
-function Setting({ id, label, help, checked, onChange }: SettingProps) {
-  const [pending, setPending] = useState<boolean>();
-
-  const change = async (control: { checked: boolean }, next: boolean) => {
-    setPending(next);
-    const saved = await onChange(next);
-    setPending(undefined);
-    if (!saved) control.checked = !next;
-  };
-
-  return (
-    <div className="setting">
-      <FlpSwitch
-        checked={pending ?? checked}
-        aria-describedby={`${id}-help`}
-        onFlpChange={(event) => {
-          const control = event.target as HTMLElement & { checked: boolean };
-          void change(control, control.checked);
-        }}
-      >
-        {label}
-      </FlpSwitch>
-      <p className="muted" id={`${id}-help`}>
-        {help}
-      </p>
-    </div>
-  );
+function leave(from: View, to: View, running?: Leaving): Leaving | undefined {
+  if (from.state === 'off' && to.state === 'protected') return { view: from, beam: true };
+  if (from.title === to.title || (from.state === 'protected' && to.state === 'protected')) {
+    return running;
+  }
+  // The first load has nothing to fade, and a change during another one shows the new state at once.
+  if (from.state === 'loading' || running) return undefined;
+  return { view: from, beam: false };
 }
 
 interface Props {
@@ -120,15 +100,57 @@ interface Props {
 }
 
 export function Protection({ status, onRetry, onProtection, onBlocking, onMasking }: Props) {
-  const { state, title, text, action } = describe(status);
+  const view = describe(status);
+  const { state, title, text, action } = view;
+  const [shown, setShown] = useState(view);
+  const [leaving, setLeaving] = useState<Leaving>();
+  const cover = useRef<HTMLDivElement>(null);
+  const beam = useRef<HTMLSpanElement>(null);
+
+  if (title !== shown.title || text !== shown.text) {
+    setShown(view);
+    const next = leave(shown, view, leaving);
+    if (next !== leaving) setLeaving(next);
+  }
+
+  useLayoutEffect(() => {
+    if (!leaving || !cover.current) return;
+    const animations =
+      beam.current && !reducedMotion()
+        ? [wipe(cover.current, beam.current, '--scan'), ...sweep(beam.current, '--scan')]
+        : [fade(cover.current, 1, 0, '--crossfade')];
+    let current = true;
+    void Promise.all(animations.map((each) => each.finished)).then(
+      () => {
+        if (current) setLeaving(undefined);
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+      cancelAll(animations);
+    };
+  }, [leaving]);
 
   return (
-    <FlpCard>
+    <FlpCard className="scanned">
+      {leaving?.beam && <span className="beam" ref={beam} aria-hidden="true" />}
       <div className="hero">
-        <StatusGlyph state={state} />
-        <div className="grow" role="status">
-          <h1>{title}</h1>
-          {text && <p className="muted">{text}</p>}
+        <div className="hero-status">
+          <StatusGlyph state={state} />
+          <div className="grow" role="status">
+            <h1>{title}</h1>
+            {text && <p className="muted">{text}</p>}
+          </div>
+          {leaving && (
+            <div className="leaving" ref={cover} aria-hidden="true">
+              <StatusGlyph state={leaving.view.state} />
+              <div className="grow">
+                <p className="title">{leaving.view.title}</p>
+                {leaving.view.text && <p className="muted">{leaving.view.text}</p>}
+              </div>
+            </div>
+          )}
         </div>
         {action && (
           <FlpButton

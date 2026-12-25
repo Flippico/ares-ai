@@ -2,12 +2,14 @@ use std::io;
 use std::path::PathBuf;
 
 use ares_detect::Finding;
+use ares_policy::{Choice, Target};
 use serde::Serialize;
 
 use crate::alerts::{self, Alert};
 use crate::claude::{self, Protection};
 use crate::config;
 use crate::paths;
+use crate::policy::{self, Places, Policy};
 
 const MAX_LISTED: usize = 200;
 const NO_HOME: &str = "Ares AI could not find your home folder.";
@@ -61,6 +63,23 @@ pub fn set_masking(on: bool) -> Result<Status, String> {
 }
 
 #[tauri::command(async)]
+pub fn get_policy() -> Result<Policy, String> {
+    policy::read(&places()?).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn set_policy_enabled(on: bool) -> Result<Policy, String> {
+    config::update(&data_dir()?, |config| config.policy = on).map_err(storage_error)?;
+    get_policy()
+}
+
+#[tauri::command(async)]
+pub fn set_choice(target: Target, choice: Choice) -> Result<Policy, String> {
+    policy::set_choice(&places()?, target, choice).map_err(|e| e.to_string())?;
+    get_policy()
+}
+
+#[tauri::command(async)]
 pub fn list_alerts() -> Result<Vec<Alert>, String> {
     alerts::list(&data_dir()?, MAX_LISTED).map_err(storage_error)
 }
@@ -77,6 +96,10 @@ pub fn check_text(text: String) -> Vec<Finding> {
 
 fn data_dir() -> Result<PathBuf, String> {
     paths::data_dir().ok_or_else(|| NO_HOME.to_owned())
+}
+
+fn places() -> Result<Places, String> {
+    Places::current(&data_dir()?).ok_or_else(|| NO_HOME.to_owned())
 }
 
 fn claude_dir() -> Result<PathBuf, String> {

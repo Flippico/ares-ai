@@ -1,9 +1,11 @@
 use ares_detect::Finding;
+use ares_policy::{Decision, TargetKind};
 
-use crate::alerts::{Action, Alert};
+use crate::alerts::{Action, Alert, SourceKind};
 
 const MAX_LISTED: usize = 3;
 const HIDDEN: &str = "••••";
+const MAX_NAME_LEN: usize = 80;
 
 pub const MASKED: &str = "Ares AI, a privacy tool on this Mac, replaced sensitive values in this \
     output with placeholders of the form [ares:type:number]. This is intentional: the user wants \
@@ -39,6 +41,43 @@ pub fn exposure(findings: &[Finding]) -> String {
     )
 }
 
+/// Describes what a rule is about. `name` and `service` must be cleaned already.
+pub fn subject(decision: &Decision, service: &str, name: &str) -> String {
+    if decision.unclear {
+        return format!("a command that Ares AI could not fully read (your rule for {name})");
+    }
+    match decision.target.kind {
+        TargetKind::Skill => format!("the skill {name}"),
+        TargetKind::Command => format!("the program {name}"),
+        TargetKind::Path => format!("files in {name}"),
+        TargetKind::Tool => format!("the tool {name}"),
+        TargetKind::Server => format!("the connected service {name}"),
+        TargetKind::NewServer => format!("the connected service {service} for the first time"),
+    }
+}
+
+pub fn question(subject: &str) -> String {
+    format!("Ares AI: your rules say to ask before Claude uses {subject}.")
+}
+
+pub fn denial(subject: &str) -> String {
+    format!(
+        "Ares AI: the rules of the user do not allow {subject}, so this did not run. Only the \
+         user can change that, in Ares AI."
+    )
+}
+
+pub fn reminder(subject: &str) -> String {
+    format!("Ares AI: your rules say to ask about {subject}. It runs because you typed it.")
+}
+
+/// Names can come from a project or a service, so they must not be able to carry instructions.
+pub fn clean(name: &str) -> String {
+    let is_safe = |c: char| c.is_alphanumeric() || " ._-:/~*•".contains(c);
+    let name = name.chars().take(MAX_NAME_LEN);
+    name.map(|c| if is_safe(c) { c } else { '_' }).collect()
+}
+
 pub fn notification_title(alert: &Alert) -> &'static str {
     match alert.action {
         Action::Warned => "Sensitive data in a Claude prompt",
@@ -46,6 +85,7 @@ pub fn notification_title(alert: &Alert) -> &'static str {
         Action::Masked => "Sensitive data hidden from Claude",
         Action::Exposed if alert.findings.is_empty() => "Data for Claude was not checked",
         Action::Exposed => "Sensitive data was NOT hidden from Claude",
+        Action::Denied => "Blocked by your rules",
     }
 }
 
@@ -53,6 +93,7 @@ pub fn notification_title(alert: &Alert) -> &'static str {
 pub fn notification_body(alert: &Alert) -> String {
     let labels = alert.findings.iter().map(|f| f.label.clone());
     let what = match alert.findings.len() {
+        0 if alert.action == Action::Denied => denied(alert.source.kind).to_owned(),
         0 => "Too large to check".to_owned(),
         _ => join_unique(labels),
     };
@@ -60,6 +101,15 @@ pub fn notification_body(alert: &Alert) -> String {
         return what;
     }
     format!("{what} in {}", alert.project)
+}
+
+fn denied(kind: SourceKind) -> &'static str {
+    match kind {
+        SourceKind::Command => "A command",
+        SourceKind::File => "Access to a file",
+        SourceKind::Skill => "A skill",
+        SourceKind::Prompt | SourceKind::Tool => "A tool",
+    }
 }
 
 fn describe(findings: &[Finding]) -> String {
@@ -143,6 +193,24 @@ mod tests {
         alert.findings.clear();
         assert!(notification_title(&alert).contains("not checked"));
         assert_eq!(notification_body(&alert), "Too large to check in shop");
+    }
+
+    #[test]
+    fn a_blocked_call_is_announced_without_its_name() {
+        let mut alert = sample("a");
+        alert.action = Action::Denied;
+        alert.findings.clear();
+        alert.source.kind = SourceKind::Command;
+        alert.source.name = "curl".to_owned();
+        assert_eq!(notification_title(&alert), "Blocked by your rules");
+        assert_eq!(notification_body(&alert), "A command in shop");
+    }
+
+    #[test]
+    fn cleans_names() {
+        assert_eq!(clean("claude.ai Slack"), "claude.ai Slack");
+        assert_eq!(clean("a\n<b>\"`"), "a__b___");
+        assert_eq!(clean(&"x".repeat(500)).len(), MAX_NAME_LEN);
     }
 
     #[test]

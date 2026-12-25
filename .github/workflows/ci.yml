@@ -31,10 +31,14 @@ jobs:
           name: ares-ai-interface
           path: dist
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
-      - run: cargo test --release -p ares-detect --test speed -- --ignored --nocapture
-      - run: npm run tauri build -- --bundles app
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: cargo test --workspace
+      - if: ${{ !cancelled() }}
+        run: cargo test --release -p ares-detect --test speed -- --ignored --nocapture
+      - if: ${{ !cancelled() }}
+        run: npm run tauri build -- --bundles app
       - run: tar -czf ares-ai-macos.tar.gz -C target/release/bundle/macos "Ares AI.app"
       - uses: actions/upload-artifact@v4
         with:

@@ -8,8 +8,10 @@ mod files;
 mod hook;
 mod notice;
 mod paths;
+mod policy;
 mod sessions;
 mod tail;
+mod usage;
 mod watcher;
 
 fn main() {

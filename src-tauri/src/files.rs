@@ -1,9 +1,14 @@
-use std::fs::{self, DirBuilder, Permissions};
+use std::fs::{self, DirBuilder, File, Permissions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 use tempfile::NamedTempFile;
+
+const LOCK_ATTEMPTS: u32 = 400;
+const LOCK_PAUSE: Duration = Duration::from_millis(5);
 
 pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
@@ -24,6 +29,26 @@ pub fn staged(target: &Path, bytes: &[u8], mode: u32) -> io::Result<NamedTempFil
 pub fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     staged(target, bytes, 0o600)?.persist(target)?;
     Ok(())
+}
+
+/// Does not wait for the disk. Only for data that may be lost in a power cut.
+pub fn replace_fast(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut file = NamedTempFile::new_in(dir)?;
+    file.write_all(bytes)?;
+    file.persist(target)?;
+    Ok(())
+}
+
+/// Waits for two seconds at most, so that a hook never hangs.
+pub fn lock(file: &File) -> io::Result<()> {
+    for _ in 0..LOCK_ATTEMPTS {
+        if file.try_lock().is_ok() {
+            return Ok(());
+        }
+        thread::sleep(LOCK_PAUSE);
+    }
+    Err(io::ErrorKind::TimedOut.into())
 }
 
 pub fn read_if_exists(path: &Path) -> io::Result<Option<Vec<u8>>> {

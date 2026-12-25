@@ -12,6 +12,8 @@ const FILE: &str = "config.json";
 pub struct Config {
     pub blocking: bool,
     pub masking: bool,
+    /// Whether the rules for tools and skills apply.
+    pub policy: bool,
 }
 
 impl Default for Config {
@@ -19,6 +21,7 @@ impl Default for Config {
         Self {
             blocking: false,
             masking: true,
+            policy: true,
         }
     }
 }
@@ -69,12 +72,13 @@ mod tests {
     }
 
     #[test]
-    fn masking_is_on_after_an_upgrade() {
+    fn new_settings_are_on_after_an_upgrade() {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join(FILE), r#"{"blocking":true}"#).unwrap();
         let config = load(dir.path()).unwrap();
         assert!(config.blocking);
         assert!(config.masking);
+        assert!(config.policy);
     }
 
     #[test]
@@ -85,6 +89,7 @@ mod tests {
         let expected = Config {
             blocking: true,
             masking: false,
+            policy: true,
         };
         assert_eq!(load(dir.path()).unwrap(), expected);
     }

@@ -1,5 +1,7 @@
 import type { Alert } from './api';
 
+export const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 export const isUnchecked = ({ action, findings }: Alert) =>
   action === 'exposed' && findings.length === 0;
 
@@ -10,16 +12,30 @@ export function splitPath(path: string) {
   return { file, folder: path.slice(0, slash) || '/' };
 }
 
+export const readable = (name: string) => name.replaceAll('_', ' ').trim() || name;
+
+// A service name can contain "__" itself, so known services, longest first, win over the first "__".
+export function splitTool(name: string, services: string[] = []) {
+  const known = services.find((each) => name.startsWith(`mcp__${each}__`));
+  if (known) return { service: known, tool: name.slice(`mcp__${known}__`.length) };
+  const [, service, tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+  return service && tool ? { service, tool } : undefined;
+}
+
 const outcomes = {
   warned: 'Prompt sent with a warning',
   blocked: 'Blocked',
   masked: 'Hidden from Claude',
   exposed: 'Claude saw sensitive data',
+  denied: 'Blocked by your choice',
 } as const satisfies Record<Alert['action'], string>;
 
 function origin({ kind, name }: Alert['source']) {
   if (kind === 'prompt') return 'your prompt';
-  return `${kind} ${kind === 'file' ? splitPath(name).file : name}`.trim();
+  if (kind === 'file') return `file ${splitPath(name).file}`.trim();
+  const connected = kind === 'tool' ? splitTool(name) : undefined;
+  if (connected) return `tool ${readable(connected.tool)} from ${readable(connected.service)}`;
+  return `${kind} ${name}`.trim();
 }
 
 export function announcement(alert: Alert) {
@@ -28,5 +44,5 @@ export function announcement(alert: Alert) {
     return `Not checked${place}: too large to check, so nothing in it was hidden from Claude.`;
   }
   const labels = [...new Set(alert.findings.map((finding) => finding.label))].join(', ');
-  return `${outcomes[alert.action]}${place}: ${labels}.`;
+  return `${outcomes[alert.action]}${place}${labels && `: ${labels}`}.`;
 }

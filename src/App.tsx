@@ -1,4 +1,5 @@
 import { FlpAlert } from '@flippico/design-system/alert';
+import { FlpTab, FlpTabPanel, FlpTabs } from '@flippico/design-system/tabs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -7,22 +8,27 @@ import {
   listAlerts,
   onAlert,
   setBlocking,
+  setChoice,
   setMasking,
+  setPolicyEnabled,
   setProtection,
 } from './api';
-import type { Alert, Status } from './api';
+import type { Alert, Choice, Policy, Status, Target } from './api';
 import { AlertList } from './components/AlertList';
 import { CheckText } from './components/CheckText';
 import { Protection } from './components/Protection';
+import { Tools } from './components/Tools';
 import { announcement } from './describe';
 import { settle } from './loaded';
 import type { Loaded } from './loaded';
+import { usePolicy } from './usePolicy';
 
 export function App() {
   const [status, setStatus] = useState<Loaded<Status>>({});
   const [alerts, setAlerts] = useState<Loaded<Alert[]>>({});
   const [failure, setFailure] = useState('');
   const [news, setNews] = useState({ id: '', text: '' });
+  const { policy, refreshPolicy, changePolicy } = usePolicy();
   const main = useRef<HTMLElement>(null);
   const latest = useRef(0);
   const running = useRef(false);
@@ -40,7 +46,9 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     const update = () => {
-      if (mounted) void refresh();
+      if (!mounted) return;
+      void refresh();
+      void refreshPolicy();
     };
     const stop = onAlert((alert) => {
       if (!mounted) return;
@@ -55,7 +63,7 @@ export function App() {
       void stop.then((unlisten) => unlisten());
       window.removeEventListener('focus', update);
     };
-  }, [refresh]);
+  }, [refresh, refreshPolicy]);
 
   const run = async (action: () => Promise<void>) => {
     if (running.current) return false;
@@ -73,11 +81,25 @@ export function App() {
     }
   };
 
-  const retry = async () => {
-    const loaded = await refresh();
+  const orStillFailing = async (loading: Promise<boolean>) => {
+    const loaded = await loading;
     if (!loaded) setNews({ id: `retry-${Date.now()}`, text: 'Still not working.' });
     return loaded;
   };
+  const retry = () => orStillFailing(refresh());
+
+  const applyToPolicy = useCallback(
+    async (task: () => Promise<Policy>) => {
+      const error = await changePolicy(task);
+      setFailure(error);
+      return error === '';
+    },
+    [changePolicy],
+  );
+  const choose = useCallback(
+    (target: Target, choice: Choice) => applyToPolicy(() => setChoice(target, choice)),
+    [applyToPolicy],
+  );
 
   return (
     <main className="app" ref={main} tabIndex={-1}>
@@ -103,25 +125,44 @@ export function App() {
           </FlpAlert>
         </div>
       )}
-      <Protection
-        status={status}
-        onRetry={retry}
-        onProtection={(on) => run(async () => setStatus({ value: await setProtection(on) }))}
-        onBlocking={(on) => run(async () => setStatus({ value: await setBlocking(on) }))}
-        onMasking={(on) => run(async () => setStatus({ value: await setMasking(on) }))}
-      />
-      <AlertList
-        alerts={alerts}
-        onRetry={retry}
-        onClear={() =>
-          run(async () => {
-            await clearAlerts();
-            setAlerts({ value: [] });
-            setNews({ id: `cleared-${Date.now()}`, text: 'Alerts cleared.' });
-          })
-        }
-      />
-      <CheckText />
+      <FlpTabs defaultValue="protection" variant="line" label="Views">
+        <FlpTab value="protection">Protection</FlpTab>
+        <FlpTab value="tools">Skills and tools</FlpTab>
+        <FlpTabPanel value="protection" keepMounted>
+          <div className="view">
+            <Protection
+              status={status}
+              onRetry={retry}
+              onProtection={(on) => run(async () => setStatus({ value: await setProtection(on) }))}
+              onBlocking={(on) => run(async () => setStatus({ value: await setBlocking(on) }))}
+              onMasking={(on) => run(async () => setStatus({ value: await setMasking(on) }))}
+            />
+            <AlertList
+              alerts={alerts}
+              onRetry={retry}
+              onClear={(leave) =>
+                run(async () => {
+                  await clearAlerts();
+                  await leave();
+                  setAlerts({ value: [] });
+                  setNews({ id: `cleared-${Date.now()}`, text: 'Alerts cleared.' });
+                })
+              }
+            />
+            <CheckText />
+          </div>
+        </FlpTabPanel>
+        <FlpTabPanel value="tools">
+          <Tools
+            policy={policy}
+            status={status.value}
+            onRetry={() => orStillFailing(refreshPolicy())}
+            onEnabled={(on) => applyToPolicy(() => setPolicyEnabled(on))}
+            onChoice={choose}
+            onAdd={(target, choice) => changePolicy(() => setChoice(target, choice))}
+          />
+        </FlpTabPanel>
+      </FlpTabs>
     </main>
   );
 }

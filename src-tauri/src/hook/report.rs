@@ -1,11 +1,12 @@
 use std::path::Path;
 
 use ares_detect::Finding;
+use ares_policy::{Decision, TargetKind};
 
 use super::call::Call;
 use super::marker;
 use super::masking::Secret;
-use crate::alerts::{self, Action, Source};
+use crate::alerts::{self, Action, Source, SourceKind};
 use crate::sessions::Session;
 
 /// Names masks and records alerts for one hook call. It works without a session file too: the
@@ -56,6 +57,23 @@ impl<'c> Reporter<'c> {
             self.record(Action::Exposed, Vec::new());
         }
         is_new
+    }
+
+    /// Records the first time in a session that a rule blocks a call.
+    pub fn report_denied(&mut self, decision: &Decision) {
+        let target = &decision.target;
+        let rule = format!("{:?} {}", target.kind, target.name);
+        let session = self.session.as_mut();
+        let any_source = Source::default();
+        if session.is_none_or(|s| s.is_first_alert(&any_source, Action::Denied, &rule)) {
+            if target.kind == TargetKind::Command && !decision.unclear {
+                self.source = Source {
+                    kind: SourceKind::Command,
+                    name: target.name.clone(),
+                };
+            }
+            self.record(Action::Denied, Vec::new());
+        }
     }
 
     pub fn finish(self) {

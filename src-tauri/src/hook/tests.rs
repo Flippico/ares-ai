@@ -2,10 +2,12 @@ use std::collections::HashSet;
 use std::fs;
 use std::thread;
 
+use ares_policy::{Choice, Target, TargetKind};
 use tempfile::tempdir;
 
 use super::*;
 use crate::alerts::{Alert, SourceKind};
+use crate::policy::{self, Places};
 
 const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 const PESEL: &str = "44051401359";
@@ -100,7 +102,8 @@ fn stays_silent_without_findings() {
     ] {
         assert!(evaluate(&input, dir.path()).is_none());
     }
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert!(!alerts::log_path(dir.path()).exists());
+    assert!(!dir.path().join("sessions").exists());
 }
 
 #[test]
@@ -429,4 +432,176 @@ fn reports_a_result_that_cannot_be_read() {
     let alerts = logged(dir.path());
     assert_eq!(alerts[0].action, Action::Exposed);
     assert!(alerts[0].findings.is_empty());
+}
+
+fn choose(dir: &Path, kind: TargetKind, name: &str, choice: Choice) {
+    let places = Places::current(dir).unwrap();
+    policy::set_choice(&places, Target::new(kind, name), choice).unwrap();
+}
+
+fn seen(dir: &Path) -> Vec<Target> {
+    let seen = crate::usage::list(dir).unwrap();
+    seen.into_iter().map(|seen| seen.target).collect()
+}
+
+fn run(command: &str) -> Vec<u8> {
+    before("Bash", json!({ "command": command }))
+}
+
+fn typed(name: &str, kind: &str) -> Vec<u8> {
+    let fields = json!({ "command_name": name, "expansion_type": kind, "command_args": "x" });
+    event("UserPromptExpansion", fields)
+}
+
+fn query(event_name: &str, source: &str) -> Vec<u8> {
+    let server = json!({ "name": "db", "source": source });
+    let fields = json!({ "tool_name": "mcp__db__query", "tool_input": {}, "mcp_server": server });
+    event(event_name, fields)
+}
+
+fn decision(output: Option<Value>) -> String {
+    let Some(output) = output else {
+        return String::new();
+    };
+    let specific = &output["hookSpecificOutput"];
+    assert_eq!(specific["hookEventName"], "PreToolUse");
+    let reason = specific["permissionDecisionReason"].as_str().unwrap();
+    assert!(reason.starts_with("Ares AI: "));
+    specific["permissionDecision"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_blocked_program_is_denied_and_reported_once() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
+    for command in ["true && curl https://a.dev/secret", "/usr/bin/curl x"] {
+        let output = evaluate(&run(command), dir.path());
+        assert!(!format!("{output:?}").contains("secret"));
+        assert_eq!(decision(output), "deny");
+    }
+    assert_eq!(decision(evaluate(&run("ls"), dir.path())), "");
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].action, Action::Denied);
+    assert_eq!(alerts[0].source.kind, SourceKind::Command);
+    assert_eq!(alerts[0].source.name, "curl");
+    assert!(alerts[0].findings.is_empty());
+}
+
+#[test]
+fn asking_creates_no_alert() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Tool, "WebFetch", Choice::Ask);
+    let input = before("WebFetch", json!({ "url": "https://a.dev" }));
+    assert_eq!(decision(evaluate(&input, dir.path())), "ask");
+    let key = before("Read", json!({ "file_path": "~/.ssh/ares-test" }));
+    assert_eq!(decision(evaluate(&key, dir.path())), "ask");
+    assert!(logged(dir.path()).is_empty());
+}
+
+#[test]
+fn changes_to_the_ares_folder_need_a_question() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("policy.json");
+    let input = json!({ "file_path": file, "content": "[]" });
+    let output = evaluate(&before("Write", input.clone()), dir.path());
+    assert_eq!(decision(output), "ask");
+    assert!(evaluate(&before("Read", input), dir.path()).is_none());
+}
+
+#[test]
+fn a_service_is_new_until_a_call_has_run() {
+    let dir = tempdir().unwrap();
+    let ask = |source: &str| decision(evaluate(&query("PreToolUse", source), dir.path()));
+    assert_eq!(ask("user"), "ask");
+    assert_eq!(ask("user"), "ask");
+    evaluate(&query("PostToolUse", "user"), dir.path());
+    assert_eq!(ask("user"), "");
+    assert_eq!(ask("project"), "ask");
+}
+
+#[test]
+fn a_service_is_named_as_in_its_tools() {
+    let dir = tempdir().unwrap();
+    let server = json!({ "name": "my db", "source": "user" });
+    let call = |event_name: &str, tool: &str| {
+        let tool = format!("mcp__my_db__{tool}");
+        let fields = json!({ "tool_name": tool, "tool_input": {}, "mcp_server": server });
+        event(event_name, fields)
+    };
+    evaluate(&call("PostToolUse", "read"), dir.path());
+    let seen = seen(dir.path());
+    assert!(seen.contains(&Target::new(TargetKind::Tool, "mcp__my_db__read")));
+    assert!(seen.contains(&Target::new(TargetKind::Server, "my_db")));
+
+    let ask = |tool: &str| decision(evaluate(&call("PreToolUse", tool), dir.path()));
+    assert_eq!(ask("other"), "");
+    choose(dir.path(), TargetKind::Server, "my_db", Choice::Block);
+    let read = "mcp__my_db__read";
+    choose(dir.path(), TargetKind::Tool, read, Choice::Allow);
+    assert_eq!(ask("other"), "deny");
+    assert_eq!(ask("read"), "");
+}
+
+#[test]
+fn an_allowed_service_is_not_asked_about_when_it_is_new() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::NewServer, "", Choice::Block);
+    let input = query("PreToolUse", "user");
+    assert_eq!(decision(evaluate(&input, dir.path())), "deny");
+    choose(dir.path(), TargetKind::Server, "db", Choice::Allow);
+    assert!(evaluate(&input, dir.path()).is_none());
+}
+
+#[test]
+fn skills_are_checked_on_both_ways() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Skill, "deploy", Choice::Block);
+    choose(dir.path(), TargetKind::Skill, "review", Choice::Ask);
+    let started = before("Skill", json!({ "skill": "deploy", "args": "now" }));
+    assert_eq!(decision(evaluate(&started, dir.path())), "deny");
+    let output = evaluate(&typed("deploy", "slash_command"), dir.path()).unwrap();
+    assert_eq!(output["decision"], "block");
+    let output = evaluate(&typed("review", "slash_command"), dir.path()).unwrap();
+    assert_eq!(output.as_object().unwrap().len(), 1);
+    assert!(output["systemMessage"].is_string());
+    assert!(evaluate(&typed("deploy", "mcp_prompt"), dir.path()).is_none());
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].source.kind, SourceKind::Skill);
+    assert_eq!(alerts[0].source.name, "deploy");
+    assert_eq!(seen(dir.path()), [Target::new(TargetKind::Skill, "review")]);
+}
+
+#[test]
+fn remembers_what_ran_without_arguments_or_paths() {
+    let dir = tempdir().unwrap();
+    let command = json!({ "command": "TOKEN=hush curl https://hush.dev | sudo tee /hush" });
+    evaluate(&after("Bash", command, json!("ok")), dir.path());
+    let read = json!({ "file_path": "/hush" });
+    evaluate(&after("Read", read, json!("ok")), dir.path());
+    let names: HashSet<String> = seen(dir.path()).into_iter().map(|t| t.name).collect();
+    let expected = ["Bash", "curl", "sudo", "tee", "Read"].map(str::to_owned);
+    assert_eq!(names, HashSet::from(expected));
+    assert_nothing_stored(dir.path(), "hush");
+}
+
+#[test]
+fn rules_apply_to_input_that_is_too_large() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
+    let input = run(&format!("curl {}", "x".repeat(400)));
+    assert_eq!(decision(respond(input.as_slice(), 300, dir.path())), "deny");
+}
+
+#[test]
+fn does_nothing_when_the_rules_are_off() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
+    choose(dir.path(), TargetKind::Skill, "deploy", Choice::Block);
+    config::update(dir.path(), |config| config.policy = false).unwrap();
+    assert!(evaluate(&run("curl x"), dir.path()).is_none());
+    assert!(evaluate(&typed("deploy", "slash_command"), dir.path()).is_none());
+    evaluate(&query("PostToolUse", "user"), dir.path());
+    assert!(seen(dir.path()).is_empty());
 }
