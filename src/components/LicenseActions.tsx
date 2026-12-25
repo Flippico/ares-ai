@@ -1,5 +1,5 @@
 import { FlpButton } from '@flippico/design-system/button';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { licenseActions } from '../account';
 import type { LicenseAction } from '../account';
@@ -17,14 +17,20 @@ interface ConnectProps {
 export function ConnectButton({ ares, label, size = 'm', onProblem }: ConnectProps) {
   const [isBusy, setIsBusy] = useState(false);
   const button = useRef<HTMLElementTagNameMap['flp-button']>(null);
+  const hasFailed = useRef(false);
+  // A disabled button loses focus.
+  useEffect(() => {
+    if (isBusy || !hasFailed.current) return;
+    hasFailed.current = false;
+    void button.current?.updateComplete.then(() => button.current?.focus());
+  }, [isBusy]);
   const connect = async () => {
     setIsBusy(true);
     onProblem('');
     const problem = await ares.account.connect();
+    hasFailed.current = problem !== '';
     onProblem(problem);
     setIsBusy(false);
-    // A disabled button loses focus.
-    if (problem) setTimeout(() => void button.current?.updateComplete.then(() => button.current?.focus()));
     return problem === '';
   };
   return (
