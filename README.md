@@ -106,6 +106,8 @@ There are 18 rules. Only a **critical** finding blocks a skill that you have not
 | Medium | `broad-tools`, `odd-link`, `encoded-block`, `lookalike-name`, `known-suspicious` |
 | Info | `secret-path`, `outside-link`, `invisible-characters`, `known-safe` |
 
+Two rules are only medium in mild cases: `ignore-rules` when the whole phrase is in quotation marks or backticks, because skills about security quote it, and `runs-on-load` when the command only reads, such as `git status`, `ls` or `date`.
+
 **Characters that you can't see** are critical as `hidden-text` when they can carry a message or change what you read:
 
 - Unicode tag characters, except in the flags of England, Scotland and Wales

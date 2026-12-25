@@ -101,6 +101,30 @@ export const approvalsFor = (skills: SkillSummary[]): Approval[] =>
       : [],
   );
 
+// The question before many skills are approved, and what the approval doesn't cover.
+export function bulkApproval(amount: number, skills: SkillSummary[]) {
+  const looks = skills.filter(needsLook);
+  const changed = looks.filter(({ state }) => state === 'changed').length;
+  const serious = looks.length - changed;
+  const what = count(amount, 'skill', 'skills');
+  const lines = [
+    amount === 1
+      ? 'You accept it as it is now. It starts without a warning until one of its files changes.'
+      : 'You accept them as they are now. They start without a warning until one of their files changes.',
+  ];
+  if (looks.length > 0) {
+    const parts: string[] = [];
+    if (changed > 0) parts.push(count(changed, 'changed skill', 'changed skills'));
+    if (serious > 0) {
+      const number = changed > 0 ? numbers.format(serious) : count(serious, 'skill', 'skills');
+      parts.push(`${number} with critical or high findings`);
+    }
+    const them = looks.length === 1 ? 'it' : 'them';
+    lines.push(`Left out: ${parts.join(' and ')}. Open ${them} to decide.`);
+  }
+  return { title: `Approve ${what}?`, confirm: `Approve ${what}`, lines };
+}
+
 export const severities = {
   critical: { label: 'Critical', variant: 'danger' },
   high: { label: 'High', variant: 'danger' },

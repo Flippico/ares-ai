@@ -347,14 +347,14 @@ flp-badge {
   margin-top: 0.75rem;
 }
 
-/* The confirmation in the summary card opens over the list below it. */
+/* The dialog in the summary card covers the list below it. */
 .above {
   z-index: 1;
 }
 
 .summary flp-button,
-.new-skills flp-popconfirm,
-.group-head flp-popconfirm {
+.new-skills flp-button,
+.group-head flp-button {
   flex: none;
 }
 

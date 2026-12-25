@@ -11,6 +11,7 @@ mod frontmatter;
 mod hidden;
 mod links;
 mod lookalike;
+mod mild;
 mod phrases;
 mod rating;
 mod scan;
@@ -26,4 +27,4 @@ pub use rating::{Level, Rating};
 pub use scan::{Report, scan};
 
 /// Goes up when the rules change, so that stored findings are not used again.
-pub const RULES_VERSION: u32 = 2;
+pub const RULES_VERSION: u32 = 3;

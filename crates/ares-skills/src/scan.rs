@@ -1,9 +1,10 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-use crate::finding::{Finding, Rule};
+use crate::finding::{Finding, Rule, Severity};
 use crate::folder::{File, FileKind, Listing};
-use crate::{exfiltration, frontmatter, hidden, links, phrases};
+use crate::{exfiltration, frontmatter, hidden, links, mild, phrases};
 
 const MAX_TEXT_BYTES: u64 = 1_000_000;
 const MAX_PER_RULE: usize = 20;
@@ -50,7 +51,7 @@ pub fn scan(listing: &Listing) -> Report {
         }
     }
     let findings = &mut report.findings;
-    findings.sort_by_key(|finding| std::cmp::Reverse(finding.rule.severity()));
+    findings.sort_by_key(|finding| Reverse(finding.severity));
     report.domains = domains.into_iter().collect();
     report
 }
@@ -136,19 +137,29 @@ fn scan_fields(text: &str) -> Vec<(Rule, usize)> {
     found.collect()
 }
 
-/// Turns places into lines, with one finding per rule and line.
-fn located(file: &str, text: &str, mut found: Vec<(Rule, usize)>) -> Vec<Finding> {
-    found.sort_by_key(|(rule, at)| (rule.slug(), *at));
+/// Turns places into lines, with one finding per rule, severity and line. The serious ones come
+/// first, so that mild ones never use up the places in the list.
+fn located(file: &str, text: &str, found: Vec<(Rule, usize)>) -> Vec<Finding> {
+    let found = found.into_iter().map(|(rule, at)| {
+        let severity = match mild::is_mild(rule, text, at) {
+            true => Severity::Medium,
+            false => rule.severity(),
+        };
+        (rule, severity, at)
+    });
+    let mut found: Vec<(Rule, Severity, usize)> = found.collect();
+    found.sort_by_key(|(rule, severity, at)| (rule.slug(), Reverse(*severity), *at));
     let ends = text.bytes().enumerate().filter(|(_, b)| *b == b'\n');
     let ends: Vec<usize> = ends.map(|(at, _)| at).collect();
     let mut findings: Vec<Finding> = Vec::new();
     let mut count = 0;
-    for (rule, at) in found {
+    for (rule, severity, at) in found {
         let index = ends.partition_point(|end| *end < at);
         let start = index.checked_sub(1).map_or(0, |before| ends[before] + 1);
         let line = Some(index as u32 + 1);
         if let Some(last) = findings.last().filter(|last| last.rule == rule) {
-            if last.line == line || count >= MAX_PER_RULE {
+            let is_same = last.line == line && last.severity == severity;
+            if is_same || count >= MAX_PER_RULE {
                 continue;
             }
         } else {
@@ -157,6 +168,7 @@ fn located(file: &str, text: &str, mut found: Vec<(Rule, usize)>) -> Vec<Finding
         count += 1;
         findings.push(Finding {
             rule,
+            severity,
             file: file.to_owned(),
             line,
             column: text.get(start..at).map_or(0, |lead| lead.chars().count()) as u32,

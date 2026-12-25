@@ -18,7 +18,7 @@ static CHANGING: Mutex<()> = Mutex::new(());
 pub struct Approval {
     pub checksum: String,
     pub at: u64,
-    /// The findings that the user saw and accepted.
+    /// The critical and high findings that the user saw and accepted.
     #[serde(default)]
     pub rules: Vec<Rule>,
 }

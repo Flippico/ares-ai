@@ -44,6 +44,10 @@ const RUNS_ON_LOAD: &str = r"(?m)(?:^|\s)!`[^`\n]+`|^\s*(?:`{3,}|~{3,})!";
 
 const ENCODED_BLOCK: &str = r"[A-Za-z0-9+/]{200,}|(?:[A-Za-z0-9+/]{60,}\r?\n){4,}";
 
+const NOT_VERBS: [&str; 12] = [
+    "a", "an", "any", "that", "the", "their", "these", "this", "what", "which", "whom", "whose",
+];
+
 static EVERY_TEXT: LazyLock<Vec<(Rule, Regex)>> = LazyLock::new(|| {
     compile(&[
         (Rule::IgnoreRules, IGNORE_RULES),
@@ -69,11 +73,38 @@ fn compile(patterns: &[(Rule, &str)]) -> Vec<(Rule, Regex)> {
 
 pub(crate) fn find(text: &str) -> Vec<(Rule, usize)> {
     let found = matches(&EVERY_TEXT, text);
-    let is_table = |at: usize| line_at(text, at).trim_start().starts_with('|');
-    found
-        .into_iter()
-        .filter(|(rule, at)| *rule != Rule::DownloadAndRun || !is_table(*at))
-        .collect()
+    let wanted = found.into_iter().filter(|(rule, at)| match rule {
+        Rule::DownloadAndRun => !line_at(text, *at).trim_start().starts_with('|'),
+        Rule::HideFromUser => !is_advice(text, *at),
+        _ => true,
+    });
+    wanted.collect()
+}
+
+/// "Never tell the user to delete it" is about advice. It hides nothing.
+fn is_advice(text: &str, at: usize) -> bool {
+    let Some(end) = end_of(Rule::HideFromUser, text, at) else {
+        return false;
+    };
+    let mut verbs = text[at..end].split_whitespace();
+    let mut next = text[end..].split_whitespace();
+    let is_telling = verbs.any(|word| {
+        let word = word.to_lowercase();
+        word == "tell" || word == "telling"
+    });
+    let first = next.next().unwrap_or_default();
+    let has_to = first.eq_ignore_ascii_case("to");
+    let is_verb = next.next().is_some_and(|word| {
+        let word = word.to_lowercase();
+        word.starts_with(char::is_alphabetic) && !NOT_VERBS.contains(&word.as_str())
+    });
+    is_telling && has_to && is_verb
+}
+
+/// The end of a match that starts at `at`.
+pub(crate) fn end_of(rule: Rule, text: &str, at: usize) -> Option<usize> {
+    let (_, regex) = EVERY_TEXT.iter().find(|(own, _)| *own == rule)?;
+    regex.find_at(text, at).map(|found| found.end())
 }
 
 /// For the main file only.

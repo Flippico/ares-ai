@@ -2,7 +2,6 @@ import { FlpBadge } from '@flippico/design-system/badge';
 import { FlpButton } from '@flippico/design-system/button';
 import { FlpCard } from '@flippico/design-system/card';
 import { FlpEmpty } from '@flippico/design-system/empty';
-import { FlpPopconfirm } from '@flippico/design-system/popconfirm';
 import { FlpSkeleton } from '@flippico/design-system/skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -13,8 +12,8 @@ import { settle } from '../loaded';
 import type { Loaded } from '../loaded';
 import { ruleText } from '../rules';
 import { severities, sourceTitle, visible } from '../skills';
+import { Confirm } from './Confirm';
 import { ShowMore } from './ShowMore';
-import { APPROVING, RECORD } from './SkillGroups';
 
 const EXCERPT = 600;
 const order = Object.keys(severities);
@@ -85,37 +84,27 @@ function Details({ skill, onApprove, onTurnOff }: DetailsProps) {
         </p>
         <div className="skill-actions">
           {canApprove && (
-            <FlpPopconfirm
+            <Confirm
               label="Approve"
-              question="Approve this skill?"
+              title="Approve this skill?"
+              lines={[
+                `You accept it as it is now${findings.length > 0 ? ', with everything that was found in it' : ''}. It starts without a warning until one of its files changes.`,
+              ]}
               confirm="Approve"
-              onFlpAction={(event) => {
-                if (event.detail.confirmed === true) onApprove({ id, checksum });
-              }}
-            >
-              <div className="confirm">
-                <p>{APPROVING}</p>
-                <p className="muted">{RECORD}</p>
-              </div>
-            </FlpPopconfirm>
+              onConfirm={() => onApprove({ id, checksum })}
+            />
           )}
           {canTurnOff && (
-            <FlpPopconfirm
+            <Confirm
               label={turnedOff ? 'Turn on' : 'Turn off'}
-              question={turnedOff ? 'Turn this skill on?' : 'Turn this skill off?'}
+              title={turnedOff ? 'Turn this skill on?' : 'Turn this skill off?'}
+              lines={[
+                'This applies to every skill with this name, except skills from plugins. Ares AI changes your Claude Code settings, not the skill.',
+                ...(turnedOff ? [] : ['Sessions that are already open may still know the skill.']),
+              ]}
               confirm={turnedOff ? 'Turn on' : 'Turn off'}
-              onFlpAction={(event) => {
-                if (event.detail.confirmed === true) onTurnOff(!turnedOff);
-              }}
-            >
-              <div className="confirm">
-                <p>
-                  This applies to every skill with this name, except skills from plugins. Ares AI
-                  changes your Claude Code settings, not the skill.
-                </p>
-                {!turnedOff && <p>Sessions that are already open may still know the skill.</p>}
-              </div>
-            </FlpPopconfirm>
+              onConfirm={() => onTurnOff(!turnedOff)}
+            />
           )}
         </div>
         {!canTurnOff && skill.source.kind === 'plugin' && (

@@ -276,9 +276,11 @@ impl Library {
     }
 }
 
-/// Each rule once, in a fixed order.
+/// The rules with a serious finding, each once and in a fixed order. A mild finding is not
+/// stored, so that a serious one of the same rule still counts as new.
 fn rules_of(findings: &[Finding]) -> Vec<Rule> {
-    let mut rules: Vec<Rule> = findings.iter().map(|finding| finding.rule).collect();
+    let serious = findings.iter().filter(|f| f.severity >= Severity::High);
+    let mut rules: Vec<Rule> = serious.map(|finding| finding.rule).collect();
     rules.sort_by_key(|rule| rule.slug());
     rules.dedup();
     rules
@@ -303,9 +305,9 @@ fn news(places: &Places, before: &[Known], after: &[Known]) -> Vec<News> {
                 now.reason
             }
             None => {
-                let mut rules = findings.iter().map(|finding| finding.rule);
-                let is_serious = |rule: &Rule| rule.severity() >= Severity::High;
-                rules.find(is_serious)?.slug()
+                let mut findings = findings.iter();
+                let serious = findings.find(|finding| finding.severity >= Severity::High)?;
+                serious.rule.slug()
             }
         };
         Some(News {
@@ -338,7 +340,7 @@ fn summary(known: &Known, has_twin: bool, context: &Context) -> (Summary, Vec<Fi
         source: skill.source.clone(),
         state,
         only_new_findings: state == State::Changed && is_same,
-        worst: findings.iter().map(|finding| finding.rule.severity()).max(),
+        worst: findings.iter().map(|finding| finding.severity).max(),
         checksum,
         finding_count: findings.len(),
         can_turn_off: can_turn_off(skill),
@@ -368,7 +370,7 @@ fn shown(skill: &Found, findings: Vec<Finding>) -> Vec<ShownFinding> {
         });
         ShownFinding {
             rule: finding.rule,
-            severity: finding.rule.severity(),
+            severity: finding.severity,
             file: finding.file,
             line: finding.line,
             count: finding.count,

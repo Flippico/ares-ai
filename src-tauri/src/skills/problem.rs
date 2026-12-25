@@ -26,9 +26,9 @@ pub fn problem(
     let same = approval.filter(|approval| has_checksum(record, approval));
     let accepted = same.map(|approval| approval.rules.as_slice());
     let accepted = accepted.unwrap_or_default();
-    let rules = findings.iter().map(|finding| finding.rule);
-    let is_open = |rule: &Rule| rule.severity() >= Severity::High && !accepted.contains(rule);
-    let open: Vec<Rule> = rules.filter(is_open).collect();
+    let serious = findings.iter().filter(|f| f.severity >= Severity::High);
+    let rules = serious.map(|finding| finding.rule);
+    let open: Vec<Rule> = rules.filter(|rule| !accepted.contains(rule)).collect();
     let mut critical = open.iter();
     if let Some(rule) = critical.find(|rule| rule.severity() == Severity::Critical) {
         return Some(Problem {

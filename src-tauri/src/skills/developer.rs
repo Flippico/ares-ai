@@ -53,7 +53,7 @@ fn describe(root: &Path, skill: &Path) -> Value {
     let name = skill_name(&String::from_utf8_lossy(&text));
     let folder = skill.file_name().unwrap_or_default().to_string_lossy();
     let findings = report.findings.iter();
-    let severities = findings.clone().map(|finding| finding.rule.severity());
+    let severities = findings.clone().map(|finding| finding.severity);
     json!({
         "name": name.unwrap_or_else(|| folder.into_owned()),
         "path": path,
@@ -68,6 +68,7 @@ fn place(finding: &Finding) -> Value {
     let line = line.unwrap_or_default();
     json!({
         "rule": finding.rule,
+        "severity": finding.severity,
         "at": format!("{}{line}", finding.file),
         "count": finding.count.unwrap_or(1)
     })
@@ -89,12 +90,18 @@ mod tests {
         fs::write(skill.join(MAIN_FILE), "one\nzero\u{202E}width").unwrap();
         let found = skills_below(dir.path());
         assert_eq!(found, std::slice::from_ref(&skill));
+        let finding = json!({
+            "rule": "hidden-text",
+            "severity": "critical",
+            "at": "SKILL.md:2",
+            "count": 1
+        });
         let expected = json!({
             "name": "b",
             "path": "a/b",
             "unchecked": null,
             "worst": "critical",
-            "findings": [{ "rule": "hidden-text", "at": "SKILL.md:2", "count": 1 }]
+            "findings": [finding]
         });
         assert_eq!(describe(dir.path(), &skill), expected);
         assert_eq!(fs::read_dir(&skill).unwrap().count(), 1);

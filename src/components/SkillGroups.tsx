@@ -1,38 +1,11 @@
 import { FlpCard } from '@flippico/design-system/card';
-import { FlpPopconfirm } from '@flippico/design-system/popconfirm';
 import { memo, useId, useRef, useState } from 'react';
 
 import type { Approval, SkillSummary } from '../api';
-import { approvalsFor, count, needsLook, skillLabels, visible } from '../skills';
+import { approvalsFor, bulkApproval, count, skillLabels, visible } from '../skills';
 import type { SkillGroup } from '../skills';
+import { Confirm } from './Confirm';
 import { ShowMore } from './ShowMore';
-
-export const APPROVING =
-  'You accept a skill as it is now, with everything that was found in it. It then starts without a warning until one of its files changes.';
-export const RECORD = 'Another program on this Mac could change the record of what you approved.';
-
-// What an approval of many skills doesn't cover.
-export function LeftOut({ skills }: { skills: SkillSummary[] }) {
-  const looks = skills.filter(needsLook);
-  const changed = looks.filter(({ state }) => state === 'changed').length;
-  const serious = looks.length - changed;
-  return (
-    <>
-      {changed > 0 && (
-        <p>
-          {count(changed, 'changed skill is', 'changed skills are')} left out. Open{' '}
-          {changed === 1 ? 'it' : 'them'} to see what changed.
-        </p>
-      )}
-      {serious > 0 && (
-        <p>
-          {count(serious, 'skill', 'skills')} with critical or high findings{' '}
-          {serious === 1 ? 'is' : 'are'} left out. Open {serious === 1 ? 'it' : 'them'} to decide.
-        </p>
-      )}
-    </>
-  );
-}
 
 const Row = memo(function Row({
   skill,
@@ -75,7 +48,7 @@ function Group({ group, searching, onOpen, onApprove }: GroupProps) {
 
   const open = searching || (choice ?? hadLooks);
   const approvals = searching ? [] : approvalsFor(skills);
-  const amount = count(approvals.length, 'skill', 'skills');
+  const question = bulkApproval(approvals.length, skills);
 
   const approve = async () => {
     if (await onApprove(approvals)) toggle.current?.focus();
@@ -110,23 +83,14 @@ function Group({ group, searching, onOpen, onApprove }: GroupProps) {
           </button>
         </h3>
         {approvals.length > 0 && (
-          <FlpPopconfirm
+          <Confirm
+            {...question}
             size="s"
             label={
-              approvals.length === skills.length ? `Approve all ${skills.length}` : `Approve ${amount}`
+              approvals.length === skills.length ? `Approve all ${skills.length}` : question.confirm
             }
-            question={`Approve ${amount}?`}
-            confirm="Approve"
-            onFlpAction={(event) => {
-              if (event.detail.confirmed === true) void approve();
-            }}
-          >
-            <div className="confirm">
-              <p>{APPROVING}</p>
-              <LeftOut skills={skills} />
-              <p className="muted">{RECORD}</p>
-            </div>
-          </FlpPopconfirm>
+            onConfirm={() => void approve()}
+          />
         )}
       </div>
       <div id={content} hidden={!open}>

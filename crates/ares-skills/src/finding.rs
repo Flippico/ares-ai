@@ -71,6 +71,8 @@ impl Rule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
     pub rule: Rule,
+    /// Usually the one of the rule, but less for a mild case.
+    pub severity: Severity,
     /// Empty when the finding is about the whole skill.
     pub file: String,
     pub line: Option<u32>,
@@ -89,6 +91,7 @@ impl Finding {
     pub(crate) fn about_file(rule: Rule, file: &str) -> Self {
         Self {
             rule,
+            severity: rule.severity(),
             file: file.to_owned(),
             line: None,
             column: 0,
