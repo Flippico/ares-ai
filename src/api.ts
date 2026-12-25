@@ -5,9 +5,8 @@ export type AppId = 'claude' | 'codex' | 'kimi' | 'gemini' | 'opencode';
 export type Ability = 'yes' | 'partly' | 'no';
 
 export interface Abilities {
-  // Missing when Ares AI can't say.
-  checkPrompts?: Ability;
-  followRules?: Ability;
+  checkPrompts: Ability;
+  followRules: Ability;
   // With 'no', a call that should ask is blocked.
   ask: Ability;
   hideOutput: Ability;
@@ -23,11 +22,19 @@ export interface App {
   name: string;
   found: boolean;
   // 'needs-approval': the user still has to approve the checks in the app.
-  protection: 'on' | 'off' | 'broken' | 'needs-approval';
+  // 'too-old': it was on, but Ares AI doesn't support this version.
+  protection: 'on' | 'off' | 'broken' | 'needs-approval' | 'too-old';
   hooksDisabled: boolean;
-  // Its settings can't be read.
+  // Its settings can't be read, or the last change failed.
   error: string | null;
+  errorKind: 'damaged' | 'comments' | 'too-old' | 'other' | null;
   can: Abilities;
+  // Codes such as 'trusted-folders-only'.
+  limits: string[];
+  settingsFile: string;
+  lastUsed: number | null;
+  version: string | null;
+  oldestVersion: string | null;
 }
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
@@ -172,8 +179,10 @@ export const onSkillsChanged = (handler: () => void) => listen('skills-changed',
 
 export const getStatus = () => invoke<Status>('get_status');
 export const listApps = () => invoke<App[]>('list_apps');
-export const setAppProtection = (id: AppId, on: boolean) =>
-  invoke<App[]>('set_app_protection', { id, on });
+// An app that couldn't be changed has an `error` in the answer.
+export const setAppProtection = (ids: AppId[], on: boolean) =>
+  invoke<App[]>('set_app_protection', { ids, on });
+export const showAppSettings = (id: AppId) => invoke<null>('show_app_settings', { id });
 export const setBlocking = (on: boolean) => invoke<Status>('set_blocking', { on });
 export const setMasking = (on: boolean) => invoke<Status>('set_masking', { on });
 export const getPolicy = () => invoke<Policy>('get_policy');

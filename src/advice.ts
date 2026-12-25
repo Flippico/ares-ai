@@ -1,6 +1,6 @@
 import { isCredential, nounOf, sourceName, whatWasFound } from './alertText';
 import type { Alert, App, Choice, Finding } from './api';
-import { askNote, skillNote } from './apps';
+import { askNote, codexNote, skillNote } from './apps';
 import type { NameOf } from './apps';
 import { isUnchecked, readable, splitTool } from './describe';
 import { skillReasonText } from './rules';
@@ -169,14 +169,16 @@ export function choiceLimit(subject: Subject, choice: Choice, apps?: App[]) {
   }
   if (kind === 'path' && choice !== 'allow') {
     const verb = isChangesOnly(subject) ? 'change' : 'open';
-    return `A program that the tool starts can still ${verb} ${isFolder(name) ? 'these files' : 'it'}.`;
+    const limit = `A program that the tool starts can still ${verb} ${isFolder(name) ? 'these files' : 'it'}.`;
+    return isChangesOnly(subject) ? limit : `${limit} ${codexNote(apps, 'path')}`.trim();
   }
   if (kind === 'skill' && choice !== 'allow') {
     const typed = choice === 'ask' ? 'If you type the skill yourself, you only get a warning. ' : '';
-    return `${typed}The rule is for this name. Some skills can also be started by a second name. ${skillNote(apps)}`.trim();
+    return `${typed}${skillNote(apps)}`.trim() || undefined;
   }
   if (kind !== 'tool') return undefined;
   if (splitTool(name)) return 'A rule for one action counts more than the rule for its service.';
+  if (name === 'WebSearch' && choice !== 'allow') return codexNote(apps, 'search') || undefined;
   if (fileTools.has(name) && choice !== 'block') {
     return 'When your rule for a folder is stricter, that rule counts.';
   }

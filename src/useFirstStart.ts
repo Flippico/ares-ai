@@ -30,7 +30,7 @@ export function useFirstStart({ apps, alerts }: Ares) {
   );
   const isKnown = apps.value !== undefined && alerts.value !== undefined;
   const isNew =
-    alerts.value?.length === 0 && (apps.value?.every((app) => !app.found || isOff(app)) ?? false);
+    alerts.value?.length === 0 && (apps.value?.every((app) => !app.found || isOff(app) || app.protection === 'too-old') ?? false);
 
   useEffect(() => {
     if (step !== undefined || !isKnown) return;

@@ -1,10 +1,11 @@
 import { FlpButton } from '@flippico/design-system/button';
 
-import type { Ability, Abilities, App } from '../api';
-import { problemOf, problemText } from '../apps';
+import type { Ability, Abilities, App, AppId } from '../api';
+import { isOnlyInTrusted, isTooOld, problemOf, problemText, updateText } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
+import { longTimeInText } from '../when';
 import { AppProblem } from './AppProblem';
 import { Icon } from './Icon';
 import { DetailPane, ListPane } from './Pane';
@@ -65,21 +66,40 @@ const abilities: AbilityText[] = [
   },
 ];
 
+// Where the limit of an app is known more exactly.
+const limits: Partial<Record<keyof Abilities, Partial<Record<AppId, string>>>> = {
+  checkPrompts: {
+    opencode:
+      'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced by a message that says why.',
+  },
+  followRules: {
+    codex: 'Codex reads files with commands, so a folder rule doesn’t stop that. Its own web search is not covered.',
+  },
+  hideOutput: {
+    codex: 'Not in its own web search, or while a command is still running.',
+    kimi: 'Only in the first 2,000 characters of an output.',
+    opencode: 'Not for commands that run in the background.',
+  },
+  hideFailedOutput: { codex: 'Only for commands.', gemini: 'Not when the action itself crashes.' },
+  checkSkills: {
+    kimi: 'Only when the AI starts them, not when you type their name.',
+    gemini: 'Only when the AI starts them.',
+  },
+};
+
 const answers = {
   yes: { label: 'Works', icon: 'tick' },
   partly: { label: 'Partly', icon: 'info' },
   no: { label: 'Not possible', icon: 'none' },
 } as const satisfies Record<Ability, { label: string; icon: string }>;
 
-function WhatWorks({ name, can }: App) {
+function WhatWorks({ id: app, name, can }: App) {
   return (
     <section className="detail-section">
       <h3>What works in {name}</h3>
       <ul className="found-rows abilities" role="list">
         {abilities.map(({ id, title, partly, no }) => {
           const answer = can[id];
-          // Without an answer nothing is said, so that nothing is claimed.
-          if (!answer) return null;
           const { label, icon } = answers[answer];
           return (
             <li key={id} data-answer={answer}>
@@ -87,7 +107,7 @@ function WhatWorks({ name, can }: App) {
               <div className="grow">
                 {title}
                 {answer !== 'yes' && (
-                  <p className="muted small">{answer === 'partly' ? partly : no(name)}</p>
+                  <p className="muted small">{answer === 'partly' ? (limits[id]?.[app] ?? partly) : no(name)}</p>
                 )}
               </div>
               <span className="row-choice">{label}</span>
@@ -116,29 +136,38 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
           Ares AI didn’t find {name} on this Mac. Install it and run it once. Then you can protect it
           here.
         </p>
-        <FlpButton className="section-action" onClick={() => thenFocusHeading(ares.checkApp(app))}>
+        <FlpButton className="find-action" onClick={() => thenFocusHeading(ares.checkApp(app))}>
           Check again
         </FlpButton>
       </article>
     );
   }
   const isOn = app.protection === 'on';
+  const isOld = !isOn && isTooOld(app);
+  const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
+  const where = isOnlyInTrusted(app)
+    ? `Protected in folders that you trust in ${name}. In other folders nothing is checked.`
+    : 'Protected.';
   return (
     <article className="rule-detail">
       <div className="title-row">
         {title}
-        <Switch
-          label={`Protect ${name}`}
-          checked={isOn}
-          onChange={(on) => ares.protect([id], on)}
-        />
+        {!isOld && (
+          <Switch
+            label={`Protect ${name}`}
+            checked={isOn}
+            onChange={(on) => ares.protect([id], on)}
+          />
+        )}
       </div>
-      <p className="muted lead">{isOn ? 'Protected.' : `Off. Nothing is checked in ${name}.`}</p>
+      <p className="muted lead">{isOn ? `${where}${used}` : `Off. Nothing is checked in ${name}.`}</p>
       {isOn ? (
         <WhatWorks {...app} />
       ) : (
         <p className="muted kept-note">
-          Your rules and approvals are kept. They count again when you turn it on.
+          {isOld
+            ? `${updateText(app)} Update it to protect it here.`
+            : 'Your rules and approvals are kept. They count again when you turn it on.'}
         </p>
       )}
     </article>
@@ -150,7 +179,7 @@ function stateOf(app: App) {
   if (problem) return { icon: 'warning', text: problemText(app, problem).short } as const;
   if (!app.found) return { icon: 'none', text: 'Not found on this Mac' } as const;
   return app.protection === 'on'
-    ? ({ icon: 'check', text: 'Protected' } as const)
+    ? ({ icon: 'check', text: isOnlyInTrusted(app) ? 'Protected in trusted folders' : 'Protected' } as const)
     : ({ icon: 'off', text: 'Off' } as const);
 }
 

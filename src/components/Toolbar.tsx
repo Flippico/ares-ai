@@ -20,9 +20,9 @@ interface Props {
 
 export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews = 0, troubled = 0 }: Props) {
   const { place, previous, search, setSearch, select, open, home } = nav;
-  const { state, label, isDamaged } = ares.protection;
+  const { state, label, isDamaged, isListed } = ares.protection;
   const words = label === 'On' || label === 'Off' ? `Protection is ${label.toLowerCase()}` : label;
-  const text = isDamaged ? 'Needs you' : words;
+  const text = isDamaged ? 'Needs you' : isListed ? 'AI tool needs you' : words;
   const isItem = place.item !== undefined && !place.isPicked;
   const detail = (page: Page) => {
     if (page === 'activity' && needs > 0) return `${needs}`;

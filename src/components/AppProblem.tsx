@@ -2,7 +2,7 @@ import { FlpBadge } from '@flippico/design-system/badge';
 import { FlpButton } from '@flippico/design-system/button';
 
 import type { App } from '../api';
-import { problemText } from '../apps';
+import { isAboutFile, problemText } from '../apps';
 import type { Problem } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Ares } from '../useAres';
@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 export function AppProblem({ app, problem, ares }: { app: App; problem: Problem; ares: Ares }) {
   const { badge, title, text, steps } = problemText(app, problem);
   const isRepair = problem === 'repair';
+  const hasFile = isAboutFile(app, problem);
 
   return (
     <article>
@@ -46,13 +47,26 @@ export function AppProblem({ app, problem, ares }: { app: App; problem: Problem;
               Check again
             </FlpButton>
           )}
-          {problem !== 'unreadable' && (
+          {hasFile ? (
+            <FlpButton onClick={() => void ares.showAppSettings(app.id)}>Show in Finder</FlpButton>
+          ) : (
             <FlpButton onClick={() => thenFocusHeading(ares.protect([app.id], false))}>
               Turn off for {app.name}
             </FlpButton>
           )}
         </div>
+        {isRepair && (
+          <p className="muted kept-note">
+            Repair adds only the Ares AI checks. Your other settings stay as they are.
+          </p>
+        )}
       </section>
+      {hasFile && (
+        <div className="quiet-box file-box">
+          <p className="muted small">File</p>
+          <code className="small">{app.settingsFile}</code>
+        </div>
+      )}
     </article>
   );
 }

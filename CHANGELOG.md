@@ -8,7 +8,7 @@
 - When nothing needs you, an overview shows your rules and what last happened for prompts, files, command output, skills, commands, folders, services and tools. It says so when something is not checked.
 - Commands, Folders, Connected services and Other tools each have a page with their rules, how often they were used and what last happened.
 - Several AI tools: a page shows which ones are on this Mac, which are protected, and what works in each. You turn protection on or off for each of them, or for all at once.
-- Tools that need your approval, need repair or can't be read show up in Activity with what to do.
+- Tools that need your approval, an update or a repair, or whose settings can't be read, show up in Activity with what to do.
 - Alerts, rules and skills name the AI tool, and Activity can show one tool only. Where a tool can't ask you or can't stop a skill, the app says so.
 - Skills has its own page with a list and details: what was found, which files changed, where the skill comes from, and your rule for it. The separate page for skill rules is gone.
 - Approving many skills first shows how many have medium findings and what is left out. Changed skills are never included.

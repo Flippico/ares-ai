@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { App, Status } from '../api';
-import { hidingNote, isActive } from '../apps';
+import { hidingNote, isActive, promptNote } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
@@ -61,6 +61,9 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
             onChange={ares.setBlocking}
           />
           <Box title="Not checked">Images, and files you attach with @.</Box>
+          {promptNote(ares.apps.value) && (
+            <Box title="Different in opencode">{promptNote(ares.apps.value)}</Box>
+          )}
         </>
       ));
     case 'files':

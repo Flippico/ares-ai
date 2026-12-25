@@ -340,8 +340,13 @@ h3 + div > .list-note {
   margin-top: 0.125rem;
 }
 
-.kept-note {
+.kept-note,
+.find-action {
   margin-top: 1.5rem;
+}
+
+[data-narrow='true'] :is(.kept-note, .find-action) {
+  margin-top: 1rem;
 }
 
 .filter {

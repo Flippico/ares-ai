@@ -1,6 +1,6 @@
 import { FlpButton } from '@flippico/design-system/button';
 
-import { inWords, isOff, isWorking } from '../apps';
+import { inWords, isOff, isWorking, trustedNote } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import type { OverviewRow } from '../overview';
@@ -94,7 +94,9 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
               {isProtected ? 'Nothing needs you' : view.title}
             </h1>
             <p className="muted">
-              {isProtected ? whatIsChecked(ares, isNarrow) : view.text}
+              {isProtected
+                ? `${whatIsChecked(ares, isNarrow)} ${trustedNote(ares.apps.value)}`.trim()
+                : view.text}
             </p>
           </div>
           <FlpButton

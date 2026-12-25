@@ -31,7 +31,7 @@ interface Data {
   apps: App[];
 }
 
-const PARTLY: [string, string] = ['Checked, but not in every AI tool', 'Not in every tool'];
+const PARTLY: [string, string] = ['Checked, with some limits', 'Checked, with limits'];
 
 function promptRule({ blocking }: Status, apps: App[]): [string, string] {
   const where = coverage(apps, 'checkPrompts');
@@ -47,7 +47,7 @@ function maskRule({ masking }: Status, apps: App[]): [string, string] {
   const where = coverage(apps, 'hideOutput');
   if (where === 'none') return ['Keys and passwords are not hidden', 'Secrets are not hidden'];
   return where === 'some'
-    ? ['Hidden, but not in every AI tool', 'Not in every tool']
+    ? ['Keys and passwords are hidden, with some limits', 'Hidden, with limits']
     : ['Keys and passwords are hidden', 'Secrets are hidden'];
 }
 

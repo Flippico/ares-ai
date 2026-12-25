@@ -10,16 +10,29 @@ const list = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 export const inWords = (names: string[]) => list.format(names);
 const listed = (apps: App[]) => inWords(apps.map(({ name }) => name));
 
-export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks';
+export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks' | 'old';
 
 // What keeps an app from being protected, although it was not turned off.
 export function problemOf({ found, error, protection, hooksDisabled }: App): Problem | undefined {
   if (!found) return undefined;
-  if (error !== null) return 'unreadable';
-  if (protection === 'needs-approval') return 'approval';
-  if (protection === 'broken') return 'repair';
-  return protection === 'on' && hooksDisabled ? 'hooks' : undefined;
+  if (protection === 'off') return undefined;
+  if (protection === 'broken') return error === null ? 'repair' : 'unreadable';
+  if (protection === 'too-old') return 'old';
+  if (hooksDisabled) return 'hooks';
+  return protection === 'needs-approval' ? 'approval' : undefined;
 }
+
+// Whether protection can't be turned on because of the version.
+export const isTooOld = ({ protection, version, oldestVersion }: App) =>
+  protection === 'too-old' ||
+  (version !== null &&
+    oldestVersion !== null &&
+    version.localeCompare(oldestVersion, 'en', { numeric: true }) < 0);
+
+export const updateText = ({ name, version, oldestVersion }: App) =>
+  `Ares AI works with ${name} ${oldestVersion ?? ''} or later. This Mac has ${version ?? 'an older version'}.`;
+
+export const isOnlyInTrusted = ({ limits }: App) => limits.includes('trusted-folders-only');
 
 export const isWorking = (app: App) =>
   app.found && app.protection === 'on' && problemOf(app) === undefined;
@@ -40,7 +53,7 @@ export interface ProblemText {
 }
 
 export function problemText(app: App, problem: Problem): ProblemText {
-  const { id, name, error } = app;
+  const { id, name, error, errorKind } = app;
   switch (problem) {
     case 'approval': {
       const command = approvalCommand[id];
@@ -60,34 +73,63 @@ export function problemText(app: App, problem: Problem): ProblemText {
         badge: 'Needs repair',
         title: `${name} needs repair`,
         short: 'Needs repair',
-        text: `Some or all checks aren’t running in ${name}.`,
+        text: `Some or all Ares AI checks are missing or out of date in the settings of ${name}. What ${name} does may not be checked.`,
         steps: [],
       };
-    case 'hooks':
+    case 'old':
       return {
         badge: 'Needs you',
-        title: `Hooks are turned off in ${name}`,
-        short: 'Hooks are turned off',
-        text: `Ares AI uses hooks for its checks. They are turned off in the settings of ${name}, so nothing is checked there.`,
-        steps: [`Turn hooks on again in the settings of ${name}.`, 'Come back here and check again.'],
+        title: `${name} is too old`,
+        short: 'Needs an update',
+        text: `${updateText(app)} What ${name} does may not be checked.`,
+        steps: [`Update ${name}.`, 'Come back here and check again.'],
       };
+    case 'hooks': {
+      const isPlugin = id === 'opencode';
+      const what = isPlugin ? 'The Ares AI plugin is' : 'Hooks are';
+      return {
+        badge: 'Needs you',
+        title: `${what} switched off in ${name}`,
+        short: `${what} switched off`,
+        text: isPlugin
+          ? `Ares AI needs its plugin for the checks. While it is off, nothing is checked in ${name}.`
+          : `Ares AI needs hooks for its checks. While they are off, nothing is checked in ${name}.`,
+        steps: [
+          id === 'claude'
+            ? `Remove disableAllHooks from the settings of ${name}.`
+            : `Turn ${isPlugin ? 'the plugin' : 'hooks'} on again in the settings of ${name}.`,
+          'Come back here and check again.',
+        ],
+      };
+    }
     case 'unreadable':
       return {
         badge: 'Needs you',
-        title: `Can’t read the settings of ${name}`,
-        short: 'Can’t read its settings',
-        text: `${error ?? ''} Ares AI can’t tell if its checks run in ${name}.`.trim(),
-        steps: ['Correct the settings file, or restore an older copy.', 'Come back here and check again.'],
+        ...(errorKind === 'damaged'
+          ? {
+              title: `The settings file of ${name} is damaged`,
+              short: 'Settings file is damaged',
+              text: `Ares AI can’t read it, so it can’t tell if its checks run in ${name}. Ares AI didn’t change the file.`,
+            }
+          : {
+              title: `Can’t read the settings of ${name}`,
+              short: 'Can’t read its settings',
+              text: `${error ?? ''} Ares AI can’t tell if its checks run in ${name}.`.trim(),
+            }),
+        steps: ['Correct the file, or restore an older copy.', 'Come back here and check again.'],
       };
   }
 }
 
-// Whether something works in all of the protected apps. An app without an answer doesn't count.
+// Whether the settings file is the one to correct.
+export const isAboutFile = ({ id }: App, problem: Problem) =>
+  problem === 'unreadable' || (problem === 'hooks' && (id === 'claude' || id === 'gemini'));
+
+// Whether something works in all of the protected apps.
 export function coverage(apps: App[], ability: keyof Abilities) {
   const answers = apps.filter(isWorking).map(({ can }) => can[ability]);
-  const known = answers.filter((answer) => answer !== undefined);
-  if (known.every((answer) => answer === 'yes')) return 'all';
-  return known.every((answer) => answer === 'no') ? 'none' : 'some';
+  if (answers.every((answer) => answer === 'yes')) return 'all';
+  return answers.every((answer) => answer === 'no') ? 'none' : 'some';
 }
 
 const inUse = (apps: App[]) => apps.filter((app) => app.found && app.protection !== 'off');
@@ -123,8 +165,26 @@ export function hidingNote(all: App[] = []) {
   const sometimes = withAnswer(apps, 'hideOutput', 'partly');
   return sentences([
     never.length > 0 && `${listed(never)} can see the values.`,
-    sometimes.length > 0 && `In ${listed(sometimes)} they are hidden only in some kinds of output.`,
+    sometimes.length > 0 && `In ${listed(sometimes)} they are hidden only in a part of the output.`,
   ]);
+}
+
+export const promptNote = (all: App[] = []) =>
+  inUse(all).some(({ id }) => id === 'opencode')
+    ? 'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced there by a message that says why.'
+    : '';
+
+// What a rule doesn't cover in Codex.
+export function codexNote(all: App[] = [], what: 'path' | 'search') {
+  if (!inUse(all).some(({ id }) => id === 'codex')) return '';
+  return what === 'path'
+    ? 'Codex reads files with commands, so this rule doesn’t stop it from reading them.'
+    : 'The rule doesn’t cover the web search that is built into Codex.';
+}
+
+export function trustedNote(all: App[] = []) {
+  const apps = all.filter((app) => isWorking(app) && isOnlyInTrusted(app));
+  return apps.length > 0 ? `In ${listed(apps)} this counts only in folders that you trust there.` : '';
 }
 
 // Whether Ares AI can stop this skill in at least one app that loads it.

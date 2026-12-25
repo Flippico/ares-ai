@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { IconName } from '../alertText';
-import type { AppId, SkillSummary } from '../api';
-import { approvalCommand, inWords, isActive } from '../apps';
+import type { App, AppId, SkillSummary } from '../api';
+import { approvalCommand, inWords, isActive, isTooOld, updateText } from '../apps';
 import { focusHeading } from '../nav';
 import { approvalsFor, bulkApproval, count, formatNumber, isSerious, needsLook } from '../skills';
 import type { Ares } from '../useAres';
@@ -48,7 +48,7 @@ const features: { icon: 'lock' | 'shield' | 'cross'; title: string; text: string
 ];
 
 const Skip = ({ onSkip }: { onSkip: () => void }) => (
-  <FlpButton size="l" variant="text" onClick={onSkip}>
+  <FlpButton size="l" onClick={onSkip}>
     Not now
   </FlpButton>
 );
@@ -124,33 +124,43 @@ function Welcome({ ares, onNext, onSkip }: StepProps) {
 function ChooseApps({ ares, onNext, onSkip }: StepProps) {
   const found = ares.apps.value?.filter((app) => app.found) ?? [];
   const [left, setLeft] = useState<AppId[]>([]);
-  const chosen = found.map(({ id }) => id).filter((id) => !left.includes(id));
+  const chosen = found.filter((app) => !isTooOld(app) && !left.includes(app.id)).map(({ id }) => id);
+  const noteOf = (app: App) => {
+    if (isTooOld(app)) return `${updateText(app)} Update it to protect it.`;
+    const command = approvalCommand[app.id];
+    return command && `After this, type ${command} in ${app.name} and approve the checks from Ares AI.`;
+  };
 
   return (
     <Frame title="Choose what to protect" text={<p className="muted">Ares AI found these AI tools on this Mac.</p>}>
       <ul className="found-rows first-apps" role="list">
-        {found.map(({ id, name }) => (
-          <li key={id}>
-            <FlpCheckbox
-              checked={!left.includes(id)}
-              aria-describedby={approvalCommand[id] ? `approve-${id}` : undefined}
-              onFlpChange={(event) =>
-                setLeft(
-                  (event.target as HTMLElement & { checked: boolean }).checked
-                    ? left.filter((each) => each !== id)
-                    : [...left, id],
-                )
-              }
-            >
-              {name}
-            </FlpCheckbox>
-            {approvalCommand[id] && (
-              <p className="muted small" id={`approve-${id}`}>
-                After this, type {approvalCommand[id]} in {name} and approve the checks from Ares AI.
-              </p>
-            )}
-          </li>
-        ))}
+        {found.map((app) => {
+          const { id, name } = app;
+          const note = noteOf(app);
+          return (
+            <li key={id}>
+              <FlpCheckbox
+                checked={chosen.includes(id)}
+                disabled={isTooOld(app)}
+                aria-describedby={note ? `note-${id}` : undefined}
+                onFlpChange={(event) =>
+                  setLeft(
+                    (event.target as HTMLElement & { checked: boolean }).checked
+                      ? left.filter((each) => each !== id)
+                      : [...left, id],
+                  )
+                }
+              >
+                {name}
+              </FlpCheckbox>
+              {note && (
+                <p className="muted small" id={`note-${id}`}>
+                  {note}
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <div className="first-action first-actions">
         <FlpButton

@@ -60,7 +60,7 @@ export function describeProtection(
       state: 'attention',
       label: 'Needs repair',
       title: 'Protection needs repair',
-      text: problemText(only, 'repair').text,
+      text: `Some or all checks aren’t running in ${only.name}.`,
       isUnsure: true,
       hasSwitch: true,
       action: 'Repair',

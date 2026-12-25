@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import * as api from './api';
 import type { Alert, App, AppId, Approval, Choice, SkillMode, Status, Target } from './api';
-import { isOff, isWorking, namesOf, problemOf } from './apps';
+import { isActive, isOff, isWorking, namesOf, problemOf } from './apps';
 import { isDamaged } from './damage';
 import { announcement } from './describe';
 import { settle } from './loaded';
@@ -137,26 +137,24 @@ export function useAres() {
     [settled],
   );
 
-  // One app after the other, so a problem with one doesn't stop the rest.
-  const protect = async (ids: AppId[], on: boolean) => {
-    const problems: string[] = [];
-    for (const id of ids) {
-      const error = await changeApps(() => api.setAppProtection(id, on));
-      if (error) problems.push(error);
-    }
-    if (problems.some(isDamaged)) void refresh();
-    setFailure(problems.filter((error) => !isDamaged(error)).join(' '));
-    return problems.length === 0;
+  // A problem with one app doesn't stop the rest, so each app says what went wrong.
+  const changeProtection = async (ids: AppId[], on: boolean) => {
+    let next: App[] = [];
+    const isSaved = await applied(changeApps(async () => (next = await api.setAppProtection(ids, on))));
+    const problems = next.flatMap(({ id, error }) => (error !== null && ids.includes(id) ? [error] : []));
+    if (problems.length > 0) setFailure(problems.join(' '));
+    return { next, isDone: isSaved && problems.length === 0 };
   };
+  const protect = async (ids: AppId[], on: boolean) => (await changeProtection(ids, on)).isDone;
   // All found apps at once. An app that needs the user's approval can't be helped by turning it on again.
-  const protectAll = (on: boolean) => {
+  const protectAll = async (on: boolean) => {
     const isMeant = (app: App) =>
       on ? !isWorking(app) && app.protection !== 'needs-approval' : !isOff(app);
     const meant = apps.value?.filter((app) => app.found && isMeant(app)) ?? [];
-    return protect(
-      meant.map(({ id }) => id),
-      on,
-    );
+    const ids = meant.map(({ id }) => id);
+    const { next, isDone } = await changeProtection(ids, on);
+    // The switch stays on when at least one app is protected.
+    return isDone || (on && isActive(next));
   };
 
   // Resolves to the error, or to '', so that it can be shown where the choice was made.
@@ -204,6 +202,7 @@ export function useAres() {
     reset,
     protect,
     protectAll,
+    showAppSettings: (id: AppId) => run(async () => void (await api.showAppSettings(id))),
     setBlocking: (on: boolean) => run(async () => setStatus({ value: await api.setBlocking(on) })),
     setMasking: (on: boolean) => run(async () => setStatus({ value: await api.setMasking(on) })),
     // `leave` runs once the alerts are cleared, before they go from the list.
