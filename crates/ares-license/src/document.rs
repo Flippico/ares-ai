@@ -120,7 +120,8 @@ fn state(name: &str) -> State {
     }
 }
 
-fn seconds(text: &str) -> Option<i64> {
+/// Seconds since 1970 for a time as the service writes it.
+pub fn seconds(text: &str) -> Option<i64> {
     let time = OffsetDateTime::parse(text, &Rfc3339).ok()?;
     Some(time.unix_timestamp())
 }

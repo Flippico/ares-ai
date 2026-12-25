@@ -1,6 +1,8 @@
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use ares_license::seconds;
+
 use crate::client::Mac;
 use crate::{Failure, KeyStore, MacInfo, Session, UserToken};
 
@@ -15,15 +17,31 @@ pub trait SignIn: Send + Sync {
     fn token(&self, is_cancelled: &dyn Fn() -> bool) -> Result<UserToken, Failure>;
 }
 
+/// Another Mac of the user. Two can have the same name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherMac {
+    pub name: String,
+    /// Seconds since 1970.
+    pub last_contact: Option<i64>,
+}
+
+impl From<&Mac> for OtherMac {
+    fn from(mac: &Mac) -> Self {
+        Self {
+            name: mac.name.clone(),
+            last_contact: mac.last_seen_at.as_deref().and_then(seconds),
+        }
+    }
+}
+
 /// What the interface shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
     SignedOut,
     SigningIn,
     KeyNeeded,
-    /// The license has no place for this Mac. The names of the others, in the order that
-    /// `remove_mac` counts.
-    TooManyMacs(Vec<String>),
+    /// The license has no place for this Mac. The others, in the order that `remove_mac` counts.
+    TooManyMacs(Vec<OtherMac>),
     SignedIn,
 }
 
@@ -125,7 +143,7 @@ impl<K: KeyStore> Account<K> {
             Step::Waiting => Phase::SigningIn,
             Step::KeyNeeded(_) => Phase::KeyNeeded,
             Step::TooManyMacs(_, macs) => {
-                Phase::TooManyMacs(macs.iter().map(|mac| mac.name.clone()).collect())
+                Phase::TooManyMacs(macs.iter().map(OtherMac::from).collect())
             }
             Step::None if self.session.is_signed_in() => Phase::SignedIn,
             Step::None => Phase::SignedOut,
