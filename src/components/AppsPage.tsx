@@ -17,7 +17,6 @@ import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
 import { longTimeInText } from '../when';
 import { AppProblem } from './AppProblem';
-import { CompanyHooks } from './CompanyHooks';
 import { Icon } from './Icon';
 import { DetailPane, ListPane } from './Pane';
 import { LoadProblem } from './PolicyProblem';
@@ -120,7 +119,8 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
   }
   const { isPaused = false } = app;
   const isManaged = app.hooksManaged && !isPaused;
-  if (isManaged && app.protection !== 'off') return <CompanyHooks app={app} ares={ares} />;
+  // Protection was on when the company made its rule.
+  const isLeftOn = isManaged && app.protection !== 'off';
   const isOn = app.protection === 'on' && !isPaused && !isManaged;
   const isOld = !isOn && isTooOld(app);
   const productNote = productText(app);
@@ -147,13 +147,30 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
           ? lead
           : isWithoutProduct(app) && !isManaged && !isPaused
             ? `Off. Ares AI found a folder of ${name}, but not Copilot CLI or VS Code. If you use one of them on this Mac, you can still turn this on.`
-            : `Off. Nothing is checked in ${name}.`}
+            : `${isLeftOn ? 'Not allowed by your company' : 'Off'}. Nothing is checked in ${name}.`}
       </p>
       {productNote && <p className="muted found-on">{productNote}</p>}
       {isOn ? (
         <>
           <WhatWorks {...app} account={ares.account.value} />
           <Uncovered {...app} />
+        </>
+      ) : isLeftOn ? (
+        <>
+          <p className="kept-note">
+            Ares AI needs hooks for its checks, and your company allows only its own. You can’t change this in
+            Ares AI or in {name}, only your company can.
+          </p>
+          <div className="skill-actions">
+            <FlpButton onClick={() => thenFocusHeading(ares.checkApp(app))}>Check again</FlpButton>
+            <FlpButton onClick={() => void ares.showAppSettings(id)}>Show the company’s file</FlpButton>
+            <FlpButton
+              aria-label={`Turn off for ${name}`}
+              onClick={() => thenFocusHeading(ares.protect([id], false))}
+            >
+              Turn off
+            </FlpButton>
+          </div>
         </>
       ) : isWithoutProduct(app) && !isManaged && !isPaused ? null : (
         <p className="muted kept-note">
