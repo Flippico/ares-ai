@@ -16,8 +16,8 @@
 - Several AI tools: a page shows which ones are on this Mac, which are protected, and what works in each. You turn protection on or off for each of them, or for all at once.
 - Tools that need your approval, an update or a repair, or whose settings can't be read, show up in Activity with what to do.
 - Alerts, rules and skills name the AI tool, and Activity can show one tool only. Where a tool can't ask you or can't stop a skill, the app says so.
-- The menu bar shows whether Ares AI protects you: the icon has another shape when something needs you or protection is off, and the menu says it in words. **Things need you** opens Activity.
-- A notification when protection stops, for example because the license has ended. It comes only if macOS has already asked you about notifications, and not when you turned protection off yourself.
+- The menu bar shows whether Ares AI protects you: the icon has another shape when something needs you or protection is off, and the menu says it in words, with the most useful action.
+- Notifications when protection stops, for example because the license has ended, when it works again, and once a day in the last week before Ares AI has to connect. They come only if macOS has already asked you about notifications, and not for what you changed yourself.
 - Can start at login, when you agree: at the first start, or in Settings.
 - Account in Settings: your plan, license and Mac, signing out, and taking Ares AI out of your AI tools. The license key shows only its end, and can be copied. A version without a license service shows none of this.
 - When the license doesn't allow checks, the app says that protection is off, why, and what to do. In the last seven days before protection would stop, it asks you to connect.

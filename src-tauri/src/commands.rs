@@ -51,7 +51,7 @@ pub fn set_protection(on: bool) -> Result<Status, String> {
         false => apps::uninstall(AppId::Claude, &places()?),
     };
     result.map_err(|error| error.to_string())?;
-    changed_protection(on);
+    menu_bar::refresh_after_change();
     get_status()
 }
 
@@ -64,15 +64,8 @@ pub fn list_apps() -> Result<Vec<App>, String> {
 pub fn set_app_protection(ids: Vec<AppId>, on: bool) -> Result<Vec<App>, String> {
     let exe = current_exe()?;
     let apps = apps::set_protection(&ids, on, &places()?, &exe);
-    changed_protection(on);
+    menu_bar::refresh_after_change();
     Ok(apps)
-}
-
-fn changed_protection(on: bool) {
-    match on {
-        true => menu_bar::refresh(),
-        false => menu_bar::refresh_after_off(),
-    }
 }
 
 #[tauri::command(async)]

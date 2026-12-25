@@ -180,6 +180,18 @@ impl App {
         app
     }
 
+    pub fn id(&self) -> AppId {
+        self.id
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    pub fn has_error(&self) -> bool {
+        self.error.is_some()
+    }
+
     /// `None` for an app that is not on this Mac. The window decides in the same order.
     pub fn standing(&self) -> Option<Standing> {
         self.found.then(|| match self.protection {

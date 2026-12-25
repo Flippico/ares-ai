@@ -101,6 +101,12 @@ pub fn problem(failure: &Failure) -> Option<&'static str> {
     }
 }
 
+impl AccountView {
+    pub fn may_run(&self) -> bool {
+        self.may_run
+    }
+}
+
 pub fn view(service: Option<&Service>) -> AccountView {
     let Some(service) = service else {
         let permit = Permit::from(Decision::NotChecked);

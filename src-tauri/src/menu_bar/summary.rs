@@ -1,24 +1,52 @@
 use ares_license::Decision;
 
+use crate::account::Offers;
 use crate::apps::Standing;
 
+const NOTHING_CHECKED: &str = "Nothing is checked. Your AI tools keep working.";
+
+/// The order is the one in which they are looked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
-    On,
-    NeedsYou,
+    /// The user wants protection, but nothing is checked.
+    NotProtected,
+    /// The user wants no protection.
     Off,
+    NeedsYou,
+    On,
+}
+
+/// What the user can do in the menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Review,
+    Repair,
+    Choose,
+    Connect,
+    Retry,
+    LoadLicense,
+    Renew,
+    Support,
+    Plans,
 }
 
 /// What the menu bar depends on, from the same sources as the window.
+#[derive(Default)]
 pub struct Facts {
+    pub license: License,
+    pub can_read_settings: bool,
+    /// The name of each tool on this Mac, and what it means for protection.
+    pub tools: Vec<(&'static str, Standing)>,
+    pub alerts: usize,
+    pub skills: usize,
+}
+
+pub struct License {
     pub decision: Decision,
     /// The day until which Ares AI has to connect, in its last week.
     pub connect_by: Option<String>,
-    pub can_read_settings: bool,
-    /// Of the tools on this Mac.
-    pub tools: Vec<Standing>,
-    pub alerts: usize,
-    pub skills: usize,
+    pub starts_on: Option<String>,
+    pub offers: Offers,
 }
 
 /// What the icon and the menu say.
@@ -26,79 +54,218 @@ pub struct Facts {
 pub struct Summary {
     pub icon: Icon,
     pub state: String,
-    /// Opens Activity.
-    pub needs: Option<String>,
-    pub connect: Option<String>,
+    pub hints: Vec<String>,
+    pub actions: Vec<Action>,
     /// Whether at least one tool is checked.
     pub is_protecting: bool,
+}
+
+impl Default for License {
+    fn default() -> Self {
+        Self {
+            decision: Decision::NotChecked,
+            connect_by: None,
+            starts_on: None,
+            offers: Offers::default(),
+        }
+    }
+}
+
+impl Action {
+    const ALL: [Self; 9] = [
+        Self::Review,
+        Self::Repair,
+        Self::Choose,
+        Self::Connect,
+        Self::Retry,
+        Self::LoadLicense,
+        Self::Renew,
+        Self::Support,
+        Self::Plans,
+    ];
+
+    /// Also the ID of the menu item.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Review => "Review",
+            Self::Repair => "Repair",
+            Self::Choose => "Choose what to protect",
+            Self::Connect => "Connect now",
+            Self::Retry => "Try again",
+            Self::LoadLicense => "Load license again",
+            Self::Renew => "Renew license",
+            Self::Support => "Contact support",
+            Self::Plans => "See plans",
+        }
+    }
+
+    pub fn from_label(label: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|action| action.label() == label)
+    }
 }
 
 impl Summary {
     pub fn new(facts: &Facts) -> Self {
         // Without a valid license nothing else counts.
-        if !facts.decision.is_allowed() {
-            return Self {
-                icon: Icon::Off,
-                state: format!("Protection is off: {}", reason(facts.decision)),
-                needs: None,
-                connect: None,
-                is_protecting: false,
-            };
+        if !facts.license.decision.is_allowed() {
+            return stopped(&facts.license);
         }
-        let count = |standing| facts.tools.iter().filter(|own| **own == standing).count();
-        let working = count(Standing::Working);
-        let wanted = facts.tools.len() - count(Standing::Off);
-        let is_only_repair = wanted > 0 && count(Standing::Repair) == wanted;
-        let (icon, state) = match facts.can_read_settings {
-            true => describe(facts, working, wanted, is_only_repair),
-            false => (Icon::NeedsYou, "Can’t read settings".to_owned()),
+        let named = |standing| -> Vec<&str> {
+            let tools = facts.tools.iter().filter(|(_, own)| *own == standing);
+            tools.map(|(name, _)| *name).collect()
         };
+        let working = named(Standing::Working).len();
+        let off = named(Standing::Off);
+        let to_repair = named(Standing::Repair);
+        let found = facts.tools.len();
+        let wanted = found - off.len();
+        let is_only_repair = wanted > 0 && to_repair.len() == wanted;
 
-        let connect_by = facts.connect_by.as_ref().filter(|_| working > 0);
+        let connect_by = facts.license.connect_by.as_ref();
+        let connect_by = connect_by.filter(|_| working > 0);
         // The window does not list the tools either when repair is all that helps.
         let troubled = if is_only_repair { 0 } else { wanted - working };
         let connect = usize::from(connect_by.is_some());
         let needs = connect + troubled + facts.alerts + facts.skills;
+
+        let mut hints = Vec::new();
+        let mut actions = Vec::new();
+        let state = if !facts.can_read_settings {
+            "Can’t read settings".to_owned()
+        } else if found == 0 {
+            "No AI tools found".to_owned()
+        } else if wanted == 0 {
+            hints.push("Your AI tools work without checks.".to_owned());
+            hints.push("Your rules and history are kept.".to_owned());
+            actions.push(Action::Choose);
+            "Protection is off".to_owned()
+        } else if is_only_repair {
+            let tools = in_words(&to_repair);
+            hints.push(format!("Some or all checks aren’t running in {tools}."));
+            actions.push(Action::Repair);
+            "Protection needs repair".to_owned()
+        } else if working == 0 {
+            match facts.tools.iter().any(|(_, own)| is_unsure(*own)) {
+                true => "Protection may not work".to_owned(),
+                false => "Nothing is checked".to_owned(),
+            }
+        } else if let Some(day) = connect_by {
+            hints.push(format!("Ares AI needs to connect by {day}, or protection stops."));
+            actions.push(Action::Connect);
+            format!("Protection is on until {day}")
+        } else if working == found {
+            "Protection is on".to_owned()
+        } else {
+            format!("Protection is on for {working} of {found} tools")
+        };
+        if working > 0 && !off.is_empty() {
+            hints.push(format!("Off for {}", in_words(&off)));
+        }
+        if needs > 0 {
+            hints.push(match needs {
+                1 => "1 thing needs you".to_owned(),
+                _ => format!("{needs} things need you"),
+            });
+            actions.insert(0, Action::Review);
+        } else if hints.is_empty() && working > 0 && facts.can_read_settings {
+            hints.push("Nothing needs you".to_owned());
+        }
         Self {
-            icon: match icon {
-                Icon::On if needs > 0 => Icon::NeedsYou,
-                _ => icon,
+            icon: match wanted {
+                0 => Icon::Off,
+                _ if working == 0 => Icon::NotProtected,
+                _ if needs > 0 || !facts.can_read_settings => Icon::NeedsYou,
+                _ => Icon::On,
             },
             state,
-            needs: match needs {
-                0 => None,
-                1 => Some("1 thing needs you".to_owned()),
-                _ => Some(format!("{needs} things need you")),
-            },
-            connect: connect_by.map(|day| format!("Connect by {day}, or protection stops")),
+            hints,
+            actions,
             is_protecting: working > 0,
         }
     }
 }
 
-fn describe(facts: &Facts, working: usize, wanted: usize, is_only_repair: bool) -> (Icon, String) {
-    let found = facts.tools.len();
-    let is_unsure = |standing| matches!(standing, &Standing::Repair | &Standing::Unsure);
-    let (icon, text) = match working {
-        _ if found == 0 => (Icon::Off, "No AI tools found"),
-        _ if wanted == 0 => (Icon::Off, "Protection is off"),
-        _ if is_only_repair => (Icon::NeedsYou, "Protection needs repair"),
-        0 if facts.tools.iter().any(is_unsure) => (Icon::NeedsYou, "Protection may not work"),
-        0 => (Icon::Off, "Nothing is checked"),
-        _ if working == found => (Icon::On, "Protection is on"),
-        _ => return (Icon::On, format!("On for {working} of {found} tools")),
+fn stopped(license: &License) -> Summary {
+    let offers = &license.offers;
+    let offer = |is_offered: bool, action| if is_offered { vec![action] } else { Vec::new() };
+    let renew = offer(offers.can_renew, Action::Renew);
+    let (hint, actions) = match license.decision {
+        Decision::Ended => (NOTHING_CHECKED.to_owned(), renew),
+        Decision::Suspended => {
+            let support = offer(offers.can_get_support, Action::Support);
+            (NOTHING_CHECKED.to_owned(), support)
+        }
+        Decision::NotStarted => {
+            let hint = "Nothing is checked until your license starts";
+            let hint = match &license.starts_on {
+                Some(day) => format!("{hint} on {day}."),
+                None => format!("{hint}."),
+            };
+            (hint, Vec::new())
+        }
+        Decision::TooLongOffline => {
+            let hint = "Connect to the internet so Ares AI can check your license.";
+            (hint.to_owned(), vec![Action::Retry])
+        }
+        Decision::NoLicense if offers.is_signed_in => {
+            let plans = offer(offers.can_renew, Action::Plans);
+            ("This account has no license.".to_owned(), plans)
+        }
+        Decision::NoLicense => (NOTHING_CHECKED.to_owned(), Vec::new()),
+        Decision::Damaged | Decision::Allowed | Decision::NotChecked => {
+            let hint = "Connect to the internet to load it again.";
+            (hint.to_owned(), vec![Action::LoadLicense])
+        }
     };
-    (icon, text.to_owned())
+    Summary {
+        icon: Icon::NotProtected,
+        state: off_title(license.decision),
+        hints: vec![hint],
+        actions,
+        is_protecting: false,
+    }
 }
 
-fn reason(decision: Decision) -> &'static str {
-    match decision {
+/// The first line of the menu, and the title of the notification.
+pub fn off_title(decision: Decision) -> String {
+    let reason = match decision {
         Decision::Ended => "license ended",
         Decision::Suspended => "license suspended",
         Decision::NotStarted => "license not started",
         Decision::TooLongOffline => "offline too long",
         Decision::NoLicense => "no license",
-        Decision::Damaged | Decision::Allowed | Decision::NotChecked => "license damaged",
+        Decision::Damaged => "license damaged",
+        Decision::Allowed | Decision::NotChecked => return "Protection is off".to_owned(),
+    };
+    format!("Protection is off: {reason}")
+}
+
+/// The text of the notification.
+pub fn off_text(decision: Decision) -> &'static str {
+    match decision {
+        Decision::Ended => "Nothing is checked until you renew. Your AI tools keep working.",
+        Decision::TooLongOffline => {
+            "Nothing is checked until Ares AI connects. Your AI tools keep working."
+        }
+        Decision::Damaged => {
+            "Nothing is checked until Ares AI loads it again. Your AI tools keep working."
+        }
+        Decision::Suspended | Decision::NotStarted | Decision::NoLicense => NOTHING_CHECKED,
+        Decision::Allowed | Decision::NotChecked => {
+            "Your AI tools work without checks. Open Ares AI to see why."
+        }
+    }
+}
+
+fn is_unsure(standing: Standing) -> bool {
+    matches!(standing, Standing::Repair | Standing::Unsure)
+}
+
+fn in_words(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [name] => (*name).to_owned(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
     }
 }
 
@@ -106,61 +273,66 @@ fn reason(decision: Decision) -> &'static str {
 mod tests {
     use super::*;
 
-    fn facts(tools: &[Standing]) -> Facts {
+    const NAMES: [&str; 3] = ["Claude Code", "Codex", "opencode"];
+
+    fn facts(standings: &[Standing]) -> Facts {
+        let tools = NAMES.into_iter().zip(standings.iter().copied());
         Facts {
-            decision: Decision::Allowed,
-            connect_by: None,
             can_read_settings: true,
-            tools: tools.to_vec(),
-            alerts: 0,
-            skills: 0,
+            tools: tools.collect(),
+            ..Facts::default()
         }
     }
 
+    fn check(facts: &Facts, icon: Icon, lines: &[&str], actions: &[Action]) {
+        let summary = Summary::new(facts);
+        let state = [summary.state.clone()].into_iter();
+        let shown: Vec<String> = state.chain(summary.hints.clone()).collect();
+        assert_eq!(shown, lines);
+        assert_eq!(summary.icon, icon, "{lines:?}");
+        assert_eq!(summary.actions, actions, "{lines:?}");
+    }
+
     #[test]
-    fn says_what_the_tools_do() {
+    fn says_what_works() {
+        use Standing::{Off, Working};
+        let on = facts(&[Working, Working]);
+        let lines = ["Protection is on", "Nothing needs you"];
+        check(&on, Icon::On, &lines, &[]);
+        let some = facts(&[Working, Off, Off]);
+        let lines = [
+            "Protection is on for 1 of 3 tools",
+            "Off for Codex and opencode",
+        ];
+        check(&some, Icon::On, &lines, &[]);
+        let lines = [
+            "Protection is off",
+            "Your AI tools work without checks.",
+            "Your rules and history are kept.",
+        ];
+        check(&facts(&[Off, Off]), Icon::Off, &lines, &[Action::Choose]);
+        check(&facts(&[]), Icon::Off, &["No AI tools found"], &[]);
+    }
+
+    #[test]
+    fn says_what_does_not_work() {
         use Standing::{NotRunning, Off, Repair, Unsure, Working};
-        for (tools, icon, state, needs) in [
-            (vec![], Icon::Off, "No AI tools found", 0),
-            (vec![Off, Off], Icon::Off, "Protection is off", 0),
-            (vec![Working, Working], Icon::On, "Protection is on", 0),
-            (vec![Working, Off], Icon::On, "On for 1 of 2 tools", 0),
-            (
-                vec![Working, NotRunning],
-                Icon::NeedsYou,
-                "On for 1 of 2 tools",
-                1,
-            ),
-            (
-                vec![Working, Repair, Unsure],
-                Icon::NeedsYou,
-                "On for 1 of 3 tools",
-                2,
-            ),
-            (
-                vec![Repair, Repair, Off],
-                Icon::NeedsYou,
-                "Protection needs repair",
-                0,
-            ),
-            (
-                vec![Unsure, Off],
-                Icon::NeedsYou,
-                "Protection may not work",
-                1,
-            ),
-            (vec![NotRunning, Off], Icon::Off, "Nothing is checked", 1),
-        ] {
-            let summary = Summary::new(&facts(&tools));
-            assert_eq!((summary.icon, summary.state.as_str()), (icon, state));
-            let expected = match needs {
-                0 => None,
-                1 => Some("1 thing needs you"),
-                _ => Some("2 things need you"),
-            };
-            assert_eq!(summary.needs.as_deref(), expected, "{state}");
-            assert_eq!(summary.is_protecting, tools.contains(&Working));
-        }
+        let review = [Action::Review];
+        let lines = ["Protection is on for 1 of 2 tools", "1 thing needs you"];
+        let one = facts(&[Working, NotRunning]);
+        check(&one, Icon::NeedsYou, &lines, &review);
+        let lines = [
+            "Protection needs repair",
+            "Some or all checks aren’t running in Claude Code and Codex.",
+        ];
+        let repair = facts(&[Repair, Repair, Off]);
+        check(&repair, Icon::NotProtected, &lines, &[Action::Repair]);
+        let lines = ["Protection may not work", "1 thing needs you"];
+        let unsure = facts(&[Unsure, Off]);
+        check(&unsure, Icon::NotProtected, &lines, &review);
+        let lines = ["Nothing is checked", "1 thing needs you"];
+        let waiting = facts(&[NotRunning, Off]);
+        check(&waiting, Icon::NotProtected, &lines, &review);
     }
 
     #[test]
@@ -168,54 +340,96 @@ mod tests {
         let mut facts = facts(&[Standing::Working, Standing::Unsure]);
         facts.alerts = 2;
         facts.skills = 3;
-        facts.connect_by = Some("Dec 23, 2026".to_owned());
-        let summary = Summary::new(&facts);
-        assert_eq!(summary.icon, Icon::NeedsYou);
-        assert_eq!(summary.needs.as_deref(), Some("7 things need you"));
-        let connect = "Connect by Dec 23, 2026, or protection stops";
-        assert_eq!(summary.connect.as_deref(), Some(connect));
+        facts.license.connect_by = Some("Dec 23, 2026".to_owned());
+        let lines = [
+            "Protection is on until Dec 23, 2026",
+            "Ares AI needs to connect by Dec 23, 2026, or protection stops.",
+            "7 things need you",
+        ];
+        let actions = [Action::Review, Action::Connect];
+        check(&facts, Icon::NeedsYou, &lines, &actions);
 
-        facts.tools = vec![Standing::Off];
+        facts.tools = vec![("Codex", Standing::Off)];
         let summary = Summary::new(&facts);
         assert_eq!(summary.icon, Icon::Off);
-        assert_eq!(summary.connect, None);
-        assert_eq!(summary.needs.as_deref(), Some("5 things need you"));
+        assert_eq!(summary.state, "Protection is off");
+        assert_eq!(summary.hints.last().unwrap(), "5 things need you");
     }
 
     #[test]
-    fn off_always_wins_without_a_valid_license() {
-        for (decision, reason) in [
-            (Decision::Ended, "license ended"),
-            (Decision::Suspended, "license suspended"),
-            (Decision::NotStarted, "license not started"),
-            (Decision::TooLongOffline, "offline too long"),
-            (Decision::NoLicense, "no license"),
-            (Decision::Damaged, "license damaged"),
+    fn a_stopped_license_always_wins() {
+        let mut facts = facts(&[Standing::Working]);
+        facts.alerts = 2;
+        facts.can_read_settings = false;
+        facts.license.connect_by = Some("Dec 23, 2026".to_owned());
+        facts.license.starts_on = Some("Jan 2, 2027".to_owned());
+        facts.license.offers = Offers {
+            can_renew: true,
+            can_get_support: true,
+            is_signed_in: true,
+        };
+        let connect = "Connect to the internet so Ares AI can check your license.";
+        let starts = "Nothing is checked until your license starts on Jan 2, 2027.";
+        let load = "Connect to the internet to load it again.";
+        let none = "This account has no license.";
+        for (decision, reason, hint, actions) in [
+            (
+                Decision::Ended,
+                "license ended",
+                NOTHING_CHECKED,
+                vec![Action::Renew],
+            ),
+            (
+                Decision::Suspended,
+                "license suspended",
+                NOTHING_CHECKED,
+                vec![Action::Support],
+            ),
+            (Decision::NotStarted, "license not started", starts, vec![]),
+            (
+                Decision::TooLongOffline,
+                "offline too long",
+                connect,
+                vec![Action::Retry],
+            ),
+            (Decision::NoLicense, "no license", none, vec![Action::Plans]),
+            (
+                Decision::Damaged,
+                "license damaged",
+                load,
+                vec![Action::LoadLicense],
+            ),
         ] {
-            let mut facts = facts(&[Standing::Working]);
-            facts.decision = decision;
-            facts.alerts = 2;
-            facts.connect_by = Some("Dec 23, 2026".to_owned());
-            facts.can_read_settings = false;
-            let expected = Summary {
-                icon: Icon::Off,
-                state: format!("Protection is off: {reason}"),
-                needs: None,
-                connect: None,
-                is_protecting: false,
-            };
-            assert_eq!(Summary::new(&facts), expected);
+            facts.license.decision = decision;
+            let state = format!("Protection is off: {reason}");
+            check(&facts, Icon::NotProtected, &[&state, hint], &actions);
+            assert!(!Summary::new(&facts).is_protecting);
         }
     }
 
     #[test]
-    fn a_build_without_the_service_is_on() {
+    fn offers_only_pages_that_exist() {
         let mut facts = facts(&[Standing::Working]);
-        facts.decision = Decision::NotChecked;
-        assert_eq!(Summary::new(&facts).state, "Protection is on");
+        for decision in [Decision::Ended, Decision::Suspended, Decision::NoLicense] {
+            facts.license.decision = decision;
+            let summary = Summary::new(&facts);
+            assert!(summary.actions.is_empty());
+            assert_eq!(summary.hints, [NOTHING_CHECKED]);
+        }
+    }
+
+    #[test]
+    fn says_when_the_settings_are_damaged() {
+        let mut facts = facts(&[Standing::Working]);
         facts.can_read_settings = false;
-        let summary = Summary::new(&facts);
-        assert_eq!(summary.icon, Icon::NeedsYou);
-        assert_eq!(summary.state, "Can’t read settings");
+        check(&facts, Icon::NeedsYou, &["Can’t read settings"], &[]);
+    }
+
+    #[test]
+    fn every_action_has_its_own_label() {
+        for action in Action::ALL {
+            assert_eq!(Action::from_label(action.label()), Some(action));
+        }
+        assert_eq!(Action::from_label("quit"), None);
     }
 }

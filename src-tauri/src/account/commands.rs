@@ -106,7 +106,7 @@ pub fn sign_out(
     if outcome != SignOutOutcome::NotReached {
         service.set_problem(None);
         service.wake();
-        menu_bar::refresh_after_off();
+        menu_bar::refresh_after_change();
     }
     let account = Box::new(view(Some(service)));
     Ok(match outcome {
