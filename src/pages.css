@@ -165,7 +165,7 @@ h3 + div > .list-note {
 }
 
 [data-narrow='true'] .scanned .notice-card:has(> .icon[data-icon='info']) {
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 /* Rows with a line between them */
