@@ -1,7 +1,7 @@
 use ares_license::Decision;
 
 use crate::account::Offers;
-use crate::apps::{AppId, Standing};
+use crate::apps::Standing;
 
 const NOTHING_CHECKED: &str = "Nothing is checked. Your AI tools keep working.";
 
@@ -145,9 +145,16 @@ impl Summary {
             actions.push(Action::Repair);
             "Protection needs repair".to_owned()
         } else if working == 0 {
-            let tools = facts.tools.iter();
-            let mut problems = tools.filter_map(|(name, own)| problem(name, *own));
-            problems.next().unwrap_or_default()
+            let waiting = named(Standing::NeedsApproval).len() + named(Standing::HooksOff).len();
+            let (state, hint) = match waiting == wanted {
+                true => (
+                    "Protection needs you",
+                    "Nothing is checked. Open Ares AI to see why.",
+                ),
+                false => ("Protection may not work", "Open Ares AI to see why."),
+            };
+            hints.push(hint.to_owned());
+            state.to_owned()
         } else if let Some(day) = connect_by {
             hints.push(format!(
                 "Ares AI needs to connect by {day}, or protection stops."
@@ -212,7 +219,13 @@ fn stopped(license: &License) -> Summary {
             let plans = offer(offers.can_renew, Action::Plans);
             ("This account has no license.".to_owned(), plans)
         }
-        Decision::NoLicense => (NOTHING_CHECKED.to_owned(), Vec::new()),
+        Decision::NoLicense if offers.can_sign_in => {
+            ("Sign in to turn on protection.".to_owned(), Vec::new())
+        }
+        Decision::NoLicense => {
+            let hint = "Sign-in isn’t available in this version yet. Nothing is checked.";
+            (hint.to_owned(), Vec::new())
+        }
         Decision::Damaged | Decision::Allowed | Decision::NotChecked => {
             let hint = "Connect to the internet to load it again.";
             (hint.to_owned(), vec![Action::LoadLicense])
@@ -220,7 +233,7 @@ fn stopped(license: &License) -> Summary {
     };
     Summary {
         icon: Icon::NotProtected,
-        state: off_title(license.decision),
+        state: off_title(license),
         hints: vec![hint],
         actions,
         is_protecting: false,
@@ -228,12 +241,13 @@ fn stopped(license: &License) -> Summary {
 }
 
 /// The first line of the menu, and the title of the notification.
-pub fn off_title(decision: Decision) -> String {
-    let reason = match decision {
+pub fn off_title(license: &License) -> String {
+    let reason = match license.decision {
         Decision::Ended => "license ended",
         Decision::Suspended => "license suspended",
         Decision::NotStarted => "license not started",
         Decision::TooLongOffline => "offline too long",
+        Decision::NoLicense if !license.offers.is_signed_in => "not signed in",
         Decision::NoLicense => "no license",
         Decision::Damaged => "license damaged",
         Decision::Allowed | Decision::NotChecked => return "Protection is off".to_owned(),
@@ -256,22 +270,6 @@ pub fn off_text(decision: Decision) -> &'static str {
             "Your AI tools work without checks. Open Ares AI to see why."
         }
     }
-}
-
-/// What is wrong with a tool, in the words of the window.
-fn problem(name: &str, standing: Standing) -> Option<String> {
-    Some(match standing {
-        Standing::Off | Standing::Working => return None,
-        Standing::NeedsApproval => format!("{name} needs your approval"),
-        Standing::HooksOff if name == AppId::Opencode.name() => {
-            format!("The Ares AI plugin is switched off in {name}")
-        }
-        Standing::HooksOff => format!("Hooks are switched off in {name}"),
-        Standing::Repair => format!("{name} needs repair"),
-        Standing::TooOld => format!("{name} is too old"),
-        Standing::Damaged => format!("The settings file of {name} is damaged"),
-        Standing::Unreadable => format!("Can’t read the settings of {name}"),
-    })
 }
 
 fn in_words(names: &[&str]) -> String {
@@ -343,25 +341,25 @@ mod tests {
     }
 
     #[test]
-    fn names_the_problem_when_no_tool_works() {
-        for (standing, problem) in [
-            (Standing::NeedsApproval, "Codex needs your approval"),
-            (Standing::HooksOff, "Hooks are switched off in Codex"),
-            (Standing::TooOld, "Codex is too old"),
-            (Standing::Damaged, "The settings file of Codex is damaged"),
-            (Standing::Unreadable, "Can’t read the settings of Codex"),
+    fn sends_the_user_to_the_window_when_no_tool_works() {
+        let waiting = "Protection needs you";
+        let nothing = "Nothing is checked. Open Ares AI to see why.";
+        let unsure = "Protection may not work";
+        let open = "Open Ares AI to see why.";
+        for (standing, state, hint) in [
+            (Standing::NeedsApproval, waiting, nothing),
+            (Standing::HooksOff, waiting, nothing),
+            (Standing::TooOld, unsure, open),
+            (Standing::Damaged, unsure, open),
+            (Standing::Unreadable, unsure, open),
         ] {
             let facts = facts(&[Standing::Off, standing]);
-            let lines = [problem, "1 thing needs you"];
+            let lines = [state, hint, "1 thing needs you"];
             check(&facts, Icon::NotProtected, &lines, &[Action::Review]);
         }
-        let mixed = facts(&[Standing::Repair, Standing::TooOld]);
-        let lines = ["Claude Code needs repair", "2 things need you"];
+        let mixed = facts(&[Standing::HooksOff, Standing::Repair]);
+        let lines = [unsure, open, "2 things need you"];
         check(&mixed, Icon::NotProtected, &lines, &[Action::Review]);
-        let mut plugin = facts(&[]);
-        plugin.tools = vec![("opencode", Standing::HooksOff)];
-        let state = Summary::new(&plugin).state;
-        assert_eq!(state, "The Ares AI plugin is switched off in opencode");
     }
 
     #[test]
@@ -395,6 +393,7 @@ mod tests {
         facts.license.offers = Offers {
             can_renew: true,
             can_get_support: true,
+            can_sign_in: true,
             is_signed_in: true,
         };
         let connect = "Connect to the internet so Ares AI can check your license.";
@@ -439,12 +438,25 @@ mod tests {
     #[test]
     fn offers_only_pages_that_exist() {
         let mut facts = facts(&[Standing::Working]);
-        for decision in [Decision::Ended, Decision::Suspended, Decision::NoLicense] {
+        for decision in [Decision::Ended, Decision::Suspended] {
             facts.license.decision = decision;
             let summary = Summary::new(&facts);
             assert!(summary.actions.is_empty());
             assert_eq!(summary.hints, [NOTHING_CHECKED]);
         }
+    }
+
+    #[test]
+    fn asks_to_sign_in_only_where_that_is_possible() {
+        let mut facts = facts(&[Standing::Working]);
+        facts.license.decision = Decision::NoLicense;
+        let state = "Protection is off: not signed in";
+        let hint = "Sign-in isn’t available in this version yet. Nothing is checked.";
+        check(&facts, Icon::NotProtected, &[state, hint], &[]);
+        facts.license.offers.can_sign_in = true;
+        let hint = "Sign in to turn on protection.";
+        check(&facts, Icon::NotProtected, &[state, hint], &[]);
+        assert_eq!(off_title(&facts.license), state);
     }
 
     #[test]

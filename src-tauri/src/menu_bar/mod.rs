@@ -229,7 +229,7 @@ fn image(icon: Icon) -> Image<'static> {
 
 fn notify(app: &AppHandle, news: News, license: &License) {
     let (title, text) = match news {
-        News::Stopped => (off_title(license.decision), off_text(license.decision)),
+        News::Stopped => (off_title(license), off_text(license.decision)),
         News::WorksAgain => (
             "Protection is on again".to_owned(),
             "Your AI tools are being checked.",

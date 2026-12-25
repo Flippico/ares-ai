@@ -132,6 +132,7 @@ fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
 pub struct Offers {
     pub can_renew: bool,
     pub can_get_support: bool,
+    pub can_sign_in: bool,
     pub is_signed_in: bool,
 }
 
@@ -144,6 +145,7 @@ pub fn offers(app: &AppHandle) -> Offers {
     Offers {
         can_renew: settings.renew_address(host).is_some(),
         can_get_support: settings.support_address(host).is_some(),
+        can_sign_in: service.account.can_sign_in(),
         is_signed_in: service.account.phase() == Phase::SignedIn,
     }
 }
