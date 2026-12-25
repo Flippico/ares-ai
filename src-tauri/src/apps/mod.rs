@@ -195,7 +195,7 @@ impl App {
 
     /// `None` for an app that is not on this Mac. The window decides in the same order.
     pub fn standing(&self) -> Option<Standing> {
-        self.found.then(|| match self.protection {
+        self.found.then_some(match self.protection {
             Protection::Off => Standing::Off,
             Protection::Broken => match self.error_kind {
                 None => Standing::Repair,

@@ -145,7 +145,8 @@ impl Summary {
             actions.push(Action::Repair);
             "Protection needs repair".to_owned()
         } else if working == 0 {
-            let mut problems = facts.tools.iter().filter_map(|(name, own)| problem(name, *own));
+            let tools = facts.tools.iter();
+            let mut problems = tools.filter_map(|(name, own)| problem(name, *own));
             problems.next().unwrap_or_default()
         } else if let Some(day) = connect_by {
             hints.push(format!(
