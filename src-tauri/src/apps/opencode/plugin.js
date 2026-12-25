@@ -24,7 +24,11 @@ function send(input) {
     })
     child.on("close", () => {
       clearTimeout(timer)
-      resolve(output ? JSON.parse(output) : undefined)
+      try {
+        resolve(JSON.parse(output))
+      } catch {
+        resolve(undefined)
+      }
     })
     child.stdin.end(body)
   })

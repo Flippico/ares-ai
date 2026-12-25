@@ -37,7 +37,7 @@ Ares AI can also protect the tools below. You turn protection on for each one, a
 | Output of a failed call | Reported only | Hidden for commands. Other failed calls are not checked | Reported only | Hidden, unless the tool itself crashes | Hidden |
 | **Ask** in your rules | Asks you | **Blocked**, with a message that you can allow it in Ares AI | **Blocked**, as in Codex | **Blocked**, as in Codex | Asks you |
 | Subagents | Covered | Covered | Covered | Covered | Covered |
-| Skills | Scanned, and checked when they start | Only scanned | Scanned, and checked when Kimi starts them. Not when you type `/skill:name` | Scanned, and checked when Gemini starts them | Scanned, and checked when they start |
+| Skills | Scanned, and checked when they start | Only scanned | Scanned, and checked when Kimi starts them. Not when you type `/skill:name` | Scanned, and checked when Gemini starts them | Scanned, and checked when opencode starts them or you attach them to a prompt |
 
 **Codex.** Three hooks go into `~/.codex/hooks.json`. Codex runs them only after you approve them there with `/hooks`, and Ares AI shows when an approval is missing. It reads `config.toml` for that and never changes it. Codex has no way to change an output, so Ares AI blocks the result and sends the output without the credentials instead. The call has already run, but Codex can show it as failed. Text that is sent to a running command, and searches by OpenAI's own web tool, pass no hook.
 

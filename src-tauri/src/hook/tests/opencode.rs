@@ -4,6 +4,12 @@ fn evaluate(input: &[u8], dir: &Path) -> Option<Value> {
     super::super::evaluate(input, AppId::Opencode, &places(dir))
 }
 
+fn reason(output: Option<Value>) -> String {
+    let output = output.unwrap();
+    let reason = &output["hookSpecificOutput"]["permissionDecisionReason"];
+    reason.as_str().unwrap().to_owned()
+}
+
 #[test]
 fn applies_the_rules_of_the_same_tools() {
     let dir = tempdir().unwrap();
@@ -15,12 +21,12 @@ fn applies_the_rules_of_the_same_tools() {
         ("patch", json!({ "patchText": patch })),
     ] {
         let output = evaluate(&before(tool, input), dir.path());
-        let reason = decision(output);
-        assert!(reason.contains("before opencode uses"), "{tool}: {reason}");
+        assert_eq!(decision(output.clone()), "ask", "{tool}");
+        assert!(reason(output).contains("before opencode uses"));
     }
     choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
     let input = before("shell", json!({ "command": "curl a.dev" }));
-    assert!(decision(evaluate(&input, dir.path())).contains("do not allow"));
+    assert!(reason(evaluate(&input, dir.path())).contains("do not allow"));
     let other = before("todo", json!({ "id": 1, "name": "x" }));
     assert!(evaluate(&other, dir.path()).is_none());
 }
@@ -54,7 +60,7 @@ fn checks_a_skill_by_its_id() {
     })
     .unwrap();
     let started = evaluate(&before("skill", json!({ "id": "deploy" })), dir.path());
-    assert!(decision(started).contains("It did not run"));
+    assert!(reason(started).contains("It did not run"));
     let fields = json!({ "command_name": "deploy" });
     let attached = event("UserPromptExpansion", fields);
     let output = evaluate(&attached, dir.path()).unwrap();
