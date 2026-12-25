@@ -3,6 +3,7 @@ import { FlpButton } from '@flippico/design-system/button';
 import { mayEnterKey, problemTexts } from '../account';
 import type { Gate } from '../account';
 import type { Ares } from '../useAres';
+import { longTimeInText } from '../when';
 import { Confirm } from './Confirm';
 import { Frame } from './Frame';
 import { Icon } from './Icon';
@@ -91,9 +92,14 @@ function TooManyMacs({ ares }: { ares: Ares }) {
       }
     >
       <ul className="found-rows first-rows" role="list">
-        {value?.macs.map(({ number, name }) => (
+        {value?.macs.map(({ number, name, lastContact }) => (
           <li key={number}>
-            <bdi className="grow">{name}</bdi>
+            <div className="grow">
+              <bdi>{name}</bdi>
+              {lastContact !== null && (
+                <p className="muted small">Last contact {longTimeInText(lastContact)}</p>
+              )}
+            </div>
             <Confirm
               size="s"
               label="Remove"

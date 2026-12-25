@@ -103,7 +103,7 @@ export function LicenseKey({ ares, onBack, onDone }: Props) {
       {isReplacing && (
         <ConfirmDialog
           title="Replace your license?"
-          lines={['This account already has a license. The new one replaces it.']}
+          lines={['This account already has a license. The new one replaces it, and all your Macs move to it.']}
           confirm="Replace license"
           onConfirm={() => void send(true)}
           onClosed={() => setIsReplacing(false)}

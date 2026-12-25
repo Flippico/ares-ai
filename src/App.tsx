@@ -1,9 +1,10 @@
 import { FlpAlert } from '@flippico/design-system/alert';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { gateOf, leftOutOf } from './account';
 import { activityOf } from './activity';
+import { onShowActivity } from './api';
 import { AccountGate } from './components/AccountGate';
 import { AppsPage } from './components/AppsPage';
 import { ActivityPage } from './components/ActivityPage';
@@ -37,7 +38,16 @@ export function App() {
   const first = useFirstStart(ares);
   const main = useRef<HTMLElement>(null);
   const wasInside = useRef(false);
-  const { place, previous } = nav;
+  const { place, previous, home } = nav;
+  // A new number starts the list anew, without a filter and with its first item.
+  const [timesShown, setTimesShown] = useState(0);
+  useEffect(() => {
+    const listening = onShowActivity(() => {
+      home();
+      setTimesShown((times) => times + 1);
+    }).catch(() => () => {});
+    return () => void listening.then((stop) => stop());
+  }, [home]);
 
   const { blocks } = ares;
   const status = ares.status.value;
@@ -145,7 +155,7 @@ export function App() {
         return isOverview && rows ? (
           <Overview ares={ares} nav={nav} isNarrow={isNarrow} {...rows} />
         ) : (
-          <ActivityPage {...list} needs={needs} history={history} isLoading={isLoading} />
+          <ActivityPage key={timesShown} {...list} needs={needs} history={history} isLoading={isLoading} />
         );
       case 'apps':
         return <AppsPage {...list} />;

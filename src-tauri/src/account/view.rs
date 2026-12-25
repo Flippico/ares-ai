@@ -1,6 +1,6 @@
 use std::sync::PoisonError;
 
-use ares_account::{AppSettings, Failure, KeyPrompt, Paywall, Phase};
+use ares_account::{AppSettings, Failure, KeyPrompt, OtherMac, Paywall, Phase};
 use ares_license::{Decision, Feature, License, Permit, link_host};
 use serde::Serialize;
 
@@ -39,9 +39,11 @@ struct LicenseView {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct MacView {
     number: usize,
     name: String,
+    last_contact: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,12 +214,15 @@ fn state(phase: &Phase) -> &'static str {
 }
 
 fn macs(phase: &Phase) -> Vec<MacView> {
-    let Phase::TooManyMacs(names) = phase else {
+    let Phase::TooManyMacs(macs) = phase else {
         return Vec::new();
     };
-    let macs = names.iter().cloned().enumerate();
-    macs.map(|(number, name)| MacView { number, name })
-        .collect()
+    let view = |(number, mac): (usize, &OtherMac)| MacView {
+        number,
+        name: mac.name.clone(),
+        last_contact: mac.last_contact.map(milliseconds),
+    };
+    macs.iter().enumerate().map(view).collect()
 }
 
 fn milliseconds(seconds: i64) -> i64 {
