@@ -319,6 +319,10 @@ fn says_which_copilot_is_here_and_who_turned_hooks_off() {
     fs::write(managed.join("managed-settings.json"), only_managed).unwrap();
     assert_eq!(shown()["hooksDisabled"], true);
     assert_eq!(shown()["hooksManaged"], true);
+    let standing = || list(&mac.places, &mac.exe)[5].standing();
+    assert_eq!(standing(), Some(Standing::NotAllowed));
+    uninstall(app, &mac.places).unwrap();
+    assert_eq!(standing(), Some(Standing::NotAllowed));
 }
 
 #[test]

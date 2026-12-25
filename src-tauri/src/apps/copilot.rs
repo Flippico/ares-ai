@@ -7,7 +7,7 @@ use super::{AppId, Error, Protection, command, is_executable, settings};
 use crate::files;
 
 const VERSION: u8 = 1;
-const MANAGED_FILE: &str = "managed-settings.json";
+pub const MANAGED_FILE: &str = "managed-settings.json";
 
 pub fn protection(path: &Path, exe: &Path) -> Result<Protection, Error> {
     let content = files::read_if_exists(path)?;

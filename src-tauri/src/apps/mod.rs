@@ -121,6 +121,8 @@ pub enum Protection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
     Off,
+    /// The company of the user does not allow it, so the user can't change that.
+    NotAllowed,
     Working,
     NeedsApproval,
     HooksOff,
@@ -208,6 +210,7 @@ impl App {
     /// `None` for an app that is not on this Mac. The window decides in the same order.
     pub fn standing(&self) -> Option<Standing> {
         self.found.then_some(match self.protection {
+            _ if self.hooks_managed => Standing::NotAllowed,
             Protection::Off => Standing::Off,
             Protection::Broken => match self.error_kind {
                 None => Standing::Repair,
@@ -435,9 +438,14 @@ pub fn set_protection(ids: &[AppId], on: bool, places: &Places, exe: &Path) -> V
     apps
 }
 
-/// Shows the settings in Finder, or their folder when there are none yet.
+/// Shows the settings in Finder, or their folder when there are none yet. Where a company allows
+/// no hooks, its file is the one that matters.
 pub fn show_settings(app: AppId, places: &Places) -> io::Result<()> {
-    let file = app.settings_path(places);
+    let managed = &places.managed_copilot;
+    let file = match app == AppId::Copilot && copilot::is_managed(managed) {
+        true => managed.join(copilot::MANAGED_FILE),
+        false => app.settings_path(places),
+    };
     let mut command = Command::new("/usr/bin/open");
     match file.exists() {
         true => command.arg("-R").arg(file),
