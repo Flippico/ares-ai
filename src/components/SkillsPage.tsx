@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import { ai } from '../ai';
 import { isDamaged } from '../damage';
 import { cancelAll, reducedMotion, sweep } from '../motion';
-import { focusHeading } from '../nav';
+import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import { describeProtection, isActive } from '../protection';
 import { count, groupSkills, needsLook, worstFirst } from '../skills';
@@ -80,7 +80,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
         text={`Nothing was changed.${isChecked ? ' Skills are still checked when they start.' : ''}`}
       >
         <p className="muted small">{error}</p>
-        <FlpButton onClick={() => void ares.retrySkills().then((loaded) => loaded && focusHeading())}>
+        <FlpButton onClick={() => thenFocusHeading(ares.retrySkills())}>
           Try again
         </FlpButton>
       </EmptyPage>
@@ -161,7 +161,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
           <div role="status">
             {value && !value.enabled && (
               <Notice isOff title="Skill checks are off" text="Skills start without a check.">
-                <FlpButton size="s" onClick={() => void ares.setSkillChecks(true)}>
+                <FlpButton size="s" onClick={() => thenFocusHeading(ares.setSkillChecks(true))}>
                   Turn on
                 </FlpButton>
               </Notice>
@@ -194,9 +194,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
                   onOpen={(item) =>
                     isNarrow ? open({ ...place, item, isPicked: false }) : select(item)
                   }
-                  onApprove={(items) =>
-                    void ares.approve(items).then((saved) => saved && focusHeading())
-                  }
+                  onApprove={(items) => thenFocusHeading(ares.approve(items))}
                 />
               ) : (
                 <NoMatches />

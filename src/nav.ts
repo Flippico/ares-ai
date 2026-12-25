@@ -55,6 +55,12 @@ export function focusHeading() {
   if (heading) focusOn(heading, { preventScroll: true });
 }
 
+// For a button that goes away once it has worked.
+export const thenFocusHeading = (action: Promise<boolean>) =>
+  void action.then((worked) => {
+    if (worked) setTimeout(focusHeading);
+  });
+
 export function useNav(isNarrow: boolean) {
   const [stack, setStack] = useState<Place[]>([ROOT]);
   const [search, setSearch] = useState<string>();

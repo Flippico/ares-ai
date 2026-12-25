@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { Target } from '../api';
 import type { Nav } from '../nav';
-import { focusHeading, pageTitles } from '../nav';
+import { focusHeading, pageTitles, thenFocusHeading } from '../nav';
 import { describeProtection, isActive } from '../protection';
 import { addedKinds, detailOf, emptyTexts, groupsOf, isMatch, listed } from '../ruleGroups';
 import type { RuleGroup, RuleGroupId } from '../ruleGroups';
@@ -150,7 +150,7 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
         <div role="status">
           {policy && !policy.enabled && (
             <Notice isOff title="Your rules are off" text="Nothing here is asked about or blocked.">
-              <FlpButton size="s" onClick={() => void ares.setRules(true)}>
+              <FlpButton size="s" onClick={() => thenFocusHeading(ares.setRules(true))}>
                 Turn on
               </FlpButton>
             </Notice>

@@ -4,7 +4,7 @@ import { ai } from '../ai';
 import { whenClaude } from '../advice';
 import type { SkillDetail as Skill, SkillSummary, Skills } from '../api';
 import { shortPath } from '../describe';
-import { focusHeading } from '../nav';
+import { thenFocusHeading } from '../nav';
 import { ruleText } from '../rules';
 import { isHeld, isSerious, needsLook, severities, sourceTitle, visible } from '../skills';
 import type { FoundRow } from '../skills';
@@ -62,12 +62,13 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
   const name = visible(skill.name);
   const rows = foundRows(skill);
   const canApprove = checksum !== null && (state === 'new' || state === 'changed');
-  // The button that was used changes or goes away, so focus moves to the heading.
-  const thenFocusHeading = async (action: Promise<boolean>) => {
-    if (!(await action)) return;
-    seen();
-    focusHeading();
-  };
+  const finish = (action: Promise<boolean>) =>
+    thenFocusHeading(
+      action.then((saved) => {
+        if (saved) seen();
+        return saved;
+      }),
+    );
 
   return (
     <>
@@ -84,7 +85,7 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
             rows={rows}
             notes={['It starts without a warning until one of its files changes.']}
             confirm="Approve"
-            onConfirm={() => void thenFocusHeading(ares.approve([{ id, checksum }]))}
+            onConfirm={() => finish(ares.approve([{ id, checksum }]))}
           />
         )}
         {canTurnOff && (
@@ -100,7 +101,7 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
               `This applies to every skill named ${name}, except skills from plugins. Ares AI changes your ${ai.app} settings, not the skill.`,
             ]}
             confirm={turnedOff ? 'Turn on' : 'Turn off'}
-            onConfirm={() => void thenFocusHeading(ares.turnOffSkill(id, !turnedOff))}
+            onConfirm={() => finish(ares.turnOffSkill(id, !turnedOff))}
           />
         )}
       </div>
@@ -198,10 +199,7 @@ export function SkillDetail({ summary, list, isChecking, ares }: Props) {
       {error !== undefined ? (
         <>
           <p className="muted lead">Can’t load this skill. {error}</p>
-          <FlpButton
-            className="section-action"
-            onClick={() => void load().then((loaded) => loaded && focusHeading())}
-          >
+          <FlpButton className="section-action" onClick={() => thenFocusHeading(load())}>
             Try again
           </FlpButton>
         </>

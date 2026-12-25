@@ -1,6 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 
 import { isDamaged } from '../damage';
+import { thenFocusHeading } from '../nav';
 import type { Nav, Page } from '../nav';
 import { describeProtection } from '../protection';
 import type { Ares } from '../useAres';
@@ -46,7 +47,7 @@ export function Notices({ ares, nav }: { ares: Ares; nav: Nav }) {
             </FlpButton>
           )}
           {retry && (
-            <FlpButton size="s" onClick={() => void retry()}>
+            <FlpButton size="s" onClick={() => thenFocusHeading(retry())}>
               {retryLabel}
             </FlpButton>
           )}

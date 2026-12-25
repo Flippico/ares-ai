@@ -224,6 +224,11 @@ time,
   isolation: isolate;
 }
 
+/* A dialog in the list must be able to cover the details beside it. */
+.list-pane .scanned {
+  isolation: auto;
+}
+
 .beam,
 .beam > span {
   position: absolute;

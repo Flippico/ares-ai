@@ -1,7 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 
 import { isDamaged } from '../damage';
-import { focusHeading } from '../nav';
+import { thenFocusHeading } from '../nav';
 import type { Ares } from '../useAres';
 import { Damaged } from './Damaged';
 
@@ -13,9 +13,7 @@ export function PolicyProblem({ ares }: { ares: Ares }) {
     // Damaged settings make both loads fail, damaged rules only this one.
     return <Damaged ares={ares} error={error} what={isDamaged(ares.status.error) ? 'settings' : 'choices'} />;
   }
-  return (
-    <LoadProblem title="Can’t load your rules" error={error} onRetry={ares.retryPolicy} />
-  );
+  return <LoadProblem title="Can’t load your rules" error={error} onRetry={ares.retryPolicy} />;
 }
 
 interface Props {
@@ -31,10 +29,7 @@ export function LoadProblem({ title, error, onRetry }: Props) {
         {title}
       </h2>
       <p className="muted lead">{error}</p>
-      <FlpButton
-        className="section-action"
-        onClick={() => void onRetry().then((loaded) => loaded && focusHeading())}
-      >
+      <FlpButton className="section-action" onClick={() => thenFocusHeading(onRetry())}>
         Try again
       </FlpButton>
     </>

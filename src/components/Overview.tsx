@@ -1,5 +1,6 @@
 import { FlpButton } from '@flippico/design-system/button';
 
+import { thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import type { OverviewRow } from '../overview';
 import { describeProtection } from '../protection';
@@ -96,7 +97,7 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             History
           </FlpButton>
           {view.action?.on === true && (
-            <FlpButton variant="primary" onClick={() => void ares.protect(true)}>
+            <FlpButton variant="primary" onClick={() => thenFocusHeading(ares.protect(true))}>
               {view.action.label}
             </FlpButton>
           )}

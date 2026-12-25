@@ -3,7 +3,7 @@ import { FlpButton } from '@flippico/design-system/button';
 
 import { describeDamage } from '../damage';
 import { shortPath } from '../describe';
-import { focusHeading } from '../nav';
+import { thenFocusHeading } from '../nav';
 import type { Ares } from '../useAres';
 import { Icon } from './Icon';
 
@@ -37,10 +37,7 @@ export function Damaged({ ares, error, what, isPage = false }: Props) {
         <FlpButton
           className="section-action"
           variant="primary"
-          onClick={() => {
-            // The button goes away on success.
-            void ares.reset().then((loaded) => loaded && setTimeout(focusHeading));
-          }}
+          onClick={() => thenFocusHeading(ares.reset())}
         >
           Use safe settings
         </FlpButton>

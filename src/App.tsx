@@ -147,7 +147,8 @@ export function App() {
           onNext={first.next}
           onLook={() => {
             first.finish();
-            nav.open({ page: 'skills' });
+            nav.go('skills');
+            setTimeout(focusHeading);
           }}
           onDone={() => {
             first.finish();
