@@ -700,6 +700,23 @@ fn type_skill(cwd: &Value) -> Vec<u8> {
 }
 
 #[test]
+fn a_rule_for_one_name_covers_the_skill_under_all() {
+    for (ruled, called) in [("folder", "title"), ("title", "folder")] {
+        let dir = tempdir().unwrap();
+        let folder = places(dir.path()).claude.join("skills/folder");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("SKILL.md"), "---\nname: title\n---\n").unwrap();
+        choose(dir.path(), TargetKind::Skill, ruled, Choice::Block);
+        let started = before("Skill", json!({ "skill": called }));
+        assert_eq!(decision(evaluate(&started, dir.path())), "deny");
+        let typed = evaluate(&typed(called, "slash_command"), dir.path());
+        assert_eq!(typed.unwrap()["decision"], "block");
+        choose(dir.path(), TargetKind::Skill, called, Choice::Allow);
+        assert_eq!(decision(evaluate(&started, dir.path())), "deny");
+    }
+}
+
+#[test]
 fn a_dangerous_skill_is_blocked_on_both_ways() {
     let dir = tempdir().unwrap();
     let cwd = project_skill(dir.path(), "secret text zero\u{202E}width");

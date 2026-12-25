@@ -231,7 +231,11 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
         .iter()
         .map(|secret| (secret.value.as_str(), reporter.mask(secret)))
         .collect();
-    reporter.report(Action::Masked, &hidden);
+    let action = match call.can_replace_output() {
+        true => Action::Masked,
+        false => Action::Exposed,
+    };
+    reporter.report(action, &hidden);
     reporter.report(Action::Exposed, &shown);
     reporter.finish();
     if masks.is_empty() {

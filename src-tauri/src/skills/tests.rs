@@ -233,30 +233,45 @@ fn a_worktree_uses_the_skills_of_the_repository() {
 }
 
 #[test]
+fn knows_every_name_of_a_skill() {
+    let mac = Mac::new();
+    mac.install_plugin("tools@market", "plugins/tools");
+    mac.skill("plugins/tools/skills/lint");
+    mac.write(".claude/skills/folder/SKILL.md", "---\nname: title\n---\n");
+    let names = |name: &str| {
+        let shop = mac.path("shop");
+        names(&mac.places, &start(AppId::Claude, &shop, name))
+    };
+    for name in ["lint", "tools:lint"] {
+        assert_eq!(names(name), ["lint", "tools:lint"]);
+    }
+    for name in ["folder", "title"] {
+        assert_eq!(names(name), ["folder", "title"]);
+    }
+    assert_eq!(names("other"), ["other"]);
+    mac.skill("shop/.claude/skills/lint");
+    assert_eq!(names("lint"), ["lint", "tools:lint"]);
+}
+
+#[test]
 fn finds_the_skills_of_codex() {
     let mac = Mac::new();
     mac.skill(".agents/skills/shared");
     mac.skill(".agents/skills/only-codex");
     mac.skill(".codex/skills/old");
     mac.skill("shop/.agents/skills/in-shop");
-    mac.skill("other/.agents/skills/in-other");
-    mac.write("other/.git/HEAD", "");
-    let other = mac.path("other").display().to_string();
-    let config = format!("[projects.\"{other}\"]\ntrust_level = \"trusted\"\n");
-    mac.write(".codex/config.toml", &config);
     fs::create_dir_all(mac.path(".claude/skills")).unwrap();
     let shared = mac.path(".agents/skills/shared");
     symlink(shared, mac.path(".claude/skills/shared")).unwrap();
     mac.scan();
 
     let listed = mac.list();
-    assert_eq!(listed.len(), 5);
+    assert_eq!(listed.len(), 4);
     for (name, apps, can_turn_off) in [
         ("shared", json!(["claude", "codex"]), true),
         ("only-codex", json!(["codex"]), false),
         ("old", json!(["codex"]), false),
         ("in-shop", json!(["codex"]), false),
-        ("in-other", json!(["codex"]), false),
     ] {
         let skill = listed.iter().find(|skill| skill.name == name).unwrap();
         let skill = serde_json::to_value(skill).unwrap();

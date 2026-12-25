@@ -238,6 +238,71 @@ fn codex_needs_an_approval_for_the_current_command() {
 }
 
 #[test]
+fn an_approval_for_the_file_of_a_project_does_not_count() {
+    let mac = Mac::new();
+    let app = AppId::Codex;
+    let real = mac.places.home.join("dotfiles");
+    fs::remove_dir(&mac.places.codex).unwrap();
+    fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &mac.places.codex).unwrap();
+    mac.install(app);
+    let settings = mac.settings(app);
+    let approvals = |folder: &Path| -> String {
+        let approvals = app.events().iter().map(|event| {
+            let hook = &settings["hooks"][event][0]["hooks"][0];
+            codex::approval(event, folder, hook)
+        });
+        approvals.collect()
+    };
+    let config = mac.places.codex.join("config.toml");
+    let project = mac.places.home.join("shop/.codex");
+    fs::write(&config, approvals(&project)).unwrap();
+    assert_eq!(mac.state(app), Protection::NeedsApproval);
+    for folder in [&mac.places.codex, &fs::canonicalize(&real).unwrap()] {
+        fs::write(&config, approvals(folder)).unwrap();
+        assert_eq!(mac.state(app), Protection::On);
+    }
+}
+
+#[test]
+fn changes_several_apps_and_keeps_going_after_an_error() {
+    let mac = Mac::new();
+    fs::write(mac.file(AppId::Codex), "{ \"secret\" }").unwrap();
+    fs::write(mac.file(AppId::Gemini), "{} // mine").unwrap();
+    let ids = [AppId::Codex, AppId::Gemini, AppId::Kimi];
+    let apps = set_protection(&ids, true, &mac.places, &mac.exe);
+    let errors = apps.iter().map(|app| app.error_kind);
+    let expected = [
+        None,
+        Some(ErrorKind::Damaged),
+        None,
+        Some(ErrorKind::Comments),
+        None,
+    ];
+    assert_eq!(errors.collect::<Vec<_>>(), expected);
+    assert!(!apps[1].error.as_deref().unwrap().contains("secret"));
+    assert!(apps[3].error.as_deref().unwrap().contains("has comments"));
+    assert_eq!(apps[2].protection, Protection::On);
+    assert_eq!(apps[3].protection, Protection::Off);
+}
+
+#[test]
+fn an_old_version_is_never_on() {
+    let mac = Mac::new();
+    let app = AppId::Kimi;
+    mac.install(app);
+    let program = mac.places.programs[0].join("kimi");
+    fs::create_dir(&mac.places.programs[0]).unwrap();
+    fs::write(&program, "#!/bin/sh\necho 0.28.1\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(mac.state(app), Protection::TooOld);
+    let error = install(app, &mac.places, &mac.exe).unwrap_err().about(app);
+    assert!(error.starts_with("Kimi Code 0.28.1 in ~/bin/kimi is too old"));
+    uninstall(app, &mac.places).unwrap();
+    assert_eq!(fs::read_to_string(mac.file(app)).unwrap(), "");
+}
+
+#[test]
 fn serialises_for_the_frontend() {
     let mac = Mac::new();
     mac.install(AppId::Codex);
@@ -249,13 +314,22 @@ fn serialises_for_the_frontend() {
         "protection": "needs-approval",
         "hooksDisabled": false,
         "error": null,
+        "errorKind": null,
         "can": {
+            "checkPrompts": "yes",
+            "followRules": "partly",
             "ask": "no",
-            "hideOutput": "yes",
+            "hideOutput": "partly",
             "hideFailedOutput": "partly",
             "subagents": "yes",
             "checkSkills": "no"
-        }
+        },
+        "limits": ["no-web-search"],
+        "approval": true,
+        "settingsFile": "~/.codex/hooks.json",
+        "lastUsed": null,
+        "version": null,
+        "oldestVersion": "0.177.3"
     });
     assert_eq!(apps[1], expected);
 }

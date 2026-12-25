@@ -33,17 +33,19 @@ Ares AI can also protect the tools below. You turn protection on for each one, a
 | | Claude Code | Codex | Kimi Code | Gemini CLI | opencode |
 | --- | --- | --- | --- | --- | --- |
 | Prompts | Warning, or blocked | Warning, or blocked | Warning, or blocked | Warning, or blocked | A notification from Ares AI only, or replaced before it is sent |
-| Credentials in output | Hidden | Hidden | Hidden **in the first 2,000 characters** | Hidden | Hidden |
+| Credentials in output | Hidden | Hidden, except from a web search and while a command still runs | Hidden **in the first 2,000 characters** | Hidden | Hidden |
 | Output of a failed call | Reported only | Hidden for commands. Other failed calls are not checked | Reported only | Hidden, unless the tool itself crashes | Hidden |
 | **Ask** in your rules | Asks you | **Blocked**, with a message that you can allow it in Ares AI | **Blocked**, as in Codex | **Blocked**, as in Codex | Asks you |
 | Subagents | Covered | Covered | Covered | Covered | Covered |
 | Skills | Scanned, and checked when they start | Only scanned | Scanned, and checked when Kimi starts them. Not when you type `/skill:name` | Scanned, and checked when Gemini starts them | Scanned, and checked when opencode starts them or you attach them to a prompt |
 
-**Codex.** Three hooks go into `~/.codex/hooks.json`. Codex runs them only after you approve them there with `/hooks`, and Ares AI shows when an approval is missing. It reads `config.toml` for that and never changes it. Codex has no way to change an output, so Ares AI blocks the result and sends the output without the credentials instead. The call has already run, but Codex can show it as failed. Text that is sent to a running command, and searches by OpenAI's own web tool, pass no hook.
+**Versions.** Ares AI supports Codex from 0.177.3, Kimi Code from 2.11.0, Gemini CLI from 0.70.0 and opencode from 2.2.7. Protection can't be turned on for an older version, and shows as too old when it already was. If several versions are installed, the oldest one counts.
 
-**Kimi Code.** Four hooks go into `~/.kimi-code/config.toml`. The rest of the file stays as it is, and Ares AI makes no copy of it, because it can contain your keys. Kimi Code passes only the first 2,000 characters of an output to a hook. A credential after that is neither hidden nor reported. If there is one in the first part, Kimi gets only that part, without the credential. A new or changed skill is blocked until you approve it, because Kimi Code can't ask.
+**Codex.** Three hooks go into `~/.codex/hooks.json`. Codex runs them only after you approve them there with `/hooks`, and Ares AI shows when an approval is missing. It reads the approvals and the switch for hooks in `config.toml` for that, and never changes the file. Codex has no way to change an output, so Ares AI blocks the result and sends the output without the credentials instead. The call has already run, but Codex can show it as failed. Codex reads files with commands, so a rule for a folder does not cover that. Searches by OpenAI's own web tool pass no hook, and neither does what a command prints before it has finished. Rules for Edit and Write also cover the patches of Codex.
 
-**Gemini CLI.** Three hooks go into `~/.gemini/settings.json`. Gemini CLI runs hooks **only in folders that you trust**. In any other folder it is not protected, and Ares AI can't see that. A settings file with comments is left unchanged, so protection can't be turned on there. Rules for Read, Write, Edit, Grep, Glob, Bash and Skill also cover the tools of Gemini CLI that do the same.
+**Kimi Code.** Four hooks go into `~/.kimi-code/config.toml`. The rest of the file stays as it is, and Ares AI makes no copy of it, because it can contain your keys. Kimi Code passes only the first 2,000 characters of an output to a hook. A credential after that is neither hidden nor reported. If there is one in the first part, Kimi gets only that part, without the credential. A new or changed skill is blocked until you approve it, because Kimi Code can't ask. Versions before 2.9.0 ignore a new output completely.
+
+**Gemini CLI.** Three hooks go into `~/.gemini/settings.json`. Gemini CLI runs hooks **only in folders that you trust**. In any other folder it is not protected, and Ares AI can't see that. A settings file with comments is left unchanged, so remove the comments before you turn protection on. Rules for Read, Write, Edit, Grep, Glob, Bash and Skill also cover the tools of Gemini CLI that do the same.
 
 **opencode** (version 2). A plugin goes into `~/.config/opencode/plugins/ares-ai.js`, and turning protection off deletes it. A plugin can't stop a prompt or show a message about it. So a prompt that should be blocked is replaced by a message that says why, and a warning only appears in Ares AI. Rules for the tools of Claude Code cover the ones of opencode in the same way. The output of a command that runs in the background reaches opencode in another way and is not checked.
 
@@ -60,7 +62,7 @@ For each skill, program, folder, tool and connected service (MCP), you choose **
   | Terminal command | Program with its arguments (`git push`), program (`git`), the Bash tool |
   | Tool of a connected service | That tool, its service, then **new services** if the service was never used |
   | File | The closest folder around it |
-  | Skill | That skill, then the Skill tool if Claude starts it |
+  | Skill | That skill under any of its names, then the Skill tool if Claude starts it |
 
 - **The stricter rule wins** in three cases: between the parts of a joined command, between a folder and a file tool such as Read, and between a folder and the settings files that are protected everywhere. For a settings file, a rule for exactly that file wins.
 - **Bash, PowerShell and Monitor** all run commands. The rule for Bash covers the other two unless they have their own.
@@ -86,7 +88,7 @@ Rules help against mistakes and simple attacks. They are not a sandbox:
 
 ## Skills
 
-A skill is a folder of instructions, and sometimes scripts, that Claude Code follows. Ares AI finds the skills on this Mac: your own, those of your projects, plugins and claude.ai, and command files. It also finds the ones of Codex, Kimi Code, Gemini CLI and opencode, in `~/.agents/skills`, `~/.codex/skills`, `~/.kimi-code/skills`, `~/.gemini/skills`, `~/.config/opencode/skills` and the same folders of your projects. It does three things:
+A skill is a folder of instructions, and sometimes scripts, that Claude Code follows. Ares AI finds the skills on this Mac: your own, those of your projects, plugins and claude.ai, and command files. It also finds the ones of Codex, Kimi Code, Gemini CLI and opencode, in `~/.agents/skills`, `~/.codex/skills`, `~/.kimi-code/skills`, `~/.gemini/skills`, `~/.config/opencode/skills` and the same folders of the projects that Claude Code knows. It does three things:
 
 1. **Scans** them for hidden text, risky commands and suspicious instructions.
 2. **Remembers** what you approve, as a SHA-256 checksum of the whole folder. An approval belongs to one skill in one place, and also accepts what was found in it. If a new critical or high finding appears later, for example after an update of Ares AI, the skill counts as changed.

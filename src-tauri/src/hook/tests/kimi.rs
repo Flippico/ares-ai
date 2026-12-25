@@ -17,7 +17,12 @@ fn prompt_in_parts(text: &str) -> Vec<u8> {
 
 fn after_command(output: &str) -> Vec<u8> {
     let input = json!({ "command": "cat .env" });
-    let fields = json!({ "tool_name": "Bash", "tool_input": input, "tool_output": output });
+    let fields = json!({
+        "agent_id": "main",
+        "tool_name": "Bash",
+        "tool_input": input,
+        "tool_output": output
+    });
     event("PostToolUse", fields)
 }
 
@@ -57,6 +62,19 @@ fn replaces_an_output() {
     assert!(output.starts_with(&format!("TOKEN={MASK}\n")));
     assert!(output.ends_with(notice::MASKED));
     assert_nothing_stored(dir.path(), BODY);
+    assert_eq!(logged(dir.path())[0].action, Action::Masked);
+}
+
+#[test]
+fn does_not_claim_to_hide_anything_in_an_old_version() {
+    let dir = tempdir().unwrap();
+    let input = json!({ "command": "env" });
+    let output = github_token();
+    let fields = json!({ "tool_name": "Bash", "tool_input": input, "tool_output": output });
+    let _ = evaluate(&event("PostToolUse", fields), dir.path());
+    let alerts = logged(dir.path());
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].action, Action::Exposed);
 }
 
 #[test]

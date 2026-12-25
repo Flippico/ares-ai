@@ -49,6 +49,7 @@ pub struct Call {
     pub app: AppId,
     pub hook_event_name: String,
     pub session_id: Option<String>,
+    agent_id: Option<String>,
     cwd: Option<String>,
     tool_name: Option<String>,
     tool_input: Option<Input>,
@@ -121,6 +122,11 @@ impl Call {
             }
         }
         self
+    }
+
+    /// False for a version of Kimi Code that may ignore a new output. See `version::oldest`.
+    pub fn can_replace_output(&self) -> bool {
+        self.app != AppId::Kimi || self.agent_id.is_some()
     }
 
     /// Only for a service that Gemini CLI does not describe.

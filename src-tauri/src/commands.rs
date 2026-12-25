@@ -45,7 +45,11 @@ pub fn get_status() -> Result<Status, String> {
 
 #[tauri::command(async)]
 pub fn set_protection(on: bool) -> Result<Status, String> {
-    protect(AppId::Claude, on)?;
+    let result = match on {
+        true => apps::install(AppId::Claude, &places()?, &current_exe()?),
+        false => apps::uninstall(AppId::Claude, &places()?),
+    };
+    result.map_err(|error| error.to_string())?;
     get_status()
 }
 
@@ -55,17 +59,15 @@ pub fn list_apps() -> Result<Vec<App>, String> {
 }
 
 #[tauri::command(async)]
-pub fn set_app_protection(id: AppId, on: bool) -> Result<Vec<App>, String> {
-    protect(id, on)?;
-    list_apps()
+pub fn set_app_protection(ids: Vec<AppId>, on: bool) -> Result<Vec<App>, String> {
+    let exe = current_exe()?;
+    Ok(apps::set_protection(&ids, on, &places()?, &exe))
 }
 
-fn protect(app: AppId, on: bool) -> Result<(), String> {
-    let result = match on {
-        true => apps::install(app, &places()?, &current_exe()?),
-        false => apps::uninstall(app, &places()?),
-    };
-    result.map_err(|error| error.about(app))
+#[tauri::command(async)]
+pub fn show_app_settings(id: AppId) -> Result<(), String> {
+    let result = apps::show_settings(id, &places()?);
+    result.map_err(|error| format!("Ares AI could not open Finder: {error}"))
 }
 
 #[tauri::command(async)]

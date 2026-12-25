@@ -76,26 +76,62 @@ pub fn resolve(places: &Places, start: &Start) -> Resolved {
     }
 }
 
-/// The other apps take the skill of a project first. Upper and lower case are the same.
-fn for_other(places: &Places, start: &Start) -> Resolved {
+/// Every name of every skill that this name can mean, so that a rule for one of them covers the
+/// skill under all its names.
+pub fn names(places: &Places, start: &Start) -> Vec<String> {
+    let (cwd, name) = (start.cwd, start.name);
+    let mut skills = match start.app {
+        AppId::Claude => {
+            let mut skills = find::managed(places);
+            skills.extend(find::personal(places));
+            skills.extend(in_projects(places, cwd, name));
+            skills.extend(find::commands(places, &find::project_folders(places, cwd)));
+            skills.extend(shared(places, cwd, name));
+            skills
+        }
+        _ => levels(places, start).concat(),
+    };
+    skills.retain(|skill| match start.app {
+        AppId::Claude => skill.names.iter().any(|own| own == name),
+        _ => has_name(skill, name),
+    });
+    let mut names = vec![name.to_owned()];
+    names.extend(skills.into_iter().flat_map(|skill| skill.names));
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The skills of a project, then the personal ones.
+fn levels(places: &Places, start: &Start) -> [Vec<Found>; 2] {
+    let app = [start.app];
     let folders = find::project_folders(places, start.cwd);
+    let personal = find::of_user(&app, places);
+    if start.app == AppId::Opencode {
+        // It reads every folder up to the project, and which skill wins depends on its settings.
+        let folders = folders.iter();
+        let all = folders.flat_map(|folder| find::of_project(&app, folder));
+        return [all.chain(personal).collect(), Vec::new()];
+    }
     let mut folders = folders.iter().map(PathBuf::as_path);
     let repository = folders.find(|folder| folder.join(".git").exists());
     let project = match start.app {
         AppId::Gemini => start.cwd,
         _ => repository.unwrap_or(start.cwd),
     };
-    let mut levels = [
-        find::of_project(&[start.app], project),
-        find::of_user(&[start.app], places),
-    ];
-    if start.app == AppId::Opencode {
-        // It reads every folder up to the project, and which skill wins depends on its settings.
-        let all = find::project_folders(places, start.cwd);
-        let all = all.iter();
-        let all = all.flat_map(|folder| find::of_project(&[start.app], folder));
-        levels[0] = all.chain(mem::take(&mut levels[1])).collect();
-    }
+    [find::of_project(&app, project), personal]
+}
+
+/// Upper and lower case are the same, and Gemini CLI replaces some characters in a name.
+fn has_name(skill: &Found, name: &str) -> bool {
+    skill.names.iter().any(|own| {
+        let clean = own.replace([':', '\\', '/', '<', '>', '*', '?', '"', '|'], "-");
+        own.eq_ignore_ascii_case(name) || clean.eq_ignore_ascii_case(name)
+    })
+}
+
+fn for_other(places: &Places, start: &Start) -> Resolved {
+    let mut levels = levels(places, start);
     if let Some(path) = start.path {
         let real = fs::canonicalize(path).ok();
         let mut all = levels.concat();
@@ -103,12 +139,7 @@ fn for_other(places: &Places, start: &Start) -> Resolved {
         return only(all).unwrap_or(Resolved::Unknown);
     }
     for level in &mut levels {
-        let is_named = |name: &String| {
-            // Gemini CLI replaces these characters in a name.
-            let clean = name.replace([':', '\\', '/', '<', '>', '*', '?', '"', '|'], "-");
-            name.eq_ignore_ascii_case(start.name) || clean.eq_ignore_ascii_case(start.name)
-        };
-        level.retain(|skill| skill.names.iter().any(is_named));
+        level.retain(|skill| has_name(skill, start.name));
         if let Some(resolved) = only(mem::take(level)) {
             return resolved;
         }
@@ -130,15 +161,10 @@ fn for_other(places: &Places, start: &Start) -> Resolved {
 /// counts as built in when it leads to no folder.
 fn for_claude(places: &Places, cwd: &Path, name: &str) -> Resolved {
     let folders = find::project_folders(places, cwd);
-    let in_projects = || -> Vec<Found> {
-        let projects = folders.iter();
-        let skills = projects.flat_map(|folder| find::in_project(folder));
-        skills.chain(nested(places, cwd, name)).collect()
-    };
     let own: [&dyn Fn() -> Vec<Found>; 4] = [
         &|| find::managed(places),
         &|| find::personal(places),
-        &in_projects,
+        &|| in_projects(places, cwd, name),
         &|| find::commands(places, &folders),
     ];
     for level in own {
@@ -146,15 +172,26 @@ fn for_claude(places: &Places, cwd: &Path, name: &str) -> Resolved {
             return resolved;
         }
     }
-    let mut others = find::synced(places);
-    let plugins = enabled_plugins(places, cwd).into_iter();
-    let plugins = plugins.filter(|plugin| has_prefix(plugin, name));
-    others.extend(plugins.flat_map(|plugin| plugin.skills()));
-    match choose(others, name) {
+    match choose(shared(places, cwd, name), name) {
         Some(resolved) => resolved,
         None if BUILT_IN.contains(&name) => Resolved::BuiltIn,
         None => Resolved::Unknown,
     }
+}
+
+fn in_projects(places: &Places, cwd: &Path, name: &str) -> Vec<Found> {
+    let folders = find::project_folders(places, cwd);
+    let skills = folders.iter().flat_map(|folder| find::in_project(folder));
+    skills.chain(nested(places, cwd, name)).collect()
+}
+
+/// The skills of the account and of plugins.
+fn shared(places: &Places, cwd: &Path, name: &str) -> Vec<Found> {
+    let mut skills = find::synced(places);
+    let plugins = enabled_plugins(places, cwd).into_iter();
+    let plugins = plugins.filter(|plugin| has_prefix(plugin, name));
+    skills.extend(plugins.flat_map(|plugin| plugin.skills()));
+    skills
 }
 
 fn choose(mut skills: Vec<Found>, name: &str) -> Option<Resolved> {

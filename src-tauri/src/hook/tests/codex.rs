@@ -80,6 +80,15 @@ fn blocks_instead_of_asking() {
 }
 
 #[test]
+fn a_rule_for_edit_covers_a_patch() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Tool, "Edit", Choice::Block);
+    let output = answer(&patch("src/main.rs"), dir.path());
+    let specific = &output["hookSpecificOutput"];
+    assert_eq!(specific["permissionDecision"], "deny");
+}
+
+#[test]
 fn stops_a_patch_with_a_placeholder() {
     let dir = tempdir().unwrap();
     let output = answer(&patch(MASK), dir.path());

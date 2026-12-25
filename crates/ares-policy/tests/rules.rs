@@ -41,7 +41,7 @@ fn run(rules: &Rules, text: &str) -> Option<Choice> {
 fn says_nothing_without_a_rule() {
     let rules = Rules::default();
     assert_eq!(rules.tool("Read"), None);
-    assert_eq!(rules.skill("deploy"), None);
+    assert_eq!(rules.skill(&["deploy"]), None);
     assert_eq!(rules.service("mcp__a__b", "a", || true), None);
     assert_eq!(rules.files("Read", &["/a".to_owned()], true), None);
     assert_eq!(run(&rules, "$X; curl y"), None);
@@ -176,10 +176,12 @@ fn one_skill_wins_over_all_skills() {
         rule(TargetKind::Skill, "tools:deploy", Choice::Ask),
         tool("Skill", Choice::Block),
     ]);
-    assert_eq!(rules.skill("tools:lint"), None);
-    assert_eq!(choice(rules.skill("tools:deploy")), Some(Choice::Ask));
-    assert_eq!(choice(rules.skill("tools:other")), Some(Choice::Block));
-    assert_eq!(rules.typed_skill("other"), None);
+    assert_eq!(rules.skill(&["tools:lint"]), None);
+    assert_eq!(choice(rules.skill(&["tools:deploy"])), Some(Choice::Ask));
+    assert_eq!(choice(rules.skill(&["tools:other"])), Some(Choice::Block));
+    assert_eq!(rules.typed_skill(&["other"]), None);
+    let both = rules.skill(&["tools:lint", "tools:deploy"]);
+    assert_eq!(choice(both), Some(Choice::Ask));
 }
 
 #[test]

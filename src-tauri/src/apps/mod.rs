@@ -1,22 +1,27 @@
-pub mod codex;
+mod abilities;
+mod codex;
 mod command;
 mod edit;
 mod kimi;
 mod opencode;
 mod settings;
+mod version;
 
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::events;
 use crate::policy::Places;
+use crate::{events, usage};
+use abilities::Abilities;
 use edit::Installed;
 pub use settings::{read, update};
+use version::Version;
 
 const TIMEOUT_SECONDS: i64 = 10;
 
@@ -34,25 +39,6 @@ pub enum AppId {
     Opencode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Ability {
-    Yes,
-    Partly,
-    No,
-}
-
-/// What the hooks of an app allow.
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Abilities {
-    pub ask: Ability,
-    pub hide_output: Ability,
-    pub hide_failed_output: Ability,
-    pub subagents: Ability,
-    pub check_skills: Ability,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("Claude Code was not found on this Mac. Run it once, then try again.")]
@@ -63,6 +49,17 @@ pub enum Error {
     Invalid,
     #[error("Claude Code's settings.json has an unexpected format, so Ares AI left it unchanged.")]
     Shape,
+    #[error(
+        "Claude Code's settings.json has comments, which Ares AI could not keep, so it left the \
+         file unchanged. Remove the comments, then try again."
+    )]
+    Comments,
+    #[error("Claude Code {version} in {place} is too old for Ares AI. Update it to {oldest}.")]
+    TooOld {
+        version: Version,
+        place: String,
+        oldest: Version,
+    },
     #[error("Claude Code's settings.json is read-only, so Ares AI left it unchanged.")]
     ReadOnly,
     #[error("Claude Code's settings.json changed at the same moment. Try again.")]
@@ -71,7 +68,26 @@ pub enum Error {
     Io(#[from] io::Error),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ErrorKind {
+    /// The settings can't be read. Ares AI has not changed them.
+    Damaged,
+    Comments,
+    TooOld,
+    Other,
+}
+
 impl Error {
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::Invalid | Self::Shape => ErrorKind::Damaged,
+            Self::Comments => ErrorKind::Comments,
+            Self::TooOld { .. } => ErrorKind::TooOld,
+            _ => ErrorKind::Other,
+        }
+    }
+
     /// The same message about the settings of another app.
     pub fn about(&self, app: AppId) -> String {
         let text = self.to_string().replace("Claude Code", app.name());
@@ -91,6 +107,8 @@ pub enum Protection {
     Broken,
     /// Installed, but the user still has to approve it in the app.
     NeedsApproval,
+    /// Ares AI does not support this version of the app.
+    TooOld,
 }
 
 pub struct State {
@@ -107,7 +125,53 @@ pub struct App {
     protection: Protection,
     hooks_disabled: bool,
     error: Option<String>,
+    error_kind: Option<ErrorKind>,
     can: Abilities,
+    limits: &'static [&'static str],
+    /// The user has to approve the hooks in the app.
+    approval: bool,
+    settings_file: String,
+    last_used: Option<u64>,
+    /// Unknown when the program was not found, or did not say it.
+    version: Option<String>,
+    oldest_version: Option<String>,
+}
+
+impl App {
+    fn new(id: AppId, places: &Places, exe: &Path) -> Self {
+        let state = inspect(id, places, exe);
+        let program = version::installed(id, &places.programs);
+        let settings_file = id.settings_path(places);
+        let (protection, hooks_disabled) = match &state {
+            Ok(state) => (state.protection, state.hooks_disabled),
+            Err(_) => (Protection::Broken, false),
+        };
+        let mut app = Self {
+            id,
+            name: id.name(),
+            found: id.folder(places).is_dir(),
+            protection,
+            hooks_disabled,
+            error: None,
+            error_kind: None,
+            can: id.abilities(),
+            limits: id.limits(),
+            approval: id == AppId::Codex,
+            settings_file: places.shorten(&settings_file.to_string_lossy()),
+            last_used: usage::last_used(&places.data, id),
+            version: program.map(|program| program.version.to_string()),
+            oldest_version: version::oldest(id).map(|version| version.to_string()),
+        };
+        if let Err(error) = state {
+            app.set_error(&error);
+        }
+        app
+    }
+
+    fn set_error(&mut self, error: &Error) {
+        self.error = Some(error.about(self.id));
+        self.error_kind = Some(error.kind());
+    }
 }
 
 impl AppId {
@@ -152,56 +216,6 @@ impl AppId {
             Self::Gemini => "Gemini",
             Self::Opencode => "opencode",
         }
-    }
-
-    pub fn abilities(self) -> Abilities {
-        match self {
-            Self::Claude => Abilities {
-                ask: Ability::Yes,
-                hide_output: Ability::Yes,
-                hide_failed_output: Ability::No,
-                subagents: Ability::Yes,
-                check_skills: Ability::Yes,
-            },
-            Self::Codex => Abilities {
-                ask: Ability::No,
-                hide_output: Ability::Yes,
-                // Only for commands. Other failed calls do not reach the hook.
-                hide_failed_output: Ability::Partly,
-                subagents: Ability::Yes,
-                check_skills: Ability::No,
-            },
-            Self::Kimi => Abilities {
-                ask: Ability::No,
-                // Only the start of a long output reaches the hook. See `output_limit`.
-                hide_output: Ability::Partly,
-                hide_failed_output: Ability::No,
-                subagents: Ability::Yes,
-                // Only when the AI starts them, not when the user types their name.
-                check_skills: Ability::Partly,
-            },
-            Self::Gemini => Abilities {
-                // Newer versions can, but the documentation does not say so. An older one would
-                // run the call without a question.
-                ask: Ability::No,
-                hide_output: Ability::Yes,
-                // A tool that stops with an exception does not reach the hook.
-                hide_failed_output: Ability::Partly,
-                subagents: Ability::Yes,
-                check_skills: Ability::Partly,
-            },
-            Self::Opencode => Abilities {
-                ask: Ability::Yes,
-                hide_output: Ability::Yes,
-                hide_failed_output: Ability::Yes,
-                subagents: Ability::Yes,
-                check_skills: Ability::Partly,
-            },
-        }
-    }
-
-    pub fn can_ask(self) -> bool {
-        self.abilities().ask == Ability::Yes
     }
 
     /// How much of an output reaches the hook, in UTF-16 units.
@@ -322,27 +336,62 @@ impl AppId {
 
 /// One app with damaged settings does not affect the others.
 pub fn list(places: &Places, exe: &Path) -> Vec<App> {
-    let apps = AppId::ALL.into_iter().map(|app| {
-        let state = inspect(app, places, exe);
-        let error = state.as_ref().err().map(|error| error.about(app));
-        let state = state.unwrap_or(State {
-            protection: Protection::Broken,
-            hooks_disabled: false,
-        });
-        App {
-            id: app,
-            name: app.name(),
-            found: app.folder(places).is_dir(),
-            protection: state.protection,
-            hooks_disabled: state.hooks_disabled,
-            error,
-            can: app.abilities(),
-        }
+    let apps = AppId::ALL.into_iter();
+    apps.map(|app| App::new(app, places, exe)).collect()
+}
+
+/// Changes every app that it can, and says for the others what went wrong.
+pub fn set_protection(ids: &[AppId], on: bool, places: &Places, exe: &Path) -> Vec<App> {
+    let results = ids.iter().map(|app| match on {
+        true => (*app, install(*app, places, exe)),
+        false => (*app, uninstall(*app, places)),
     });
-    apps.collect()
+    let results: Vec<(AppId, Result<(), Error>)> = results.collect();
+    let mut apps = list(places, exe);
+    for (id, result) in results {
+        let app = apps.iter_mut().find(|app| app.id == id);
+        if let (Some(app), Err(error)) = (app, result) {
+            app.set_error(&error);
+        }
+    }
+    apps
+}
+
+/// Shows the settings in Finder, or their folder when there are none yet.
+pub fn show_settings(app: AppId, places: &Places) -> io::Result<()> {
+    let file = app.settings_path(places);
+    let mut command = Command::new("/usr/bin/open");
+    match file.exists() {
+        true => command.arg("-R").arg(file),
+        false => command.arg(app.folder(places)),
+    };
+    match command.status()?.success() {
+        true => Ok(()),
+        false => Err(io::Error::other("Finder could not show it")),
+    }
 }
 
 pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> {
+    let mut state = inspect_settings(app, places, exe)?;
+    if check_version(app, places).is_err() {
+        state.protection = Protection::TooOld;
+    }
+    Ok(state)
+}
+
+fn check_version(app: AppId, places: &Places) -> Result<(), Error> {
+    let program = version::installed(app, &places.programs);
+    match (program, version::oldest(app)) {
+        (Some(program), Some(oldest)) if program.version < oldest => Err(Error::TooOld {
+            version: program.version,
+            place: places.shorten(&program.place.to_string_lossy()),
+            oldest,
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn inspect_settings(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> {
     let path = app.settings_path(places);
     if app == AppId::Kimi {
         return Ok(State {
@@ -361,7 +410,8 @@ pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> 
     Ok(match app {
         AppId::Codex => {
             let config = codex::Config::load(&places.codex);
-            let is_waiting = protection == Protection::On && !config.approves(&settings, exe);
+            let is_approved = config.approves(&settings, exe, &path);
+            let is_waiting = protection == Protection::On && !is_approved;
             State {
                 protection: match is_waiting {
                     true => Protection::NeedsApproval,
@@ -389,6 +439,7 @@ pub fn install(app: AppId, places: &Places, exe: &Path) -> Result<(), Error> {
     if exe.starts_with("/Volumes/") || exe.contains("/AppTranslocation/") {
         return Err(Error::Location);
     }
+    check_version(app, places)?;
     let command = command::build(exe, app);
     let path = app.settings_path(places);
     match app {

@@ -13,8 +13,13 @@ use crate::files;
 const BACKUP_SUFFIX: &str = ".ares-backup";
 const NEW_FILE_MODE: u32 = 0o600;
 
+/// Some apps allow comments in their settings, so reading does too.
 pub fn read(path: &Path) -> Result<Value, Error> {
-    parse(files::read_if_exists(path)?.as_deref())
+    let bytes = files::read_if_exists(path)?;
+    match parse(bytes.as_deref()) {
+        Err(Error::Comments) => parse(bytes.as_deref().map(without_comments).as_deref()),
+        result => result,
+    }
 }
 
 pub fn update(
@@ -52,9 +57,42 @@ pub fn change(
 
 fn parse(bytes: Option<&[u8]>) -> Result<Value, Error> {
     match bytes {
-        Some(bytes) => serde_json::from_slice(bytes).map_err(|_| Error::Invalid),
+        Some(bytes) => serde_json::from_slice(bytes).map_err(|_| {
+            let clean = without_comments(bytes);
+            match serde_json::from_slice::<Value>(&clean) {
+                Ok(_) => Error::Comments,
+                Err(_) => Error::Invalid,
+            }
+        }),
         None => Ok(Value::Object(Map::new())),
     }
+}
+
+fn without_comments(bytes: &[u8]) -> Vec<u8> {
+    let mut clean = Vec::with_capacity(bytes.len());
+    let mut in_text = false;
+    let mut rest = bytes;
+    while let Some(first) = rest.first() {
+        let mut len = 1;
+        if in_text {
+            len = if *first == b'\\' { 2 } else { 1 };
+            in_text = *first != b'"';
+        } else if rest.starts_with(b"//") {
+            let end = rest.iter().position(|b| *b == b'\n');
+            rest = &rest[end.unwrap_or(rest.len())..];
+            continue;
+        } else if rest.starts_with(b"/*") {
+            let end = rest.windows(2).skip(2).position(|pair| pair == b"*/");
+            rest = &rest[end.map_or(rest.len(), |end| end + 4)..];
+            continue;
+        } else {
+            in_text = *first == b'"';
+        }
+        let (part, after) = rest.split_at(len.min(rest.len()));
+        clean.extend_from_slice(part);
+        rest = after;
+    }
+    clean
 }
 
 fn resolve(path: &Path) -> io::Result<PathBuf> {
@@ -143,6 +181,24 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn reads_comments_but_does_not_remove_them() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let content = r#"{ // one
+            "url": "https://a/*b*/\"//", /* two
+            */ "a": 1 }"#;
+        fs::write(&path, content).unwrap();
+        let expected = json!({ "url": "https://a/*b*/\"//", "a": 1 });
+        assert_eq!(read(&path).unwrap(), expected);
+        assert!(matches!(update(&path, add_key), Err(Error::Comments)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
+        for damaged in ["{ // one", "{ /* }", "// \"", "{ \"a\\"] {
+            fs::write(&path, damaged).unwrap();
+            assert!(matches!(read(&path), Err(Error::Invalid)), "{damaged}");
+        }
+    }
+
     const BACKUP_FILE: &str = "settings.json.ares-backup";
 
     fn add_key(settings: &mut Value) -> Result<(), Error> {
@@ -210,9 +266,9 @@ mod tests {
     fn refuses_invalid_json() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        fs::write(&path, "{ // comment\n}").unwrap();
+        fs::write(&path, "{ damaged\n}").unwrap();
         assert!(matches!(update(&path, add_key), Err(Error::Invalid)));
-        assert_eq!(fs::read_to_string(&path).unwrap(), "{ // comment\n}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{ damaged\n}");
         assert_eq!(file_names(dir.path()), ["settings.json"]);
     }
 

@@ -69,6 +69,13 @@ pub fn record(dir: &Path, uses: Vec<Use>) -> io::Result<()> {
     files::replace_fast(&dir.join(FILE), &serde_json::to_vec(&entries)?)
 }
 
+/// When an app last used something, as far as Ares AI has seen it.
+pub fn last_used(dir: &Path, app: AppId) -> Option<u64> {
+    let entries = load(dir).unwrap_or_default().into_iter();
+    let own = entries.filter(|entry| entry.used.app == app);
+    own.map(|entry| entry.last).max()
+}
+
 /// An unreadable folder counts as known: a fault in Ares AI must not cause endless questions.
 pub fn is_known(dir: &Path, used: &Use) -> bool {
     match load(dir) {
@@ -190,6 +197,8 @@ mod tests {
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0].count, 3);
         assert_eq!(seen[0].apps, [AppId::Claude, AppId::Codex]);
+        assert_eq!(last_used(dir.path(), AppId::Claude), Some(1));
+        assert_eq!(last_used(dir.path(), AppId::Kimi), None);
     }
 
     #[test]

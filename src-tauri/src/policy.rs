@@ -47,6 +47,8 @@ pub struct Places {
     pub data: PathBuf,
     /// Where a company installs settings and skills.
     pub managed: PathBuf,
+    /// The folders where the programs of the apps can be.
+    pub programs: Vec<PathBuf>,
 }
 
 /// A choice of the user, which can also replace the one of a starting rule.
@@ -72,6 +74,7 @@ impl Places {
             opencode: paths::opencode_dir()?,
             data: data.to_owned(),
             managed: PathBuf::from(MANAGED_FOLDER),
+            programs: paths::program_folders()?,
         })
     }
 
@@ -87,6 +90,7 @@ impl Places {
             opencode: home.join(".config/opencode"),
             data: home.join("ares"),
             managed: home.join("managed"),
+            programs: vec![home.join("bin")],
         }
     }
 

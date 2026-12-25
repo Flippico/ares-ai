@@ -1,4 +1,4 @@
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::path::{Path, PathBuf};
 
 use ares_policy::{Choice, Commands, Decision, Target, TargetKind};
@@ -11,6 +11,9 @@ use crate::policy::{self, Places};
 use crate::skills::{Level, Start};
 use crate::usage::{self, Use};
 use crate::{config, events, notice, paths, skills};
+
+/// What the first use of a connected service means where an app can't ask: `Block` or `Allow`.
+const NEW_SERVICE_WITHOUT_QUESTION: Choice = Choice::Block;
 
 /// What Ares AI says about a call, and how strict it is.
 struct Answer {
@@ -82,6 +85,12 @@ fn answer_from_rules(call: &Call, places: &Places) -> Option<Answer> {
         _ => String::new(),
     };
     let subject = notice::subject(&decision, &clean(&service), &clean(&decision.target.name));
+    if !call.app.can_ask() && decision.choice == Choice::Ask {
+        let is_new_service = decision.target.kind == TargetKind::NewServer;
+        if is_new_service && NEW_SERVICE_WITHOUT_QUESTION == Choice::Allow {
+            return None;
+        }
+    }
     let blocked = |text: String| denied(call, &places.data, &decision, text);
     Some(match decision.choice {
         Choice::Block => blocked(notice::denial(&subject)),
@@ -97,7 +106,8 @@ fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> 
     if !is_enabled(&places.data) {
         return None;
     }
-    let decision = policy::active(places).typed_skill(name)?;
+    let names = skills::names(places, &start(call, name, true));
+    let decision = policy::active(places).typed_skill(&names)?;
     let subject = notice::subject(&decision, "", &clean(name));
     Some(match decision.choice {
         Choice::Block => denied(call, &places.data, &decision, notice::denial(&subject)),
@@ -118,16 +128,19 @@ fn denied(call: &Call, dir: &Path, decision: &Decision, text: String) -> Answer 
     }
 }
 
-/// Compares the skill on disk with what the user approved.
-fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Option<Answer> {
-    let start = Start {
+fn start<'c>(call: &'c Call, name: &'c str, is_typed: bool) -> Start<'c> {
+    Start {
         app: call.app,
         cwd: call.cwd(),
         name,
         path: call.skill_path(),
         is_typed,
-    };
-    let verdict = skills::check(places, &start)?;
+    }
+}
+
+/// Compares the skill on disk with what the user approved.
+fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Option<Answer> {
+    let verdict = skills::check(places, &start(call, name, is_typed))?;
     let level = match verdict.level {
         Level::Ask if !call.app.can_ask() => Level::Block,
         level => level,
@@ -175,14 +188,23 @@ fn decide(call: &Call, places: &Places) -> Option<Decision> {
         rules.files(tool, &spellings.collect::<Vec<_>>(), writes)
     };
     match call.subject() {
-        Subject::Skill(name) => rules.skill(name),
+        Subject::Skill(name) => rules.skill(&skills::names(places, &start(call, name, false))),
         Subject::Shell(command) => {
             let mut commands = Commands::read(command);
             commands.unclear |= tool == "PowerShell";
             rules.command(tool, &commands)
         }
         Subject::Reads(paths) => files(&paths, false),
-        Subject::Writes(paths) => files(&paths, true),
+        Subject::Writes(paths) => {
+            // A patch does the work of two tools of Claude Code, so their rules cover it too.
+            let same: &[&str] = match tool {
+                "apply_patch" => &["Edit", "Write"],
+                _ => &[],
+            };
+            let others = same.iter().filter_map(|tool| rules.tool(tool));
+            let all = files(&paths, true).into_iter().chain(others);
+            all.min_by_key(|decision| Reverse(decision.choice))
+        }
         Subject::Service(server, origin) => {
             let is_new = || !usage::is_known(&places.data, &service(call, server, origin));
             rules.service(tool, server, is_new)

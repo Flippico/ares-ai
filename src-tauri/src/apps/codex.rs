@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use ares_skills::Hash;
@@ -10,8 +11,9 @@ use crate::files;
 
 const FILE: &str = "config.toml";
 
-/// The settings of Codex. Ares AI only reads them, to see whether the user has approved its
-/// hooks. Codex stores an approval as a hash of the hook, under the place where it is defined.
+/// The settings of Codex. Ares AI only reads them, and only to see whether hooks are on and
+/// whether the user has approved its own.
+/// Codex stores an approval as a hash of the hook, under the place where it is defined.
 #[derive(Default)]
 pub struct Config(DocumentMut);
 
@@ -32,27 +34,38 @@ impl Config {
         })
     }
 
-    /// The folders where the user has worked with Codex.
-    pub fn projects(&self) -> Vec<PathBuf> {
-        let projects = self.0.get("projects").and_then(|item| item.as_table_like());
-        let paths = projects.into_iter().flat_map(|projects| projects.iter());
-        paths.map(|(path, _)| PathBuf::from(path)).collect()
-    }
-
     /// True when every hook of ours is approved in its current form.
-    pub fn approves(&self, settings: &Value, exe: &Path) -> bool {
+    pub fn approves(&self, settings: &Value, exe: &Path, file: &Path) -> bool {
         let hooks = self.0.get("hooks").and_then(|item| item.as_table_like());
         let state = hooks.and_then(|hooks| hooks.get("state")?.as_table_like());
         let Some(state) = state else {
             return false;
         };
         let command = command::build(&exe.to_string_lossy(), AppId::Codex);
+        let files = spellings(file);
         let mut events = AppId::Codex.events().iter();
-        events.all(|event| is_approved(state, settings, event, &command))
+        events.all(|event| is_approved(state, settings, event, &command, &files))
     }
 }
 
-fn is_approved(state: &dyn TableLike, settings: &Value, event: &str, command: &str) -> bool {
+/// Codex can name the file as it is written, or where the links lead. A file of a project has
+/// another path, so its approvals never count for this one.
+fn spellings(file: &Path) -> Vec<PathBuf> {
+    let mut files = vec![file.to_owned()];
+    if let (Some(folder), Some(name)) = (file.parent(), file.file_name()) {
+        files.extend(fs::canonicalize(folder).map(|folder| folder.join(name)));
+    }
+    files.extend(fs::canonicalize(file));
+    files
+}
+
+fn is_approved(
+    state: &dyn TableLike,
+    settings: &Value,
+    event: &str,
+    command: &str,
+    files: &[PathBuf],
+) -> bool {
     let groups = settings["hooks"][event].as_array().into_iter().flatten();
     let mut places = groups.enumerate().flat_map(|(group, value)| {
         let hooks = value["hooks"].as_array().into_iter().flatten();
@@ -64,13 +77,15 @@ fn is_approved(state: &dyn TableLike, settings: &Value, event: &str, command: &s
         return false;
     };
     let label = label(event);
-    let key = format!("{}:{label}:{group}:{index}", AppId::Codex.settings_file());
+    let key = |file: &PathBuf| format!("{}:{label}:{group}:{index}", file.display());
+    let keys: Vec<String> = files.iter().map(key).collect();
     let hash = hook_hash(label, hook);
-    state.iter().any(|(name, entry)| {
+    let mut entries = keys.iter().filter_map(|key| state.get(key));
+    entries.any(|entry| {
         let value = |name: &str| entry.as_table_like()?.get(name);
         let approved = value("trusted_hash").and_then(|hash| hash.as_str());
         let is_enabled = value("enabled").and_then(|on| on.as_bool()) != Some(false);
-        name.ends_with(&key) && is_enabled && approved == Some(hash.as_str())
+        is_enabled && approved == Some(hash.as_str())
     })
 }
 

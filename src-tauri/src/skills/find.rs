@@ -10,7 +10,7 @@ use ares_skills::Hash;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::apps::{AppId, codex};
+use crate::apps::AppId;
 use crate::files;
 use crate::policy::Places;
 
@@ -144,14 +144,8 @@ fn of_other_apps(places: &Places, projects: &BTreeSet<PathBuf>) -> Vec<Found> {
     if apps.is_empty() {
         return Vec::new();
     }
-    let mut projects = projects.clone();
-    for project in codex::Config::load(&places.codex).projects() {
-        if project.is_dir() {
-            projects.extend(project_folders(places, &project));
-        }
-    }
     let mut found = of_user(&apps, places);
-    for project in &projects {
+    for project in projects {
         found.extend(of_project(&apps, project));
     }
     found
