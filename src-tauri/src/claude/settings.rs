@@ -1,0 +1,246 @@
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::ser::{PrettyFormatter, Serializer};
+use serde_json::{Map, Value};
+
+use super::Error;
+use crate::files;
+
+const BACKUP_FILE: &str = "settings.json.ares-backup";
+const NEW_FILE_MODE: u32 = 0o600;
+
+pub fn read(path: &Path) -> Result<Value, Error> {
+    parse(files::read_if_exists(path)?.as_deref())
+}
+
+pub fn update(
+    path: &Path,
+    edit: impl FnOnce(&mut Value) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let target = resolve(path)?;
+    let original = files::read_if_exists(&target)?;
+    let before = parse(original.as_deref())?;
+    let mut after = before.clone();
+    edit(&mut after)?;
+    if after == before {
+        return Ok(());
+    }
+    match original {
+        Some(original) => overwrite(path, &target, &original, &after),
+        None => create(&target, &after),
+    }
+}
+
+fn parse(bytes: Option<&[u8]>) -> Result<Value, Error> {
+    match bytes {
+        Some(bytes) => serde_json::from_slice(bytes).map_err(|_| Error::Invalid),
+        None => Ok(Value::Object(Map::new())),
+    }
+}
+
+fn resolve(path: &Path) -> io::Result<PathBuf> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => fs::canonicalize(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(path.to_owned()),
+        Err(error) => Err(error),
+    }
+}
+
+fn overwrite(path: &Path, target: &Path, original: &[u8], after: &Value) -> Result<(), Error> {
+    let permissions = fs::metadata(target)?.permissions();
+    if permissions.readonly() {
+        return Err(Error::ReadOnly);
+    }
+    let mode = permissions.mode() & 0o7777;
+    back_up(&path.with_file_name(BACKUP_FILE), original, mode)?;
+    let staged = files::staged(target, &render(after, original)?, mode)?;
+    if files::read_if_exists(target)?.as_deref() != Some(original) {
+        return Err(Error::Changed);
+    }
+    staged.persist(target).map_err(io::Error::from)?;
+    Ok(())
+}
+
+fn create(target: &Path, after: &Value) -> Result<(), Error> {
+    let staged = files::staged(target, &render(after, b"\n")?, NEW_FILE_MODE)?;
+    match staged.persist_noclobber(target) {
+        Ok(_) => Ok(()),
+        Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Err(Error::Changed),
+        Err(error) => Err(Error::Io(error.error)),
+    }
+}
+
+fn back_up(backup: &Path, original: &[u8], mode: u32) -> io::Result<()> {
+    if fs::symlink_metadata(backup).is_ok() {
+        return Ok(());
+    }
+    files::staged(backup, original, mode)?.persist_noclobber(backup)?;
+    Ok(())
+}
+
+fn render(value: &Value, original: &[u8]) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let formatter = PrettyFormatter::with_indent(indent_of(original));
+    value.serialize(&mut Serializer::with_formatter(&mut bytes, formatter))?;
+    if original.ends_with(b"\n") {
+        bytes.push(b'\n');
+    }
+    Ok(bytes)
+}
+
+fn indent_of(original: &[u8]) -> &[u8] {
+    for line in original.split(|b| *b == b'\n') {
+        let len = line.iter().take_while(|b| is_blank(**b)).count();
+        if len > 0 && len < line.len() {
+            return &line[..len];
+        }
+    }
+    b"  "
+}
+
+fn is_blank(b: u8) -> bool {
+    matches!(b, b' ' | b'\t')
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use serde_json::json;
+    use tempfile::tempdir;
+
+    use super::*;
+
+    fn add_key(settings: &mut Value) -> Result<(), Error> {
+        settings["added"] = json!(1);
+        Ok(())
+    }
+
+    fn file_names(dir: &Path) -> Vec<String> {
+        let entries = fs::read_dir(dir).unwrap();
+        let mut names: Vec<String> = entries
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn creates_a_missing_file() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert_eq!(read(&path).unwrap(), json!({}));
+        update(&path, add_key).unwrap();
+        let written = fs::read_to_string(&path).unwrap();
+        assert_eq!(written, "{\n  \"added\": 1\n}\n");
+        assert_eq!(file_names(dir.path()), ["settings.json"]);
+    }
+
+    #[test]
+    fn keeps_order_indent_and_mode() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{\n\t\"z\": 1,\n\t\"a\": 2\n}").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        update(&path, add_key).unwrap();
+        let written = fs::read_to_string(&path).unwrap();
+        assert_eq!(written, "{\n\t\"z\": 1,\n\t\"a\": 2,\n\t\"added\": 1\n}");
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+    }
+
+    #[test]
+    fn backs_up_only_the_first_original() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{\"first\": true}").unwrap();
+        update(&path, add_key).unwrap();
+        fs::write(&path, "{\"second\": true}").unwrap();
+        update(&path, add_key).unwrap();
+        let backup = fs::read_to_string(dir.path().join(BACKUP_FILE)).unwrap();
+        assert_eq!(backup, "{\"first\": true}");
+        assert_eq!(file_names(dir.path()), ["settings.json", BACKUP_FILE]);
+    }
+
+    #[test]
+    fn writes_nothing_without_a_change() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{ \"a\":1 }").unwrap();
+        update(&path, |_| Ok(())).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{ \"a\":1 }");
+        assert_eq!(file_names(dir.path()), ["settings.json"]);
+    }
+
+    #[test]
+    fn refuses_invalid_json() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{ // comment\n}").unwrap();
+        assert!(matches!(update(&path, add_key), Err(Error::Invalid)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{ // comment\n}");
+        assert_eq!(file_names(dir.path()), ["settings.json"]);
+    }
+
+    #[test]
+    fn refuses_a_read_only_file() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{}").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        assert!(matches!(update(&path, add_key), Err(Error::ReadOnly)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{}");
+    }
+
+    #[test]
+    fn follows_a_symlink() {
+        let dir = tempdir().unwrap();
+        let dotfiles = tempdir().unwrap();
+        let target = dotfiles.path().join("claude.json");
+        let link = dir.path().join("settings.json");
+        fs::write(&target, "{}").unwrap();
+        symlink(&target, &link).unwrap();
+        update(&link, add_key).unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(read(&target).unwrap(), json!({ "added": 1 }));
+        assert_eq!(file_names(dotfiles.path()), ["claude.json"]);
+    }
+
+    #[test]
+    fn refuses_a_dangling_symlink() {
+        let dir = tempdir().unwrap();
+        let link = dir.path().join("settings.json");
+        symlink(dir.path().join("gone.json"), &link).unwrap();
+        assert!(update(&link, add_key).is_err());
+        assert_eq!(file_names(dir.path()), ["settings.json"]);
+    }
+
+    #[test]
+    fn refuses_when_the_file_changes_meanwhile() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{}").unwrap();
+        let result = update(&path, |settings| {
+            fs::write(&path, "{\"theirs\": 1}").unwrap();
+            add_key(settings)
+        });
+        assert!(matches!(result, Err(Error::Changed)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"theirs\": 1}");
+    }
+
+    #[test]
+    fn refuses_when_the_file_appears_meanwhile() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let result = update(&path, |settings| {
+            fs::write(&path, "{\"theirs\": 1}").unwrap();
+            add_key(settings)
+        });
+        assert!(matches!(result, Err(Error::Changed)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"theirs\": 1}");
+    }
+}

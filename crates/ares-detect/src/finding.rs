@@ -1,0 +1,112 @@
+use std::ops::Range;
+
+use serde::{Deserialize, Serialize};
+
+const PERSONAL: [Kind; 4] = [Kind::PaymentCard, Kind::Iban, Kind::Pesel, Kind::Nip];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    PrivateKey,
+    AwsAccessKey,
+    AwsSecretKey,
+    GithubToken,
+    GitlabToken,
+    SlackToken,
+    SlackWebhook,
+    OpenaiKey,
+    AnthropicKey,
+    GoogleApiKey,
+    StripeKey,
+    NpmToken,
+    OnepasswordToken,
+    Jwt,
+    ConnectionString,
+    UrlCredentials,
+    GenericSecret,
+    PaymentCard,
+    Iban,
+    Pesel,
+    Nip,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        self.profile().0
+    }
+
+    pub fn severity(self) -> Severity {
+        self.profile().1
+    }
+
+    /// Credentials can be rotated; personal and payment data cannot.
+    pub fn is_credential(self) -> bool {
+        !PERSONAL.contains(&self)
+    }
+
+    pub(crate) fn specificity(self) -> u8 {
+        match self {
+            Self::PrivateKey => 4,
+            Self::GenericSecret => 1,
+            Self::ConnectionString | Self::UrlCredentials | Self::Jwt => 2,
+            _ if !self.is_credential() => 2,
+            _ => 3,
+        }
+    }
+
+    fn profile(self) -> (&'static str, Severity) {
+        match self {
+            Self::PrivateKey => ("Private key", Severity::Critical),
+            Self::AwsAccessKey => ("AWS access key", Severity::High),
+            Self::AwsSecretKey => ("AWS secret access key", Severity::Critical),
+            Self::GithubToken => ("GitHub token", Severity::Critical),
+            Self::GitlabToken => ("GitLab token", Severity::Critical),
+            Self::SlackToken => ("Slack token", Severity::Critical),
+            Self::SlackWebhook => ("Slack webhook URL", Severity::High),
+            Self::OpenaiKey => ("OpenAI API key", Severity::Critical),
+            Self::AnthropicKey => ("Anthropic API key", Severity::Critical),
+            Self::GoogleApiKey => ("Google API key", Severity::High),
+            Self::StripeKey => ("Stripe live secret key", Severity::Critical),
+            Self::NpmToken => ("npm token", Severity::Critical),
+            Self::OnepasswordToken => ("1Password service account token", Severity::Critical),
+            Self::Jwt => ("JSON Web Token", Severity::High),
+            Self::ConnectionString => ("Connection string with a password", Severity::Critical),
+            Self::UrlCredentials => ("URL with a password", Severity::High),
+            Self::GenericSecret => ("Password or secret", Severity::Medium),
+            Self::PaymentCard => ("Payment card number", Severity::High),
+            Self::Iban => ("Bank account number (IBAN)", Severity::Medium),
+            Self::Pesel => ("PESEL number", Severity::High),
+            Self::Nip => ("NIP number", Severity::Low),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    pub kind: Kind,
+    pub label: String,
+    pub severity: Severity,
+    /// Masked: never the value itself.
+    pub preview: String,
+}
+
+pub(crate) struct Candidate {
+    pub(crate) kind: Kind,
+    pub(crate) span: Range<usize>,
+}
+
+impl Candidate {
+    pub(crate) fn new(kind: Kind, span: Range<usize>) -> Self {
+        Self { kind, span }
+    }
+}

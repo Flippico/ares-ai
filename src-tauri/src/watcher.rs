@@ -1,0 +1,47 @@
+use std::path::PathBuf;
+use std::time::Duration;
+use std::{io, thread};
+
+use tauri::{AppHandle, Emitter};
+use tauri_plugin_notification::NotificationExt;
+
+use crate::alerts::Alert;
+use crate::notice;
+use crate::tail::Tail;
+
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
+const KEEP: usize = 1000;
+const TRIM_ABOVE: usize = 1200;
+
+pub fn spawn(app: AppHandle, dir: PathBuf) -> io::Result<()> {
+    let watcher = thread::Builder::new().name("alert-watcher".to_owned());
+    watcher.spawn(move || watch(&app, Tail::new(dir)))?;
+    Ok(())
+}
+
+fn watch(app: &AppHandle, mut tail: Tail) {
+    let _ = tail.poll();
+    loop {
+        for alert in new_alerts(&mut tail) {
+            announce(app, &alert);
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+}
+
+fn new_alerts(tail: &mut Tail) -> Vec<Alert> {
+    let mut alerts = tail.poll().unwrap_or_default();
+    if tail.lines() > TRIM_ABOVE {
+        alerts.extend(tail.trim(KEEP).unwrap_or_default());
+    }
+    alerts
+}
+
+fn announce(app: &AppHandle, alert: &Alert) {
+    let _ = app.emit("alert", alert);
+    let notification = app.notification().builder();
+    let _ = notification
+        .title(notice::notification_title(alert))
+        .body(notice::notification_body(alert))
+        .show();
+}

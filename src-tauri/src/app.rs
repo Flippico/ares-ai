@@ -1,0 +1,72 @@
+use tauri::menu::MenuBuilder;
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
+
+use crate::{commands, paths, watcher};
+
+const MAIN_WINDOW: &str = "main";
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_main_window(app);
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_status,
+            commands::set_protection,
+            commands::set_blocking,
+            commands::list_alerts,
+            commands::clear_alerts,
+            commands::check_text,
+        ])
+        .setup(|app| {
+            create_tray(app.handle())?;
+            if let Some(dir) = paths::data_dir() {
+                watcher::spawn(app.handle().clone(), dir)?;
+            }
+            Ok(())
+        })
+        .on_window_event(hide_instead_of_closing)
+        .build(tauri::generate_context!())
+        .expect("Ares AI could not start")
+        .run(|app, event| {
+            if let RunEvent::Reopen { .. } = event {
+                show_main_window(app);
+            }
+        });
+}
+
+fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = MenuBuilder::new(app)
+        .text("open", "Open")
+        .text("quit", "Quit")
+        .build()?;
+    TrayIconBuilder::new()
+        .icon(tauri::include_image!("icons/tray.png"))
+        .icon_as_template(true)
+        .tooltip("Ares AI")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show_main_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn hide_instead_of_closing(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        api.prevent_close();
+        let _ = window.hide();
+    }
+}
