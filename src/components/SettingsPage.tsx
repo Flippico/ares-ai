@@ -128,7 +128,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
         <>
           <SettingRow
             title="Check skills when they start"
-            help="When this is off, skills start without a check. You still see what was found."
+            help={`${isMissing('skill_scanner') ? '' : 'When this is off, skills start without a check. '}You still see what was found.`}
             checked={value.enabled}
             isLeftOut={isMissing('skill_scanner')}
             onChange={ares.setSkillChecks}

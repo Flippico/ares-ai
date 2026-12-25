@@ -215,7 +215,7 @@ export interface Account {
   email: string | null;
   deviceName: string | null;
   license: License | null;
-  macs: { number: number; name: string }[];
+  macs: { number: number; name: string; lastContact: number | null }[];
   lastRefresh: number | null;
   refreshProblem: RefreshProblem | null;
   settings: {
@@ -254,6 +254,8 @@ export const copyLicenseKey = () => invoke<null>('copy_license_key');
 export const openRenewPage = () => invoke<null>('open_renew_page');
 export const openSupportPage = () => invoke<null>('open_support_page');
 export const onAccountChanged = (handler: () => void) => listen('account-changed', () => handler());
+// The menu bar opens the window to show what needs the user.
+export const onShowActivity = (handler: () => void) => listen('show-activity', () => handler());
 export const getStartup = () => invoke<Startup>('get_startup');
 export const setStartup = (atLogin: boolean) => invoke<Startup>('set_startup', { atLogin });
 

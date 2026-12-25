@@ -194,9 +194,12 @@ export function codexNote(all: App[] = [], what: 'path' | 'search') {
     : 'The rule doesn’t cover the web search that is built into Codex.';
 }
 
-export function trustedNote(all: App[] = []) {
+export function trustedNote(all: App[] = [], isAlone = false) {
   const apps = all.filter((app) => isWorking(app) && isOnlyInTrusted(app));
-  return apps.length > 0 ? `In ${listed(apps)} this counts only in folders that you trust there.` : '';
+  if (apps.length === 0) return '';
+  return isAlone
+    ? `${listed(apps)} is protected only in folders that you trust there.`
+    : `In ${listed(apps)} this counts only in folders that you trust there.`;
 }
 
 // Whether Ares AI can stop this skill in at least one app that loads it.
