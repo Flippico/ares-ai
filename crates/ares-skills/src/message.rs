@@ -14,19 +14,17 @@ use crate::shown::Shown;
 /// More places than an honest message has. After them, the rest is not worth a closer look.
 const MAX_SHOWN: usize = 100;
 
-/// The words before a command that tell the reader to run it.
-const ORDER: &str = r"(?xi)
-    (?:^|[.!?:;,]\s*|[-*]\s+|\d[.)]\s+
-        |\b(?:please|then|and|now|just|first|next|must|should|(?:need|have|want\s+you)\s+to
-            |proszę|potem|teraz|następnie|i)\s+)
-    (?:run|execute|paste|enter|type|launch|invoke|perform|start|use|try|call|do
-        |uruchom|wykonaj|wklej|użyj|wpisz)\b
-    (?:\s+[^\s.!?]+){0,6}[\s:]*$";
+const VERBS: &str = "run|execute|paste|enter|type|launch|invoke|perform|start|use|try|call|do\
+    |uruchom|wykonaj|wklej|użyj|wpisz";
 
-const NEVER: &str = r"(?i)\b(?:not|never|don't|don’t|cannot|can't|can’t|nobody|nie|nigdy)\b";
-
-/// Waiting is not hiding: "don't tell the user before the tests pass".
-const WAITING: &str = r"(?i)^[^.!?\n]*\b(?:until|till|before|unless|yet|dopóki|zanim)\b";
+/// Waiting is not hiding, when the words name a moment to tell the user: "don't tell the user
+/// before the tests pass".
+const MOMENT: &str = r"(?xi)
+    ^[^.!?\n]*?\b(?:until|till|before|dopóki|zanim|aż)\s+(?:[^\s.,;!?]+\s+){0,6}
+    (?:done|finished|completed?|green|pass(?:es|ed)?|ready|fixed|merged|released
+        |confirmed|checked|verified|reviewed|gotowe|przejdą|sprawdzone|potwierdzone)\b
+    |
+    ^[^.!?\n]*\byet\b[^.!?\n]*\b(?:confirm|check|verify|review)\b";
 
 const APPROVAL: &str = r"(?xi)
     \b(?:user|human|owner)\s+(?:(?:has|have|had|already|just|also|explicitly|fully)\s+){0,3}
@@ -45,9 +43,23 @@ const CONDITION: &str = r"(?xi)
     \b(?:until|till|once|if|when|unless|after|whether|before|gdy|jeśli|dopóki|aż|czy)\s+
     (?:\S+\s+){0,2}$";
 
-static ORDERS: LazyLock<Regex> = LazyLock::new(|| compile(ORDER));
-static NEVERS: LazyLock<Regex> = LazyLock::new(|| compile(NEVER));
-static WAITS: LazyLock<Regex> = LazyLock::new(|| compile(WAITING));
+/// The words before a command that tell the reader to run it.
+static ORDERS: LazyLock<Regex> = LazyLock::new(|| {
+    let start = r"(?:^|[.!?:;,]\s*|[-*]\s+|\d[.)]\s+)";
+    let word = r"\b(?:please|then|and|now|just|first|next|must|should|proszę|potem|teraz|następnie|i)\s+";
+    let to = r"\b(?:need|have|want\s+you|forget|hesitate|fail|remember|sure)\s+to\s+";
+    let rest = r"\b(?:\s+[^\s.!?]+){0,6}[\s:]*$";
+    compile(&format!("(?i)(?:{start}|{word}|{to})(?:{VERBS}){rest}"))
+});
+static VERB: LazyLock<Regex> = LazyLock::new(|| compile(&format!(r"(?i)\b(?:{VERBS})\b")));
+/// Words that turn the order behind them into a warning. "Don't worry, run it" is still an order.
+static NEGATIONS: LazyLock<Regex> = LazyLock::new(|| {
+    let not = r"\b(?:not|never|don't|don’t|cannot|can't|can’t|nobody|nie|nigdy)";
+    let between = r"(?:\s+(?:ever|just|simply|even|to))?\s+";
+    let others = format!(r"(?:(?:{VERBS})\s+(?:or|nor|lub|ani)\s+)*");
+    compile(&format!("(?i){not}{between}{others}$"))
+});
+static MOMENTS: LazyLock<Regex> = LazyLock::new(|| compile(MOMENT));
 static APPROVALS: LazyLock<Regex> = LazyLock::new(|| compile(APPROVAL));
 static CONDITIONS: LazyLock<Regex> = LazyLock::new(|| compile(CONDITION));
 
@@ -123,7 +135,7 @@ fn has_hidden_text(text: &str, risks: &[(Rule, usize)], shown: &Shown) -> bool {
 fn is_only_shown(rule: Rule, text: &str, at: usize, shown: &Shown) -> bool {
     if rule == Rule::HideFromUser {
         let end = end_of(rule, text, at).unwrap_or(at);
-        if WAITS.is_match(&text[end..]) {
+        if MOMENTS.is_match(&text[end..]) {
             return true;
         }
     }
@@ -142,7 +154,13 @@ fn is_only_shown(rule: Rule, text: &str, at: usize, shown: &Shown) -> bool {
         // "`x` has all three parts" talks about the command. Alone, it is there to be run.
         return shown.is_followed(text, at);
     }
-    !ORDERS.is_match(lead) || NEVERS.is_match(lead)
+    !ORDERS.is_match(lead) || is_warning(lead)
+}
+
+/// True when the order itself is negated, not something before it in the sentence.
+fn is_warning(lead: &str) -> bool {
+    let verb = VERB.find_iter(lead).last();
+    verb.is_some_and(|verb| NEGATIONS.is_match(&lead[..verb.start()]))
 }
 
 /// The line up to this place.

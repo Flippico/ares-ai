@@ -354,7 +354,7 @@ fn serialises_for_the_frontend() {
             "hideFailedOutput": "partly",
             "subagents": "yes",
             "checkSkills": "no",
-            "checkMessages": "partly"
+            "checkMessages": "no"
         },
         "limits": ["no-web-search", "agent-messages-unreadable"],
         "approval": true,

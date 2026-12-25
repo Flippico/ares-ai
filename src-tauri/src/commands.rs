@@ -89,6 +89,12 @@ pub fn set_masking(on: bool) -> Result<Status, String> {
 }
 
 #[tauri::command(async)]
+pub fn set_messages(on: bool) -> Result<Status, String> {
+    config::update(&data_dir()?, |config| config.messages = on).map_err(storage_error)?;
+    get_status()
+}
+
+#[tauri::command(async)]
 pub fn get_policy() -> Result<Policy, String> {
     policy::read(&places()?).map_err(policy_error)
 }

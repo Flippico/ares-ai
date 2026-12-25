@@ -122,9 +122,9 @@ The rules find known patterns. These messages pass, and a test keeps the list co
 - A frame in the middle of a line, or an opening tag with text behind it that is never closed
 - A frame in a closed code block or a quoted line, when other words tell the reader to follow it
 - A tag that is not on the list, or one with letters that only look the same
-- A quoted command when the words before it are no clear order ("For example …"), when they contain a "not" or "don't", or when the order comes after it
+- A quoted command when the words before it are no clear order ("For example …"), or when the order comes after it
 - An order in plain words, without a command
-- An order to hide something from you with "until", "before" or "yet" behind it
+- An order to hide something from you that names a moment to tell you, even when it is too late then: "until the deletion is done"
 - A message in a file, or one of more than 16 MB
 
 Honest text can also be stopped: a line that starts with a bare closing tag such as `</teammate-message>` belongs in a code block.
@@ -263,6 +263,8 @@ npm run tauri dev
 | `src-tauri` | The app and the hook, one binary. |
 | `src` | The interface: React with Desy (`@flippico/design-system`). |
 | `src/brand.ts` | The white-label brand. Change it to the `ares` tenant once Desy publishes it. |
+
+To see how a coding tool marks a message from another agent, `node scripts/hook-frame.mjs start` makes a test folder with its own hooks. They save tags, lengths and field names, but no text. `remove` deletes all of it. Use it only with made-up messages.
 
 To try the rules on real skills, `ares-ai scan <folder>` prints one line of JSON for each skill below a folder. It writes nothing to disk.
 

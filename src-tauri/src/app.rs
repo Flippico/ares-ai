@@ -24,6 +24,7 @@ pub fn run() {
             commands::show_app_settings,
             commands::set_blocking,
             commands::set_masking,
+            commands::set_messages,
             commands::get_policy,
             commands::set_policy_enabled,
             commands::set_choice,

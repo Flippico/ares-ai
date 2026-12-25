@@ -53,9 +53,9 @@ impl AppId {
                 // Only for commands. Other failed calls do not reach the hook.
                 hide_failed_output: Ability::Partly,
                 check_skills: Ability::No,
-                // Only for its older agents. The newer ones, which most models use, encrypt what
-                // they write to each other.
-                check_messages: Ability::Partly,
+                // Most of its models encrypt what their agents write to each other. What can be
+                // read is checked all the same.
+                check_messages: Ability::No,
                 ..EVERYTHING
             },
             Self::Kimi => Abilities {
