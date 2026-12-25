@@ -28,7 +28,12 @@ fn signs_in_reads_the_license_and_signs_out() {
     session.refresh().unwrap();
     assert_eq!(session.permit().decision, Decision::Allowed);
     assert_eq!(session.settings().key_prompt, KeyPrompt::Required);
-    let all = ["app-settings.json", "device-id", "license-seen", "license.json"];
+    let all = [
+        "app-settings.json",
+        "device-id",
+        "license-seen",
+        "license.json",
+    ];
     assert_eq!(files(dir.path()), all);
     for name in all {
         let text = fs::read_to_string(dir.path().join(name)).unwrap();

@@ -150,8 +150,8 @@ impl SettingsStore<'_> {
     fn open(&self, document: &[u8], device_id: Option<&str>) -> Option<Payload> {
         let text = open_document(document, self.key).ok()?;
         let payload: Payload = serde_json::from_str(&text).ok()?;
-        let is_right = payload.document_type == SETTINGS_TYPE
-            && payload.device_id.as_deref() == device_id;
+        let is_right =
+            payload.document_type == SETTINGS_TYPE && payload.device_id.as_deref() == device_id;
         is_right.then_some(payload)
     }
 }

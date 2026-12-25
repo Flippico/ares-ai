@@ -17,7 +17,6 @@ publish = false
 
 [workspace.dependencies]
 aho-corasick = "1.1"
-ares-account = { path = "crates/ares-account" }
 ares-detect = { path = "crates/ares-detect" }
 ares-license = { path = "crates/ares-license" }
 ares-policy = { path = "crates/ares-policy" }

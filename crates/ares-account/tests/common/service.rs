@@ -30,7 +30,10 @@ pub struct Service {
 
 pub fn seconds_from_now(seconds: i64) -> String {
     let time = OffsetDateTime::now_utc() + Duration::seconds(seconds);
-    time.replace_nanosecond(0).unwrap().format(&Rfc3339).unwrap()
+    time.replace_nanosecond(0)
+        .unwrap()
+        .format(&Rfc3339)
+        .unwrap()
 }
 
 impl Service {
@@ -88,7 +91,9 @@ impl Answers {
             }
             "POST /v1/license/claim" if is_user => refusal(422, "invalid_code"),
             "POST /v1/license/devices" if is_user => {
-                let key = STANDARD.decode(body["publicKey"].as_str().unwrap()).unwrap();
+                let key = STANDARD
+                    .decode(body["publicKey"].as_str().unwrap())
+                    .unwrap();
                 self.public_key = Some(key.try_into().unwrap());
                 (200, json!({ "id": MAC }).to_string().into_bytes())
             }
@@ -107,7 +112,9 @@ impl Answers {
 
     fn has_signed(&self, body: &Value) -> bool {
         let key = VerifyingKey::from_bytes(&self.public_key.unwrap()).unwrap();
-        let signature = STANDARD.decode(body["signature"].as_str().unwrap()).unwrap();
+        let signature = STANDARD
+            .decode(body["signature"].as_str().unwrap())
+            .unwrap();
         let signature = Signature::from_slice(&signature).unwrap();
         let message = format!("ares-ai/device-auth/v1\n{MAC}\nc-1");
         let is_right = key.verify_strict(message.as_bytes(), &signature).is_ok();
