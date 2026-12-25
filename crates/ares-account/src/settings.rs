@@ -54,6 +54,7 @@ pub struct AppSettings {
     pub plans: Vec<Plan>,
     texts: BTreeMap<String, Text>,
     button_url: Option<String>,
+    support_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -69,6 +70,7 @@ struct Payload {
     #[serde(default)]
     texts: BTreeMap<String, Text>,
     button_url: Option<String>,
+    support_url: Option<String>,
     version: i64,
 }
 
@@ -83,13 +85,38 @@ impl AppSettings {
 
     /// The page where a license can be renewed. Only a page of `host` or below it.
     pub fn renew_address(&self, host: &str) -> Option<Url> {
-        let url = Url::parse(self.button_url.as_deref()?).ok()?;
-        let own = url.host_str()?;
-        let is_ours = own == host || own.strip_suffix(host)?.ends_with('.');
-        let is_plain = url.username().is_empty() && url.password().is_none();
-        let is_safe = url.scheme() == "https" && url.port().is_none() && is_plain;
-        (is_ours && is_safe).then_some(url)
+        page(self.button_url.as_deref()?, host)
     }
+
+    /// Where users get help: a page of `host`, or a mail address there.
+    pub fn support_address(&self, host: &str) -> Option<Url> {
+        let text = self.support_url.as_deref()?;
+        page(text, host).or_else(|| mail(text, host))
+    }
+}
+
+fn page(text: &str, host: &str) -> Option<Url> {
+    let url = Url::parse(text).ok()?;
+    let is_plain = url.username().is_empty() && url.password().is_none();
+    let is_safe = url.scheme() == "https" && url.port().is_none() && is_plain;
+    (is_safe && is_ours(url.host_str()?, host)).then_some(url)
+}
+
+/// Only the address. A link can also fill in recipients, texts and attachments.
+fn mail(text: &str, host: &str) -> Option<Url> {
+    let (name, own) = text.strip_prefix("mailto:")?.split_once('@')?;
+    let is_named = |c: char| c.is_ascii_alphanumeric() || ".-_+".contains(c);
+    let is_plain = !name.is_empty() && name.chars().all(is_named) && own.chars().all(is_named);
+    match is_plain && is_ours(own, host) {
+        true => Url::parse(text).ok(),
+        false => None,
+    }
+}
+
+/// `host` itself, or a domain below it.
+fn is_ours(own: &str, host: &str) -> bool {
+    let below = own.strip_suffix(host);
+    below.is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
 }
 
 impl From<Payload> for AppSettings {
@@ -109,6 +136,7 @@ impl From<Payload> for AppSettings {
             plans: payload.plans,
             texts: payload.texts,
             button_url: payload.button_url,
+            support_url: payload.support_url,
         }
     }
 }

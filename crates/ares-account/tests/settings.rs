@@ -64,6 +64,37 @@ fn opens_only_our_own_pages() {
 }
 
 #[test]
+fn support_is_a_page_or_a_mail_address_of_ours() {
+    let address = |url: &str| {
+        let settings = settings(json!({ "supportUrl": url }));
+        settings.support_address("ares.example").map(String::from)
+    };
+    for good in [
+        "https://ares.example/help",
+        "mailto:help@ares.example",
+        "mailto:help.pl+mac@mail.ares.example",
+    ] {
+        assert_eq!(address(good).as_deref(), Some(good));
+    }
+    for bad in [
+        "http://ares.example/help",
+        "https://evil.example/",
+        "mailto:help@evil.example",
+        "mailto:help@notares.example",
+        "mailto:help@ares.example?cc=x@evil.example",
+        "mailto:help@ares.example?attach=/etc/passwd",
+        "mailto:x@evil.example,help@ares.example",
+        "mailto:x%40evil.example%2Chelp@ares.example",
+        "mailto:@ares.example",
+        "mailto:help",
+        "file:///Applications",
+    ] {
+        assert_eq!(address(bad), None, "{bad}");
+    }
+    assert_eq!(settings(json!({})).support_address("ares.example"), None);
+}
+
+#[test]
 fn takes_the_text_of_the_language_or_english() {
     let texts = json!({ "texts": { "en": { "title": "Renew" }, "pl": { "title": "Odnów" } } });
     let settings = settings(texts);
