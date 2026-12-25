@@ -176,7 +176,7 @@ The service decides whether Ares AI works. It signs a license for each Mac, and 
 
 The hook asks once with every call. Without a valid license it checks nothing, blocks nothing and records nothing. It only says so, once per session. In Kimi Code this message comes with your next prompt, and opencode can't show it.
 
-A license can also leave out single parts: checking prompts, blocking them, masking, and checking skills. Your rules for commands, folders and services work with every valid license.
+A license can also leave out single parts: checking prompts, blocking them, masking, and checking skills. Your rules (Allow, Ask, Block) are not such a part: they work whenever Ares AI may run.
 
 | Answer | When |
 | --- | --- |
