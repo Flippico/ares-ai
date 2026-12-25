@@ -1,6 +1,6 @@
 import { isCredential, nounOf, sourceName, whatWasFound } from './alertText';
 import type { Alert, App, Choice, Finding } from './api';
-import { askNote, codexNote, skillNote } from './apps';
+import { askNote, codexNote, isWorking, skillNote } from './apps';
 import type { NameOf } from './apps';
 import { isUnchecked, readable, splitTool } from './describe';
 import { skillReasonText } from './rules';
@@ -135,7 +135,8 @@ export function choiceText(subject: Subject, choice: Choice, apps?: App[]) {
     kind === 'command' ? 'the command runs' : kind === 'skill' ? 'the skill starts' : 'it is used';
   if (choice === 'allow') {
     if (kind === 'skill') {
-      return 'Allowed follows the tool’s own permissions. The skill check still counts.';
+      const isChecked = apps?.some((app) => isWorking(app) && app.can.checkSkills !== 'no');
+      return `Allowed follows the tool’s own permissions.${isChecked ? ' The skill check still counts.' : ''}`;
     }
     return kind === 'command'
       ? `With Ask me, the tool asks you before ${before}. ${askNote(apps)}`.trim()

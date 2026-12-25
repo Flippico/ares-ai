@@ -107,7 +107,23 @@ flp-segmented {
 }
 
 flp-input::part(form-control-label) {
+  margin-bottom: 0.25rem;
   font-weight: var(--flp-font-weight-semibold);
+}
+
+flp-input::part(form-control-help-text) {
+  margin-top: 0.25rem;
+}
+
+/* Text fields have a border and a soft glow, so they need no ring. */
+:is(flp-input, flp-textarea) {
+  --flp-focus-ring: none;
+}
+
+.field-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 flp-modal {

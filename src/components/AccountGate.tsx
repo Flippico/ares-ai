@@ -86,7 +86,7 @@ function TooManyMacs({ ares }: { ares: Ares }) {
       title="Your license is used on other Macs"
       text={
         <p className="muted">
-          It can’t be used on more Macs. Remove one of them to use Ares AI here.
+          It’s already on the most Macs it allows. Remove one to use Ares AI here.
         </p>
       }
     >
@@ -98,7 +98,7 @@ function TooManyMacs({ ares }: { ares: Ares }) {
               size="s"
               label="Remove"
               title={`Remove ${name}?`}
-              lines={['Ares AI stops checking on that Mac. You can sign in there again later.']}
+              lines={['Protection stops on that Mac when it next connects. You can sign in there again later.']}
               confirm="Remove"
               onConfirm={() => void removeMac(number)}
             />

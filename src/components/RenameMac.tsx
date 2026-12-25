@@ -4,13 +4,23 @@ import { FlpModal } from '@flippico/design-system/modal';
 import { useRef, useState } from 'react';
 
 import type { Ares } from '../useAres';
+import { FieldNote } from './FieldNote';
+
+const MAX_LENGTH = 80;
+
+function problemOf(name: string) {
+  if (!name) return 'Enter a name.';
+  if (/[<>]/.test(name)) return 'The name can’t contain < or >.';
+  return Array.from(name).length > MAX_LENGTH ? `Use ${MAX_LENGTH} characters or fewer.` : '';
+}
 
 function Dialog({ ares, name, onClosed }: { ares: Ares; name: string; onClosed: () => void }) {
   const [open, setOpen] = useState(true);
   const [value, setValue] = useState(name);
   const [error, setError] = useState('');
   const save = async () => {
-    const problem = await ares.account.rename(value.trim());
+    const name = value.trim();
+    const problem = problemOf(name) || (await ares.account.rename(name));
     if (problem) setError(problem);
     else setOpen(false);
   };
@@ -30,23 +40,23 @@ function Dialog({ ares, name, onClosed }: { ares: Ares; name: string; onClosed: 
         <FlpInput
           data-autofocus=""
           label="Name"
-          helpText={error || 'You see this name in the list of your Macs.'}
           invalid={error !== ''}
           autoCorrect="off"
-          maxlength={80}
           value={value}
           onInput={(event) => {
             setValue(event.currentTarget.value);
             setError('');
           }}
-        />
+        >
+          <FieldNote error={error} help="You see this name in the list of your Macs." />
+        </FlpInput>
         <span className="sr-only" role="status">
           {error}
         </span>
         <FlpButton slot="footer" onClick={() => setOpen(false)}>
           Cancel
         </FlpButton>
-        <FlpButton slot="footer" type="submit" variant="primary" disabled={!value.trim()}>
+        <FlpButton slot="footer" type="submit" variant="primary">
           Save
         </FlpButton>
       </FlpModal>

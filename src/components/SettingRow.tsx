@@ -6,10 +6,12 @@ interface Props {
   title: string;
   help: string;
   checked: boolean;
+  // Shown as off. The user's choice is kept.
+  isLeftOut?: boolean;
   onChange: (on: boolean) => Promise<boolean>;
 }
 
-export function SettingRow({ title, help, checked, onChange }: Props) {
+export function SettingRow({ title, help, checked, isLeftOut = false, onChange }: Props) {
   const id = useId();
   return (
     <div className="setting-row">
@@ -19,7 +21,7 @@ export function SettingRow({ title, help, checked, onChange }: Props) {
           {help}
         </p>
       </div>
-      <Switch label={title} describedBy={id} checked={checked} onChange={onChange} />
+      <Switch label={title} describedBy={id} checked={checked && !isLeftOut} disabled={isLeftOut} onChange={onChange} />
     </div>
   );
 }

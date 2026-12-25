@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
-import { hasAccount, isLeftOut } from '../account';
+import { hasAccount, isLeftOut, leftOutTexts } from '../account';
 import type { Feature } from '../account';
-import type { App, Status } from '../api';
+import type { Account, App, Status } from '../api';
 import { coverage, hidingNote, isActive, promptNote } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
@@ -54,10 +54,7 @@ type SectionId = Exclude<(typeof sections)[number]['id'], 'account'>;
 
 function Content({ id, ares }: { id: SectionId; ares: Ares }) {
   const { status, policy, skills, account } = ares;
-  const left = (feature: Feature) =>
-    isLeftOut(account.value, feature) && (
-      <p className="muted left-out">Your plan doesn’t include this, so it does nothing right now.</p>
-    );
+  const isMissing = (feature: Feature) => isLeftOut(account.value, feature);
   const statusProblem = (
     <LoadProblem title="Can’t load your settings" error={status.error ?? ''} onRetry={ares.retryStatus} />
   );
@@ -95,11 +92,11 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
     case 'prompts':
       return shown(status, statusProblem, ({ blocking }) => (
         <>
-          {left('prompt_blocking')}
           <SettingRow
             title="Block prompts with sensitive data"
             help="When this is off, Ares AI warns you, but the prompt is still sent."
             checked={blocking}
+            isLeftOut={isMissing('prompt_check') || isMissing('prompt_blocking')}
             onChange={ares.setBlocking}
           />
           <Box title="Not checked">Images, and files you attach with @.</Box>
@@ -111,30 +108,34 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
     case 'files':
       return shown(status, statusProblem, ({ masking }) => (
         <>
-          {left('masking')}
           <SettingRow
             title="Hide keys and passwords"
             help="AI sees a placeholder and not the value."
             checked={masking}
+            isLeftOut={isMissing('masking')}
             onChange={ares.setMasking}
           />
-          <Box title="Not hidden">
-            Personal data, output that is too large to check, the output of failed commands, and
-            instruction files such as CLAUDE.md. {hidingNote(ares.apps.value)}
-          </Box>
+          {!isMissing('masking') && (
+            <Box title="Not hidden">
+              Personal data, output that is too large to check, the output of failed commands, and
+              instruction files such as CLAUDE.md. {hidingNote(ares.apps.value)}
+            </Box>
+          )}
         </>
       ));
     case 'skills':
       return shown(skills, <SkillsProblem ares={ares} />, (value) => (
         <>
-          {left('skill_scanner')}
           <SettingRow
             title="Check skills when they start"
             help="When this is off, skills start without a check. You still see what was found."
             checked={value.enabled}
+            isLeftOut={isMissing('skill_scanner')}
             onChange={ares.setSkillChecks}
           />
-          <SkillMode skills={value} apps={ares.apps.value} onMode={ares.setSkillMode} />
+          {!isMissing('skill_scanner') && (
+            <SkillMode skills={value} apps={ares.apps.value} onMode={ares.setSkillMode} />
+          )}
         </>
       ));
     case 'rules':
@@ -154,8 +155,16 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
   }
 }
 
+const featuresOf: Partial<Record<(typeof sections)[number]['id'], Feature[]>> = {
+  prompts: ['prompt_check', 'prompt_blocking'],
+  files: ['masking'],
+  skills: ['skill_scanner'],
+};
+
 // Says that something is checked only while it is.
-function leadOf({ id, text }: (typeof sections)[number], status?: Status, apps?: App[]) {
+function leadOf({ id, text }: (typeof sections)[number], status?: Status, apps?: App[], account?: Account) {
+  const missing = featuresOf[id]?.find((feature) => isLeftOut(account, feature));
+  if (missing) return leftOutTexts[missing];
   if (id !== 'prompts' && id !== 'files') return text;
   if (!isActive(apps)) return `When protection is on, Ares AI checks ${text}`;
   if (coverage(apps ?? [], id === 'files' ? 'hideOutput' : 'checkPrompts') === 'none') return 'Not checked right now.';
@@ -185,7 +194,9 @@ export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
           <h2 className="detail-title" data-heading="item" tabIndex={-1}>
             {section.title}
           </h2>
-          <p className="muted lead">{leadOf(section, ares.status.value, ares.apps.value)}</p>
+          <p className="muted lead">
+            {leadOf(section, ares.status.value, ares.apps.value, ares.account.value)}
+          </p>
           <Content id={section.id} ares={ares} />
         </>
       )}

@@ -89,6 +89,10 @@
   color: var(--flp-color-status-warning-fg);
 }
 
+.notice-card > .icon[data-icon='info'] {
+  color: var(--flp-color-text-secondary);
+}
+
 .notice-card p {
   margin-top: 0.1875rem;
 }

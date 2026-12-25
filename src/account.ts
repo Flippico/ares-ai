@@ -127,6 +127,19 @@ export const featuresInWords = (names: string[]) =>
 export const isLeftOut = (account: Account | undefined, feature: Feature) =>
   account?.decision === 'allowed' && account.license !== null && !account.license.features.includes(feature);
 
+export const leftOutOf = (account?: Account) =>
+  Object.keys(featureTexts)
+    .filter(isKnownFeature)
+    .filter((name) => isLeftOut(account, name));
+
+const NOT_INCLUDED = 'Your plan doesn’t include this.';
+export const leftOutTexts: Record<Feature, string> = {
+  prompt_check: `${NOT_INCLUDED} Your prompts aren’t checked.`,
+  prompt_blocking: `${NOT_INCLUDED} Ares AI warns you, but the prompt is still sent.`,
+  masking: `${NOT_INCLUDED} Your AI tools can see keys and passwords in files and command output.`,
+  skill_scanner: `${NOT_INCLUDED} Skills start without a check.`,
+};
+
 const abilitiesOf: Record<Feature, (keyof Abilities)[]> = {
   prompt_check: ['checkPrompts'],
   prompt_blocking: [],
@@ -138,10 +151,13 @@ const abilitiesOf: Record<Feature, (keyof Abilities)[]> = {
 export function withLicense(apps: App[], account?: Account): App[] {
   if (!account || account.decision === 'not-checked') return apps;
   if (!account.mayRun) return apps.map((app) => ({ ...app, isPaused: true }));
-  const features = Object.keys(featureTexts).filter(isKnownFeature);
-  const leftOut = features.filter((name) => isLeftOut(account, name)).flatMap((name) => abilitiesOf[name]);
-  if (leftOut.length === 0) return apps;
-  const no: Partial<Abilities> = {};
-  for (const name of leftOut) no[name] = 'no';
-  return apps.map((app) => ({ ...app, leftOut, can: { ...app.can, ...no } }));
+  const missing = leftOutOf(account).flatMap((name) => abilitiesOf[name]);
+  if (missing.length === 0) return apps;
+  return apps.map((app) => {
+    // What the app can't do anyway isn't a matter of the plan.
+    const leftOut = missing.filter((name) => app.can[name] !== 'no');
+    const no: Partial<Abilities> = {};
+    for (const name of leftOut) no[name] = 'no';
+    return { ...app, leftOut, can: { ...app.can, ...no } };
+  });
 }
