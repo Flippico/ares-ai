@@ -107,7 +107,7 @@ pub enum Protection {
     Broken,
     /// Installed, but the user still has to approve it in the app.
     NeedsApproval,
-    /// Ares AI does not support this version of the app.
+    /// Turned on, but Ares AI does not support this version of the app.
     TooOld,
 }
 
@@ -373,7 +373,8 @@ pub fn show_settings(app: AppId, places: &Places) -> io::Result<()> {
 
 pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> {
     let mut state = inspect_settings(app, places, exe)?;
-    if check_version(app, places).is_err() {
+    // An app that nobody turned on does not need the user.
+    if state.protection != Protection::Off && check_version(app, places).is_err() {
         state.protection = Protection::TooOld;
     }
     Ok(state)

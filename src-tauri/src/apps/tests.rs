@@ -299,6 +299,7 @@ fn an_old_version_is_never_on() {
     let error = install(app, &mac.places, &mac.exe).unwrap_err().about(app);
     assert!(error.starts_with("Kimi Code 0.28.1 in ~/bin/kimi is too old"));
     uninstall(app, &mac.places).unwrap();
+    assert_eq!(mac.state(app), Protection::Off);
     assert_eq!(fs::read_to_string(mac.file(app)).unwrap(), "");
 }
 

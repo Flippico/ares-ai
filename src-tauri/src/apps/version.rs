@@ -158,6 +158,16 @@ mod tests {
     }
 
     #[test]
+    fn version_1_of_opencode_is_too_old() {
+        let dir = tempdir().unwrap();
+        let package = r#"{ "name": "opencode-ai", "version": "1.19.6" }"#;
+        write(&dir.path().join("package.json"), package);
+        write(&dir.path().join("bin/opencode"), "exit 1");
+        let found = installed(AppId::Opencode, &[dir.path().join("bin")]);
+        assert!(found.unwrap().version < oldest(AppId::Opencode).unwrap());
+    }
+
+    #[test]
     fn finds_the_oldest_installation() {
         let dir = tempdir().unwrap();
         let bin = |name: &str| dir.path().join(name);
