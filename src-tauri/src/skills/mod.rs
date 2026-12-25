@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use ares_skills::{Finding, Rating};
 
 pub use approvals::{load as load_approvals, reset_damaged};
-pub use check::{Level, check};
+pub use check::{Level, Start, check};
 pub use library::{Detail, Item, Library, Mode, Skills};
 pub use watch::{scan_now, spawn};
 

@@ -41,6 +41,7 @@ pub struct Places {
     pub home: PathBuf,
     pub claude: PathBuf,
     pub codex: PathBuf,
+    pub kimi: PathBuf,
     pub data: PathBuf,
     /// Where a company installs settings and skills.
     pub managed: PathBuf,
@@ -64,6 +65,7 @@ impl Places {
             home: std::env::home_dir()?,
             claude: paths::claude_dir()?,
             codex: paths::codex_dir()?,
+            kimi: paths::kimi_dir()?,
             data: data.to_owned(),
             managed: PathBuf::from(MANAGED_FOLDER),
         })
@@ -76,6 +78,7 @@ impl Places {
             home: home.to_owned(),
             claude: home.join(".claude"),
             codex: home.join(".codex"),
+            kimi: home.join(".kimi-code"),
             data: home.join("ares"),
             managed: home.join("managed"),
         }

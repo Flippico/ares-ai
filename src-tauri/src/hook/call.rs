@@ -85,7 +85,7 @@ impl Call {
         let tool = self.tool();
         let (kind, name) = match tool {
             "Bash" | "PowerShell" | "Monitor" => (SourceKind::Command, self.program()),
-            "Read" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+            "Read" | "ReadMediaFile" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
                 (SourceKind::File, self.path())
             }
             "apply_patch" => (SourceKind::File, self.patched().next()),
@@ -135,7 +135,7 @@ impl Call {
                 let command = input(|input| &input.command);
                 return command.map_or(Subject::Other, Subject::Shell);
             }
-            "Read" => (self.path().into_iter().collect(), false),
+            "Read" | "ReadMediaFile" => (self.path().into_iter().collect(), false),
             "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
                 (self.path().into_iter().collect(), true)
             }
@@ -175,10 +175,16 @@ impl Call {
         Some(name.trim_start_matches('/'))
     }
 
+    /// Chooses one of several skills with the same name.
+    pub fn skill_path(&self) -> Option<&Path> {
+        let input = self.tool_input.as_ref().filter(|_| self.tool() == "Skill")?;
+        Some(Path::new(input.path.as_ref()?.as_str()?))
+    }
+
     fn path(&self) -> Option<&str> {
         let input = self.tool_input.as_ref()?;
         let path = input.file_path.as_ref().or(input.notebook_path.as_ref());
-        path?.as_str()
+        path.or(input.path.as_ref())?.as_str()
     }
 
     fn program(&self) -> Option<&str> {

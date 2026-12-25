@@ -28,7 +28,21 @@ const MAX_INPUT: u64 = 16 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Prompt {
-    prompt: String,
+    prompt: Text,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Text {
+    Plain(String),
+    /// Kimi Code sends a prompt in parts. An image has no text.
+    Parts(Vec<Part>),
+}
+
+#[derive(Deserialize)]
+struct Part {
+    #[serde(default)]
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -39,14 +53,26 @@ struct Request {
 
 #[derive(Deserialize)]
 struct Response {
-    #[serde(default)]
+    #[serde(default, alias = "tool_output")]
     tool_response: Value,
 }
 
 #[derive(Deserialize)]
 struct Failure {
     #[serde(default)]
-    error: String,
+    error: Value,
+}
+
+impl Text {
+    fn join(self) -> String {
+        match self {
+            Self::Plain(text) => text,
+            Self::Parts(parts) => {
+                let texts: Vec<String> = parts.into_iter().map(|part| part.text).collect();
+                texts.join("\n")
+            }
+        }
+    }
 }
 
 /// Fails open: whatever goes wrong, the process exits 0 and the app continues.
@@ -101,7 +127,7 @@ fn check_without_body(call: &Call, places: &Places) -> Option<Value> {
         _ => report_unchecked(call, dir),
     };
     let output = damage::add_notice(call, dir, output)?;
-    Some(answer::for_app(call.app, output))
+    answer::for_app(call.app, &call.hook_event_name, output)
 }
 
 /// Returns an error only before it has recorded anything.
@@ -111,7 +137,7 @@ fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option
     let output = match call.hook_event_name.as_str() {
         events::PROMPT => {
             let body: Prompt = serde_json::from_slice(input)?;
-            check_prompt(&call, &body.prompt, dir)
+            check_prompt(&call, &body.prompt.join(), dir)
         }
         events::TYPED_SKILL => control::check_typed_skill(&call, places),
         events::BEFORE_TOOL => {
@@ -130,8 +156,10 @@ fn check(input: &[u8], app: AppId, places: &Places) -> serde_json::Result<Option
         }
         _ => None,
     };
-    let output = damage::add_notice(&call, dir, output);
-    Ok(output.map(|output| answer::for_app(app, output)))
+    let Some(output) = damage::add_notice(&call, dir, output) else {
+        return Ok(None);
+    };
+    Ok(answer::for_app(app, &call.hook_event_name, output))
 }
 
 fn body_to_mask<T: DeserializeOwned>(input: &[u8], dir: &Path) -> serde_json::Result<Option<T>> {
@@ -208,19 +236,42 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
         return None;
     }
 
+    let is_cut = is_cut(call.app, &response);
     masking::hide(&mut response, &found, &masks);
+    let mut context = notice::MASKED.to_owned();
+    if is_cut {
+        response = without_last_word(response);
+        context.push(' ');
+        context.push_str(notice::CUT);
+    }
     Some(json!({
         "hookSpecificOutput": {
             "hookEventName": events::AFTER_TOOL,
             "updatedToolOutput": response,
-            "additionalContext": notice::MASKED
+            "additionalContext": context
         }
     }))
 }
 
-/// Claude Code does not let a hook replace the output of a failed call.
-fn report_failure(call: &Call, error: String, dir: &Path) -> Option<Value> {
-    let found = masking::find(&mut Value::String(error));
+/// True when only the start of an output has reached the hook.
+fn is_cut(app: AppId, response: &Value) -> bool {
+    let text = response.as_str().unwrap_or_default();
+    let limit = app.output_limit();
+    limit.is_some_and(|limit| text.encode_utf16().count() >= limit)
+}
+
+/// The cut can go through a secret, and no rule finds the first half of one.
+fn without_last_word(response: Value) -> Value {
+    let Value::String(text) = response else {
+        return response;
+    };
+    let end = text.rfind(char::is_whitespace).unwrap_or_default();
+    Value::from(&text[..end])
+}
+
+/// No app with this event lets a hook replace the output of a failed call.
+fn report_failure(call: &Call, mut error: Value, dir: &Path) -> Option<Value> {
+    let found = masking::find(&mut error);
     if found.secrets.is_empty() {
         return None;
     }

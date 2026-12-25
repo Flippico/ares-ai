@@ -21,18 +21,33 @@ pub fn update(
     path: &Path,
     edit: impl FnOnce(&mut Value) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    change(path, true, |original| {
+        let before = parse(original)?;
+        let mut after = before.clone();
+        edit(&mut after)?;
+        if after == before {
+            return Ok(None);
+        }
+        Ok(Some(render(&after, original.unwrap_or(b"\n"))?))
+    })
+}
+
+/// Replaces a file in one step, unless `edit` returns nothing or someone else has changed it.
+pub fn change(
+    path: &Path,
+    keeps_copy: bool,
+    edit: impl FnOnce(Option<&[u8]>) -> Result<Option<Vec<u8>>, Error>,
+) -> Result<(), Error> {
     let target = resolve(path)?;
     let original = files::read_if_exists(&target)?;
-    let before = parse(original.as_deref())?;
-    let mut after = before.clone();
-    edit(&mut after)?;
-    if after == before {
+    let Some(after) = edit(original.as_deref())? else {
         return Ok(());
-    }
-    match original {
-        Some(original) => overwrite(path, &target, &original, &after),
-        None => create(&target, &after),
-    }
+    };
+    let Some(original) = original else {
+        return create(&target, &after);
+    };
+    let copy = keeps_copy.then(|| backup_of(path));
+    overwrite(&target, &original, &after, copy.as_deref())
 }
 
 fn parse(bytes: Option<&[u8]>) -> Result<Value, Error> {
@@ -50,14 +65,21 @@ fn resolve(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-fn overwrite(path: &Path, target: &Path, original: &[u8], after: &Value) -> Result<(), Error> {
+fn overwrite(
+    target: &Path,
+    original: &[u8],
+    after: &[u8],
+    copy: Option<&Path>,
+) -> Result<(), Error> {
     let permissions = fs::metadata(target)?.permissions();
     if permissions.readonly() {
         return Err(Error::ReadOnly);
     }
     let mode = permissions.mode() & 0o7777;
-    back_up(&backup_of(path), original, mode)?;
-    let staged = files::staged(target, &render(after, original)?, mode)?;
+    if let Some(copy) = copy {
+        back_up(copy, original, mode)?;
+    }
+    let staged = files::staged(target, after, mode)?;
     if files::read_if_exists(target)?.as_deref() != Some(original) {
         return Err(Error::Changed);
     }
@@ -65,8 +87,8 @@ fn overwrite(path: &Path, target: &Path, original: &[u8], after: &Value) -> Resu
     Ok(())
 }
 
-fn create(target: &Path, after: &Value) -> Result<(), Error> {
-    let staged = files::staged(target, &render(after, b"\n")?, NEW_FILE_MODE)?;
+fn create(target: &Path, after: &[u8]) -> Result<(), Error> {
+    let staged = files::staged(target, after, NEW_FILE_MODE)?;
     match staged.persist_noclobber(target) {
         Ok(_) => Ok(()),
         Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Err(Error::Changed),

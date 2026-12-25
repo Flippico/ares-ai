@@ -13,6 +13,16 @@ use crate::apps::AppId;
 use crate::config;
 use crate::policy::Places;
 
+fn start<'s>(app: AppId, cwd: &'s Path, name: &'s str) -> Start<'s> {
+    Start {
+        app,
+        cwd,
+        name,
+        path: None,
+        is_typed: false,
+    }
+}
+
 /// A home folder with a repository in `~/shop`.
 struct Mac {
     _dir: TempDir,
@@ -60,7 +70,7 @@ impl Mac {
     }
 
     fn resolve(&self, cwd: &str, name: &str) -> Option<PathBuf> {
-        match resolve(&self.places, &self.path(cwd), name) {
+        match resolve(&self.places, &start(AppId::Claude, &self.path(cwd), name)) {
             Resolved::One(skill) => Some(skill.place),
             _ => None,
         }
@@ -94,8 +104,19 @@ impl Mac {
     }
 
     fn check(&self, name: &str, is_typed: bool) -> Option<(Level, &'static str)> {
-        let verdict = check(&self.places, &self.path("shop"), name, is_typed)?;
+        let shop = self.path("shop");
+        let mut start = start(AppId::Claude, &shop, name);
+        start.is_typed = is_typed;
+        let verdict = check(&self.places, &start)?;
         Some((verdict.level, verdict.reason))
+    }
+
+    fn resolve_in_kimi(&self, name: &str, path: Option<&str>) -> Resolved {
+        let shop = self.path("shop");
+        let path = path.map(|path| self.path(path));
+        let mut start = start(AppId::Kimi, &shop, name);
+        start.path = path.as_deref();
+        resolve(&self.places, &start)
     }
 
     fn configure(&self, change: impl FnOnce(&mut config::Config)) {
@@ -238,6 +259,48 @@ fn finds_the_skills_of_codex() {
         assert_eq!(skill["canTurnOff"], can_turn_off, "{name}");
     }
     assert_eq!(mac.resolve("shop", "only-codex"), None);
+}
+
+#[test]
+fn finds_the_skills_of_kimi() {
+    let mac = Mac::new();
+    mac.skill(".agents/skills/shared");
+    mac.skill(".agents/skills/group/deep");
+    mac.skill(".kimi-code/skills/twin");
+    mac.skill("shop/.kimi-code/skills/twin");
+    mac.write(".kimi-code/skills/commit.md", "---\ndescription: x\n---\n");
+    mac.write(".kimi-code/skills/README.md", "# About\n");
+    mac.scan();
+    let listed = mac.list();
+    let mut names: Vec<&str> = listed.iter().map(|skill| skill.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["commit", "deep", "shared", "twin", "twin"]);
+    for skill in &listed {
+        let skill = serde_json::to_value(skill).unwrap();
+        assert_eq!(skill["source"]["apps"], json!(["kimi"]));
+        assert_eq!(skill["canTurnOff"], false);
+    }
+
+    let place = |resolved: Resolved| match resolved {
+        Resolved::One(skill) => Some(skill.place),
+        _ => None,
+    };
+    let in_shop = Some(mac.path("shop/.kimi-code/skills/twin"));
+    assert_eq!(place(mac.resolve_in_kimi("Twin", None)), in_shop);
+    let personal = ".kimi-code/skills/twin";
+    let main_file = format!("{personal}/SKILL.md");
+    let chosen = mac.resolve_in_kimi("twin", Some(&main_file));
+    assert_eq!(place(chosen), Some(mac.path(personal)));
+    let single = Some(mac.path(".kimi-code/skills/commit.md"));
+    assert_eq!(place(mac.resolve_in_kimi("commit", None)), single);
+    for (name, path, expected) in [
+        ("update-config", None, Resolved::BuiltIn),
+        ("sub-skill.review", None, Resolved::BuiltIn),
+        ("from-a-plugin", None, Resolved::Unknown),
+        ("twin", Some("elsewhere/SKILL.md"), Resolved::Unknown),
+    ] {
+        assert_eq!(mac.resolve_in_kimi(name, path), expected);
+    }
 }
 
 #[test]

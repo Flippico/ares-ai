@@ -16,6 +16,11 @@ pub const MASKED: &str = "Ares AI, a privacy tool on this Mac, replaced sensitiv
     followed by empty lines. A tool call that contains a placeholder is stopped, so edits need to \
     leave out the lines that contain one.";
 
+/// For an app that lets Ares AI see only the start of an output.
+pub const CUT: &str = "Only the start of this output is shown, because the rest could not be \
+    checked. To see more, read it in parts of less than 2,000 characters, and do not repeat a \
+    command that changes something.";
+
 /// For an app that shows a new output like the message of a failed call.
 pub const HAS_RUN: &str = "The call itself has run. This text is its output, not an error.";
 

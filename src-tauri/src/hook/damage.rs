@@ -10,7 +10,8 @@ use crate::{config, events, notice, policy, skills};
 pub fn add_notice(call: &Call, dir: &Path, output: Option<Value>) -> Option<Value> {
     let event = call.hook_event_name.as_str();
     let mut messages = damage(dir);
-    if messages.is_empty() || !events::ALL.contains(&event) {
+    let is_shown = events::ALL.contains(&event) && call.app.shows_messages(event);
+    if messages.is_empty() || !is_shown {
         return output;
     }
 

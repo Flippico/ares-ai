@@ -10,6 +10,7 @@ use crate::alerts::{Alert, SourceKind};
 use crate::policy;
 
 mod codex;
+mod kimi;
 
 const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 const PESEL: &str = "44051401359";
@@ -380,7 +381,12 @@ fn stops_calls_that_contain_a_mask() {
 
 #[test]
 fn notices_do_not_look_like_masks() {
-    for text in [notice::MASKED, notice::GUARDED, notice::UNCHECKED] {
+    for text in [
+        notice::MASKED,
+        notice::GUARDED,
+        notice::UNCHECKED,
+        notice::CUT,
+    ] {
         assert!(!marker::is_in(&json!(text)));
     }
 }

@@ -10,16 +10,21 @@ pub fn data_dir() -> Option<PathBuf> {
 }
 
 pub fn claude_dir() -> Option<PathBuf> {
-    match std::env::var_os("CLAUDE_CONFIG_DIR") {
-        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-        _ => Some(std::env::home_dir()?.join(".claude")),
-    }
+    dir_from("CLAUDE_CONFIG_DIR", ".claude")
 }
 
 pub fn codex_dir() -> Option<PathBuf> {
-    match std::env::var_os("CODEX_HOME") {
+    dir_from("CODEX_HOME", ".codex")
+}
+
+pub fn kimi_dir() -> Option<PathBuf> {
+    dir_from("KIMI_CODE_HOME", ".kimi-code")
+}
+
+fn dir_from(variable: &str, folder: &str) -> Option<PathBuf> {
+    match std::env::var_os(variable) {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-        _ => Some(std::env::home_dir()?.join(".codex")),
+        _ => Some(std::env::home_dir()?.join(folder)),
     }
 }
 

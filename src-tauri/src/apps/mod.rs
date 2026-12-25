@@ -1,6 +1,7 @@
 pub mod codex;
 mod command;
 mod edit;
+mod kimi;
 mod settings;
 
 use std::fs;
@@ -15,6 +16,8 @@ use crate::policy::Places;
 use edit::Installed;
 pub use settings::{read, update};
 
+const TIMEOUT_SECONDS: i64 = 10;
+
 /// A coding tool that Ares AI protects. In the interface it is an app, because a tool is what
 /// the AI calls.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -24,6 +27,7 @@ pub enum AppId {
     #[default]
     Claude,
     Codex,
+    Kimi,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,7 +71,11 @@ impl Error {
     /// The same message about the settings of another app.
     pub fn about(&self, app: AppId) -> String {
         let text = self.to_string().replace("Claude Code", app.name());
-        text.replace("settings.json", app.settings_file())
+        let text = text.replace("settings.json", app.settings_file());
+        match app {
+            AppId::Kimi => text.replace("valid JSON", "valid TOML"),
+            _ => text,
+        }
     }
 }
 
@@ -99,12 +107,13 @@ pub struct App {
 }
 
 impl AppId {
-    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Kimi];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Kimi => "kimi",
         }
     }
 
@@ -116,6 +125,7 @@ impl AppId {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Kimi => "Kimi Code",
         }
     }
 
@@ -124,6 +134,7 @@ impl AppId {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
+            Self::Kimi => "Kimi",
         }
     }
 
@@ -144,6 +155,15 @@ impl AppId {
                 subagents: Ability::Yes,
                 check_skills: Ability::No,
             },
+            Self::Kimi => Abilities {
+                ask: Ability::No,
+                // Only the start of a long output reaches the hook. See `output_limit`.
+                hide_output: Ability::Partly,
+                hide_failed_output: Ability::No,
+                subagents: Ability::Yes,
+                // Only when the AI starts them, not when the user types their name.
+                check_skills: Ability::Partly,
+            },
         }
     }
 
@@ -151,23 +171,50 @@ impl AppId {
         self.abilities().ask == Ability::Yes
     }
 
+    /// How much of an output reaches the hook, in UTF-16 units.
+    pub fn output_limit(self) -> Option<usize> {
+        match self {
+            Self::Claude | Self::Codex => None,
+            Self::Kimi => Some(2000),
+        }
+    }
+
+    /// Whether the user sees the message of a hook for this event.
+    pub fn shows_messages(self, event: &str) -> bool {
+        match self {
+            Self::Claude | Self::Codex => true,
+            Self::Kimi => event == events::PROMPT,
+        }
+    }
+
+    /// Where a project keeps the skills for this app.
+    pub fn project_skills(self) -> &'static str {
+        match self {
+            Self::Claude => ".claude/skills",
+            Self::Codex => ".codex/skills",
+            Self::Kimi => ".kimi-code/skills",
+        }
+    }
+
     /// The events that need a hook, by the names that the app uses.
     fn events(self) -> &'static [&'static str] {
         match self {
             Self::Claude => &events::ALL,
             Self::Codex => &[events::PROMPT, events::BEFORE_TOOL, events::AFTER_TOOL],
+            Self::Kimi => &[
+                events::PROMPT,
+                events::BEFORE_TOOL,
+                events::AFTER_TOOL,
+                events::AFTER_FAILURE,
+            ],
         }
-    }
-
-    /// In seconds.
-    fn timeout(self) -> u64 {
-        10
     }
 
     pub fn folder(self, places: &Places) -> &Path {
         match self {
             Self::Claude => &places.claude,
             Self::Codex => &places.codex,
+            Self::Kimi => &places.kimi,
         }
     }
 
@@ -175,6 +222,7 @@ impl AppId {
         match self {
             Self::Claude => "settings.json",
             Self::Codex => "hooks.json",
+            Self::Kimi => "config.toml",
         }
     }
 
@@ -183,6 +231,7 @@ impl AppId {
         match self {
             Self::Claude => &["settings.json"],
             Self::Codex => &["hooks.json", "config.toml"],
+            Self::Kimi => &["config.toml"],
         }
     }
 
@@ -214,13 +263,16 @@ pub fn list(places: &Places, exe: &Path) -> Vec<App> {
 }
 
 pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> {
-    let settings = settings::read(&app.settings_path(places))?;
+    let path = app.settings_path(places);
+    if app == AppId::Kimi {
+        return Ok(State {
+            protection: protection(&kimi::installed(&path)?, exe),
+            hooks_disabled: false,
+        });
+    }
+    let settings = settings::read(&path)?;
     let protection = protection(&edit::installed(&settings, app)?, exe);
     Ok(match app {
-        AppId::Claude => State {
-            protection,
-            hooks_disabled: settings["disableAllHooks"] == true,
-        },
         AppId::Codex => {
             let config = codex::Config::load(&places.codex);
             let is_waiting = protection == Protection::On && !config.approves(&settings, exe);
@@ -232,6 +284,10 @@ pub fn inspect(app: AppId, places: &Places, exe: &Path) -> Result<State, Error> 
                 hooks_disabled: config.disables_hooks(),
             }
         }
+        _ => State {
+            protection,
+            hooks_disabled: settings["disableAllHooks"] == true,
+        },
     })
 }
 
@@ -245,12 +301,18 @@ pub fn install(app: AppId, places: &Places, exe: &Path) -> Result<(), Error> {
     }
     let command = command::build(exe, app);
     let path = app.settings_path(places);
-    settings::update(&path, |settings| edit::install(settings, app, &command))
+    match app {
+        AppId::Kimi => kimi::install(&path, &command),
+        _ => settings::update(&path, |settings| edit::install(settings, app, &command)),
+    }
 }
 
 pub fn uninstall(app: AppId, places: &Places) -> Result<(), Error> {
     let path = app.settings_path(places);
-    settings::update(&path, |settings| edit::uninstall(settings, app))
+    match app {
+        AppId::Kimi => kimi::uninstall(&path),
+        _ => settings::update(&path, |settings| edit::uninstall(settings, app)),
+    }
 }
 
 fn protection(installed: &Installed, exe: &Path) -> Protection {

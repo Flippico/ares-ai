@@ -48,8 +48,11 @@ impl Mac {
 fn turns_each_app_on_and_off() {
     for app in AppId::ALL {
         let mac = Mac::new();
-        fs::write(mac.file(app), r#"{ "hooks": { "Stop": [] } }"#).unwrap();
-        let before = mac.settings(app);
+        let (before, is_json) = match app {
+            AppId::Kimi => ("model = \"k2\"\n", false),
+            _ => ("{\n  \"hooks\": {\n    \"Stop\": []\n  }\n}\n", true),
+        };
+        fs::write(mac.file(app), before).unwrap();
         assert_eq!(mac.state(app), Protection::Off);
         mac.install(app);
         assert_ne!(mac.state(app), Protection::Off);
@@ -59,7 +62,9 @@ fn turns_each_app_on_and_off() {
         }
         uninstall(app, &mac.places).unwrap();
         assert_eq!(mac.state(app), Protection::Off);
-        assert_eq!(mac.settings(app), before);
+        assert_eq!(fs::read_to_string(mac.file(app)).unwrap(), before);
+        let copy = format!("{}.ares-backup", mac.file(app).display());
+        assert_eq!(Path::new(&copy).exists(), is_json);
     }
 }
 
@@ -166,7 +171,11 @@ fn damaged_settings_of_one_app_do_not_affect_the_others() {
     assert_eq!(apps[0].error, None);
     assert_eq!(apps[1].protection, Protection::Broken);
     let error = apps[1].error.as_deref().unwrap();
-    assert!(error.starts_with("Codex's hooks.json is not valid"));
+    assert!(error.starts_with("Codex's hooks.json is not valid JSON"));
+    fs::write(mac.file(AppId::Kimi), "damaged [").unwrap();
+    let apps = list(&mac.places, &mac.exe);
+    let error = apps[2].error.as_deref().unwrap();
+    assert!(error.starts_with("Kimi Code's config.toml is not valid TOML"));
 }
 
 #[test]

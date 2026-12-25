@@ -8,7 +8,7 @@ use super::call::{Call, Subject, without_secrets};
 use super::report::Reporter;
 use crate::alerts::Action;
 use crate::policy::{self, Places};
-use crate::skills::Level;
+use crate::skills::{Level, Start};
 use crate::usage::{self, Use};
 use crate::{config, events, notice, paths, skills};
 
@@ -28,8 +28,8 @@ pub fn check(call: &Call, places: &Places) -> Option<Value> {
     let answer = strictest(answer_from_rules(call, places), skill)?;
     let choice = match answer.level {
         Level::Warn => return Some(json!({ "systemMessage": answer.text })),
-        Level::Ask if call.app.can_ask() => "ask",
-        Level::Ask | Level::Block => "deny",
+        Level::Ask => "ask",
+        Level::Block => "deny",
     };
     Some(json!({
         "hookSpecificOutput": {
@@ -120,8 +120,19 @@ fn denied(call: &Call, dir: &Path, decision: &Decision, text: String) -> Answer 
 
 /// Compares the skill on disk with what the user approved.
 fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Option<Answer> {
-    let verdict = skills::check(places, call.cwd(), name, is_typed)?;
-    let action = match verdict.level {
+    let start = Start {
+        app: call.app,
+        cwd: call.cwd(),
+        name,
+        path: call.skill_path(),
+        is_typed,
+    };
+    let verdict = skills::check(places, &start)?;
+    let level = match verdict.level {
+        Level::Ask if !call.app.can_ask() => Level::Block,
+        level => level,
+    };
+    let action = match level {
         Level::Block => Action::SkillBlocked,
         Level::Warn | Level::Ask => Action::SkillWarned,
     };
@@ -129,8 +140,8 @@ fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Opti
     reporter.report_skill(action, verdict.reason);
     reporter.finish();
     Some(Answer {
-        level: verdict.level,
-        text: notice::skill(&clean(name), verdict.reason, verdict.level),
+        level,
+        text: notice::skill(&clean(name), verdict.reason, level),
     })
 }
 

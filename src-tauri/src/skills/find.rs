@@ -67,6 +67,13 @@ pub struct Found {
 }
 
 impl Found {
+    pub fn main_file(&self) -> PathBuf {
+        match self.is_command {
+            true => self.place.clone(),
+            false => self.place.join(MAIN_FILE),
+        }
+    }
+
     fn new(place: PathBuf, source: &Source, names: Vec<String>) -> Self {
         let mut id = String::from(Hash::of(place.as_os_str().as_bytes()));
         id.truncate(ID_LEN);
@@ -131,27 +138,104 @@ fn add_others(found: &mut Vec<Found>, others: Vec<Found>) {
     }
 }
 
-/// These apps do not tell Ares AI when a skill starts, so their skills are only scanned.
 fn of_other_apps(places: &Places, projects: &BTreeSet<PathBuf>) -> Vec<Found> {
-    let source = |kind: SourceKind, label: String| Source {
-        kind,
-        label,
-        apps: vec![AppId::Codex],
-    };
-    let personal = source(SourceKind::Personal, String::new());
-    let mut found = in_folder(&places.home.join(SHARED_SKILLS), &personal);
-    found.extend(in_folder(&places.codex.join("skills"), &personal));
-
+    let mut apps = AppId::ALL.to_vec();
+    apps.retain(|app| *app != AppId::Claude && app.folder(places).is_dir());
+    if apps.is_empty() {
+        return Vec::new();
+    }
     let mut projects = projects.clone();
     for project in codex::Config::load(&places.codex).projects() {
         if project.is_dir() {
             projects.extend(project_folders(places, &project));
         }
     }
+    let mut found = of_user(&apps, places);
     for project in &projects {
-        let source = source(SourceKind::Project, name_of(project));
-        for folder in [SHARED_SKILLS, ".codex/skills"] {
-            found.extend(in_folder(&project.join(folder), &source));
+        found.extend(of_project(&apps, project));
+    }
+    found
+}
+
+/// The personal skills of apps other than Claude Code.
+pub fn of_user(apps: &[AppId], places: &Places) -> Vec<Found> {
+    let own = apps.iter().map(|app| app.folder(places).join("skills"));
+    let own = own.collect();
+    let shared = places.home.join(SHARED_SKILLS);
+    in_folders(apps, shared, own, SourceKind::Personal, "")
+}
+
+/// The skills in a project for apps other than Claude Code.
+pub fn of_project(apps: &[AppId], project: &Path) -> Vec<Found> {
+    let own = apps.iter().map(|app| project.join(app.project_skills()));
+    let own = own.collect();
+    let shared = project.join(SHARED_SKILLS);
+    in_folders(apps, shared, own, SourceKind::Project, &name_of(project))
+}
+
+/// `own` has one folder for each app.
+fn in_folders(
+    apps: &[AppId],
+    shared: PathBuf,
+    own: Vec<PathBuf>,
+    kind: SourceKind,
+    label: &str,
+) -> Vec<Found> {
+    let mut folders = vec![(shared, apps.to_vec())];
+    folders.extend(own.into_iter().zip(apps.iter().map(|app| vec![*app])));
+    let mut found = Vec::new();
+    for (folder, apps) in folders {
+        if apps.contains(&AppId::Kimi) {
+            let source = Source {
+                kind,
+                label: label.to_owned(),
+                apps: vec![AppId::Kimi],
+            };
+            found.extend(single_files(&folder, &source));
+        }
+        let source = Source {
+            kind,
+            label: label.to_owned(),
+            apps,
+        };
+        found.extend(in_tree(&folder, &source));
+    }
+    found
+}
+
+/// The other apps also look in the folders inside, but not inside a skill.
+fn in_tree(folder: &Path, source: &Source) -> Vec<Found> {
+    let mut found = Vec::new();
+    let mut folders = vec![(folder.to_owned(), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        for name in names_in(&folder) {
+            let place = folder.join(&name);
+            let is_skipped = name.starts_with('.') || name == "node_modules";
+            if place.join(MAIN_FILE).is_file() {
+                let names = names_of(&place, &name);
+                found.push(Found::new(place, source, names));
+            } else if depth < MAX_DEPTH && !is_skipped && is_real_folder(&place) {
+                folders.push((place, depth + 1));
+            }
+        }
+    }
+    found
+}
+
+/// In Kimi Code, a Markdown file with a header is a skill too.
+fn single_files(folder: &Path, source: &Source) -> Vec<Found> {
+    let mut found = Vec::new();
+    for name in names_in(folder) {
+        let place = folder.join(&name);
+        let stem = name.strip_suffix(".md").filter(|_| name != MAIN_FILE);
+        let Some(stem) = stem.filter(|_| head(&place).starts_with("---")) else {
+            continue;
+        };
+        if !folder.join(stem).join(MAIN_FILE).is_file() {
+            let names = names_from(&place, stem);
+            let mut skill = Found::new(place, source, names);
+            skill.is_command = true;
+            found.push(skill);
         }
     }
     found
@@ -422,16 +506,23 @@ fn command_files(path: &Path) -> Vec<(PathBuf, String)> {
 
 /// The name in the settings of the skill comes first, then the one of the folder.
 fn names_of(place: &Path, folder: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    if let Ok(file) = fs::File::open(place.join(MAIN_FILE)) {
-        let mut head = Vec::new();
-        let _ = file.take(HEAD_LEN).read_to_end(&mut head);
-        names.extend(ares_skills::skill_name(&String::from_utf8_lossy(&head)));
-    }
+    names_from(&place.join(MAIN_FILE), folder)
+}
+
+fn names_from(file: &Path, folder: &str) -> Vec<String> {
+    let mut names = Vec::from_iter(ares_skills::skill_name(&head(file)));
     if names.first().is_none_or(|name| name != folder) {
         names.push(folder.to_owned());
     }
     names
+}
+
+fn head(file: &Path) -> String {
+    let mut head = Vec::new();
+    if let Ok(file) = fs::File::open(file) {
+        let _ = file.take(HEAD_LEN).read_to_end(&mut head);
+    }
+    String::from_utf8_lossy(&head).into_owned()
 }
 
 fn names_in(folder: &Path) -> Vec<String> {
