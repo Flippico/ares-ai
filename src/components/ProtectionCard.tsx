@@ -42,7 +42,12 @@ export function ProtectionCard({ ares, onDetails }: { ares: Ares; onDetails: () 
         </div>
       </div>
       {view.hasSwitch ? (
-        <Switch label="Protection" checked={view.state !== 'off'} onChange={protectAll} />
+        <Switch
+          label="Protection"
+          checked={view.state !== 'off'}
+          disabled={view.isLocked}
+          onChange={protectAll}
+        />
       ) : (
         view.state === 'attention' &&
         !view.isDamaged && (

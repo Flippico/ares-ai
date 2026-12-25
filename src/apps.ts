@@ -13,8 +13,9 @@ const listed = (apps: App[]) => inWords(apps.map(({ name }) => name));
 export type Problem = 'unreadable' | 'approval' | 'repair' | 'hooks' | 'old';
 
 // What keeps an app from being protected, although it was not turned off.
-export function problemOf({ found, error, protection, hooksDisabled }: App): Problem | undefined {
-  if (!found) return undefined;
+export function problemOf({ found, error, protection, hooksDisabled, isPaused }: App): Problem | undefined {
+  // While the license stops everything, nothing here would help.
+  if (!found || isPaused) return undefined;
   if (protection === 'off') return undefined;
   if (protection === 'broken') return error === null ? 'repair' : 'unreadable';
   if (protection === 'too-old') return 'old';
@@ -35,7 +36,7 @@ export const updateText = ({ name, version, oldestVersion }: App) =>
 export const isOnlyInTrusted = ({ limits }: App) => limits.includes('trusted-folders-only');
 
 export const isWorking = (app: App) =>
-  app.found && app.protection === 'on' && problemOf(app) === undefined;
+  app.found && !app.isPaused && app.protection === 'on' && problemOf(app) === undefined;
 export const isOff = (app: App) =>
   app.found && app.protection === 'off' && problemOf(app) === undefined;
 export const isActive = (apps?: App[]) => apps?.some(isWorking) ?? false;

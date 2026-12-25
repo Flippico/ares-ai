@@ -35,6 +35,10 @@ export interface App {
   lastUsed: number | null;
   version: string | null;
   oldestVersion: string | null;
+  // Set by the interface: the license doesn't allow checks now.
+  isPaused?: boolean;
+  // Set by the interface: what the plan leaves out.
+  leftOut?: (keyof Abilities)[];
 }
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
@@ -165,6 +169,90 @@ export interface Approval {
   id: string;
   checksum: string;
 }
+
+export type Decision =
+  | 'allowed'
+  | 'not-checked'
+  | 'ended'
+  | 'suspended'
+  | 'not-started'
+  | 'too-long-offline'
+  | 'no-license'
+  | 'damaged';
+
+export type RefreshProblem = 'offline' | 'server' | 'removed' | 'invalid' | 'this-mac';
+
+export interface License {
+  plan: string;
+  features: string[];
+  // The last group of the key.
+  keyHint: string | null;
+  startsAt: number;
+  endsAt: number | null;
+  checkAgainBefore: number;
+}
+
+export interface Plan {
+  name: string;
+  priceText: string;
+  features: string[];
+  highlighted: boolean;
+}
+
+export interface Account {
+  state: 'unavailable' | 'signed-out' | 'signing-in' | 'key-needed' | 'too-many-macs' | 'signed-in';
+  canSignIn: boolean;
+  signInProblem: 'no-service' | 'not-in-this-version' | null;
+  canEnterKey: boolean;
+  // When this is false, nothing is checked, whatever the apps say.
+  mayRun: boolean;
+  decision: Decision;
+  // Only in the last days before protection stops because Ares AI couldn't connect.
+  connectBefore: number | null;
+  email: string | null;
+  deviceName: string | null;
+  license: License | null;
+  macs: { number: number; name: string }[];
+  lastRefresh: number | null;
+  refreshProblem: RefreshProblem | null;
+  settings: {
+    keyPrompt: 'never' | 'optional' | 'required';
+    paywall: 'off' | 'on-locked-feature' | 'on-start-dismissible' | 'on-start-required';
+    plans: Plan[];
+    text: { title: string | null; description: string | null; button: string | null };
+    canRenew: boolean;
+    canContactSupport: boolean;
+  };
+}
+
+export type KeyResult =
+  | { kind: 'accepted'; account: Account }
+  | { kind: 'replace-needed' | 'refused' | 'too-many' | 'sign-in-needed' };
+
+export type SignOutResult =
+  | { kind: 'signed-out' | 'signed-out-here'; account: Account }
+  | { kind: 'not-reached' };
+
+export interface Startup {
+  atLogin: boolean;
+  asked: boolean;
+}
+
+export const getAccount = () => invoke<Account>('get_account');
+export const startSignIn = () => invoke<Account>('start_sign_in');
+export const cancelSignIn = () => invoke<Account>('cancel_sign_in');
+export const enterLicenseKey = (key: string, replace: boolean) =>
+  invoke<KeyResult>('enter_license_key', { key, replace });
+export const refreshLicense = () => invoke<Account>('refresh_license');
+export const removeMac = (number: number) => invoke<Account>('remove_mac', { number });
+export const setDeviceName = (name: string) => invoke<Account>('set_device_name', { name });
+export const signOut = (evenOffline: boolean) => invoke<SignOutResult>('sign_out', { evenOffline });
+export const copyLicenseKey = () => invoke<null>('copy_license_key');
+export const openRenewPage = () => invoke<null>('open_renew_page');
+export const openSupportPage = () => invoke<null>('open_support_page');
+export const onAccountChanged = (handler: () => void) => listen('account-changed', () => handler());
+export const getStartup = () => invoke<Startup>('get_startup');
+export const setStartup = (atLogin: boolean) => invoke<Startup>('set_startup', { atLogin });
 
 export const listSkills = () => invoke<Skills>('list_skills');
 export const openSkills = () => invoke<null>('open_skills');

@@ -4,6 +4,7 @@ import { isDamaged } from '../damage';
 import { thenFocusHeading } from '../nav';
 import type { Nav, Page } from '../nav';
 import type { Ares } from '../useAres';
+import { LicenseActions } from './LicenseActions';
 import { Notice } from './Notice';
 
 interface Missing {
@@ -14,15 +15,16 @@ interface Missing {
   retry?: () => Promise<boolean>;
   retryLabel?: string;
   isOff?: boolean;
+  isLicense?: boolean;
 }
 
 function noticesOf({ status, apps, alerts, policy, skills, ...ares }: Ares): Missing[] {
   const notices: Missing[] = [];
-  const { state, title, text, action, isListed, isChoice } = ares.protection;
+  const { state, title, text, action, isListed, isChoice, isLocked } = ares.protection;
   // Apps that need the user are items of the list.
   if (status.value && apps.value && (state === 'off' || (state === 'attention' && !isListed))) {
     const retry = action ? () => ares.protectAll(true) : ares.retryApps;
-    const next = isChoice ? { opens: 'apps' as const, openLabel: action } : { retry, retryLabel: action };
+    const next = isLocked ? { isLicense: true } : isChoice ? { opens: 'apps' as const, openLabel: action } : { retry, retryLabel: action };
     notices.push({ text: title, detail: text, isOff: state === 'off', ...next });
   }
   const add = (error: string | undefined, text: string, retry: () => Promise<boolean>, page?: Page) => {
@@ -43,8 +45,9 @@ export function Notices({ ares, nav }: { ares: Ares; nav: Nav }) {
   const notices = noticesOf(ares);
   return (
     <div role="status">
-      {notices.map(({ text, detail, opens, openLabel = 'Details', retry, retryLabel = 'Try again', isOff }) => (
+      {notices.map(({ text, detail, opens, openLabel = 'Details', retry, retryLabel = 'Try again', isOff, isLicense }) => (
         <Notice key={text} title={text} text={detail} isOff={isOff}>
+          {isLicense && <LicenseActions ares={ares} nav={nav} size="s" />}
           {opens && (
             <FlpButton size="s" data-key={`notice:${opens}`} onClick={() => nav.open({ page: opens })}>
               {openLabel}

@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 
+import { hasAccount, isLeftOut } from '../account';
+import type { Feature } from '../account';
 import type { App, Status } from '../api';
-import { hidingNote, isActive, promptNote } from '../apps';
+import { coverage, hidingNote, isActive, promptNote } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
 import type { Ares } from '../useAres';
+import { AccountSettings } from './AccountSettings';
 import { Icon } from './Icon';
 import { DetailPane, ListPane } from './Pane';
 import { LoadProblem, PolicyProblem } from './PolicyProblem';
@@ -15,6 +18,8 @@ import { SkillMode } from './SkillMode';
 import { SkillsProblem } from './SkillsProblem';
 
 const sections = [
+  { id: 'account', title: 'Account', text: '' },
+  { id: 'general', title: 'General', text: 'How Ares AI runs on this Mac.' },
   {
     id: 'prompts',
     title: 'Your prompts',
@@ -45,15 +50,52 @@ function shown<T>({ value, error }: Loaded<T>, problem: ReactNode, content: (val
   return error === undefined ? <DetailLoading /> : problem;
 }
 
-function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares }) {
-  const { status, policy, skills } = ares;
+type SectionId = Exclude<(typeof sections)[number]['id'], 'account'>;
+
+function Content({ id, ares }: { id: SectionId; ares: Ares }) {
+  const { status, policy, skills, account } = ares;
+  const left = (feature: Feature) =>
+    isLeftOut(account.value, feature) && (
+      <p className="muted left-out">Your plan doesn’t include this, so it does nothing right now.</p>
+    );
   const statusProblem = (
     <LoadProblem title="Can’t load your settings" error={status.error ?? ''} onRetry={ares.retryStatus} />
   );
   switch (id) {
+    case 'general':
+      return shown(
+        account.startup,
+        <LoadProblem
+          title="Can’t load this setting"
+          error={account.startup.error ?? ''}
+          onRetry={account.refreshStartup}
+        />,
+        ({ atLogin }) => (
+          <>
+            <SettingRow
+              title="Open Ares AI when you log in"
+              help={
+                isActive(ares.apps.value)
+                  ? 'Your AI tools are checked even when Ares AI is closed.'
+                  : 'When protection is on, your AI tools are checked even when Ares AI is closed.'
+              }
+              checked={atLogin}
+              onChange={account.setAtLogin}
+            />
+            {hasAccount(account.value) ? (
+              <Box title="Your license is renewed only while Ares AI is open">
+                If Ares AI stays closed for more than 30 days, protection stops until you open it again.
+              </Box>
+            ) : (
+              account.value && <p className="muted small kept-note">This version of Ares AI works without a license.</p>
+            )}
+          </>
+        ),
+      );
     case 'prompts':
       return shown(status, statusProblem, ({ blocking }) => (
         <>
+          {left('prompt_blocking')}
           <SettingRow
             title="Block prompts with sensitive data"
             help="When this is off, Ares AI warns you, but the prompt is still sent."
@@ -69,6 +111,7 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
     case 'files':
       return shown(status, statusProblem, ({ masking }) => (
         <>
+          {left('masking')}
           <SettingRow
             title="Hide keys and passwords"
             help="AI sees a placeholder and not the value."
@@ -84,6 +127,7 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
     case 'skills':
       return shown(skills, <SkillsProblem ares={ares} />, (value) => (
         <>
+          {left('skill_scanner')}
           <SettingRow
             title="Check skills when they start"
             help="When this is off, skills start without a check. You still see what was found."
@@ -96,6 +140,7 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
     case 'rules':
       return shown(policy, <PolicyProblem ares={ares} />, ({ enabled }) => (
         <>
+          {left('permits')}
           <SettingRow
             title="Use my rules"
             help="When this is off, nothing is asked about or blocked by your rules."
@@ -114,6 +159,7 @@ function Content({ id, ares }: { id: (typeof sections)[number]['id']; ares: Ares
 function leadOf({ id, text }: (typeof sections)[number], status?: Status, apps?: App[]) {
   if (id !== 'prompts' && id !== 'files') return text;
   if (!isActive(apps)) return `When protection is on, Ares AI checks ${text}`;
+  if (coverage(apps ?? [], id === 'files' ? 'hideOutput' : 'checkPrompts') === 'none') return 'Not checked right now.';
   return id === 'files' && !status?.masking
     ? `When this is on, Ares AI checks ${text}`
     : `Ares AI checks ${text}`;
@@ -128,15 +174,22 @@ interface Props {
 
 export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
   const { place, open, select, home } = nav;
-  const chosen = sections.find(({ id }) => id === place.item);
-  const section = chosen ?? (isNarrow ? undefined : sections[0]);
+  const visible = sections.filter(({ id }) => id !== 'account' || hasAccount(ares.account.value));
+  const chosen = visible.find(({ id }) => id === place.item);
+  const section = chosen ?? (isNarrow ? undefined : visible[0]);
   const detail = section && (
     <DetailPane key={section.id} label={section.title}>
-      <h2 className="detail-title" data-heading="item" tabIndex={-1}>
-        {section.title}
-      </h2>
-      <p className="muted lead">{leadOf(section, ares.status.value, ares.apps.value)}</p>
-      <Content id={section.id} ares={ares} />
+      {section.id === 'account' ? (
+        <AccountSettings ares={ares} nav={nav} />
+      ) : (
+        <>
+          <h2 className="detail-title" data-heading="item" tabIndex={-1}>
+            {section.title}
+          </h2>
+          <p className="muted lead">{leadOf(section, ares.status.value, ares.apps.value)}</p>
+          <Content id={section.id} ares={ares} />
+        </>
+      )}
     </DetailPane>
   );
   if (isNarrow && detail) return detail;
@@ -146,7 +199,7 @@ export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
       <ListPane nav={nav} title="Settings" isNarrow={isNarrow} hasTitle backLabel={backLabel}>
         {isNarrow && <ProtectionCard ares={ares} onDetails={home} />}
         <ul className="setting-links" role="list" aria-label="Settings">
-          {sections.map(({ id, title }) => (
+          {visible.map(({ id, title }) => (
             <li key={id}>
               <button
                 type="button"

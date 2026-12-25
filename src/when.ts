@@ -27,6 +27,10 @@ export function longTime(at: number) {
   return `${date} at ${clock.format(at)}`;
 }
 
+// "Dec 23, 2026" and "Dec 23".
+export const mediumDate = (at: number) => dayAndYear.format(at);
+export const shortDate = (at: number) => day.format(at);
+
 // "Dec 23, 2026 at 9:30 AM".
 export const dateAndTime = (at: number) => `${dayAndYear.format(at)} at ${clock.format(at)}`;
 

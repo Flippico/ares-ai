@@ -9,10 +9,11 @@ interface Props {
   children?: ReactNode;
   label?: string;
   describedBy?: string;
+  disabled?: boolean;
 }
 
 // Shows the new value while it is being saved, and goes back when that fails.
-export function Switch({ checked, onChange, children, label, describedBy }: Props) {
+export function Switch({ checked, onChange, children, label, describedBy, disabled = false }: Props) {
   const [pending, setPending] = useState<boolean>();
 
   const change = async (control: { checked: boolean }, next: boolean) => {
@@ -25,6 +26,7 @@ export function Switch({ checked, onChange, children, label, describedBy }: Prop
   return (
     <FlpSwitch
       checked={pending ?? checked}
+      disabled={disabled}
       aria-label={label}
       aria-describedby={describedBy}
       onFlpChange={(event) => {

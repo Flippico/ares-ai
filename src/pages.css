@@ -214,6 +214,15 @@ h3 + div > .list-note {
   margin-top: 0.125rem;
 }
 
+.setting-row + .setting-row {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.setting-row > flp-button {
+  flex: none;
+}
+
 .setting-row flp-switch {
   flex: none;
   margin-right: -0.375rem;
@@ -227,7 +236,7 @@ h3 + div > .list-note {
   margin-top: 1.5rem;
 }
 
-[data-narrow='true'] :is(.setting-row, .setting-row + .quiet-box, .setting-row + .detail-section) {
+[data-narrow='true'] :is(.setting-row:not(.setting-row + .setting-row), .setting-row + .quiet-box, .setting-row + .detail-section) {
   margin-top: 1rem;
 }
 
@@ -397,6 +406,112 @@ h3 + div > .list-note {
 .first-apps p {
   margin-left: 1.5rem;
   line-height: 1.25;
+}
+
+/* Account */
+.account-state {
+  width: fit-content;
+  margin-bottom: 0.625rem;
+}
+
+.fact-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.fact-action flp-button {
+  margin-block: -0.25rem;
+}
+
+.connect-problem {
+  flex-basis: 100%;
+}
+
+.connect-problem:empty {
+  display: none;
+}
+
+.left-out {
+  margin-top: 1rem;
+}
+
+.paywall > .plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.plans > li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--flp-color-border-default);
+  border-radius: 0.625rem;
+}
+
+.plans > li[data-highlighted='true'] {
+  border-color: var(--beam-color);
+}
+
+.plans h2 {
+  font-size: 0.9375rem;
+}
+
+.plans ul {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.plans ul > li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+[data-narrow='true'] .paywall > .plans {
+  margin-top: 1rem;
+}
+
+.first-box,
+.key-field {
+  display: block;
+  margin-top: 1.5rem;
+}
+
+.first-startup {
+  margin-top: 1rem;
+}
+
+.first-startup p {
+  margin-left: 1.5rem;
+  line-height: 1.25;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.waiting + .first-action {
+  margin-top: 1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting > .icon {
+    animation: turn 1.2s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
 }
 
 /* The first start */

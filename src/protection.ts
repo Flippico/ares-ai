@@ -1,7 +1,9 @@
 import { inWords, isOff, isWorking, problemOf, problemText } from './apps';
-import type { App, AppId, Status } from './api';
+import { describeLicense } from './account';
+import type { Account, App, AppId, Status } from './api';
 import { describeDamage, isDamaged } from './damage';
 import type { Loaded } from './loaded';
+import { mediumDate, shortDate } from './when';
 
 export type ProtectionState = 'loading' | 'protected' | 'attention' | 'off';
 
@@ -23,22 +25,38 @@ export interface ProtectionView {
   action?: string;
   // The action leads to the AI tools, because the user has to choose.
   isChoice?: boolean;
+  // The license is the reason, so the switch can't change it.
+  isLocked?: boolean;
+  // For the toolbar.
+  shortLabel?: string;
 }
 
 export function describeProtection(
   { value: status, error }: Loaded<Status>,
   { value: apps, error: appsError }: Loaded<App[]>,
   last: AppId[],
+  { value: account, error: accountError }: Loaded<Account>,
 ): ProtectionView {
   if (isDamaged(error)) {
     const { title, text } = describeDamage(error, 'settings');
     return { state: 'attention', label: 'Can’t read settings', title, text, isDamaged: true };
   }
-  const failure = error ?? appsError;
+  const failure = error ?? appsError ?? accountError;
   if (failure !== undefined) {
     return { state: 'attention', label: 'Unknown', title: 'Can’t tell if protection is on', text: failure };
   }
-  if (!status || !apps) return { state: 'loading', label: 'Checking', title: 'Checking protection' };
+  if (!status || !apps || !account) return { state: 'loading', label: 'Checking', title: 'Checking protection' };
+
+  if (!account.mayRun) {
+    return {
+      state: 'off',
+      ...describeLicense(account),
+      note: 'Your AI tools keep working. Your rules, approvals and history are kept.',
+      hasSwitch: true,
+      isLocked: true,
+      shortLabel: 'Protection is off',
+    };
+  }
 
   const found = apps.filter((app) => app.found);
   const [only] = found;
@@ -79,6 +97,18 @@ export function describeProtection(
   }
 
   const working = found.filter(isWorking).length;
+  // It concerns all apps, so it comes before a problem with one of them.
+  if (account.connectBefore !== null && working > 0) {
+    const label = `On until ${mediumDate(account.connectBefore)}`;
+    return {
+      state: 'attention',
+      label,
+      shortLabel: `On until ${shortDate(account.connectBefore)}`,
+      title: `Protection is ${label.replace('On', 'on')}`,
+      isListed: true,
+      hasSwitch: true,
+    };
+  }
   const some = `On for ${working} of ${found.length} tools`;
   const troubled = found.find((app) => problemOf(app) !== undefined);
   const problem = troubled && problemOf(troubled);

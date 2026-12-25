@@ -6,6 +6,7 @@ import type { Nav } from '../nav';
 import type { OverviewRow } from '../overview';
 import type { Ares } from '../useAres';
 import { Icon, Mark } from './Icon';
+import { LicenseActions } from './LicenseActions';
 
 interface Props {
   ares: Ares;
@@ -84,9 +85,10 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
     </>
   );
 
+  const isStacked = Boolean(view.isChoice || view.isLocked);
   const history = (
     <FlpButton
-      variant={view.isChoice ? 'text' : undefined}
+      variant={isStacked ? 'ghost' : 'default'}
       data-key="history"
       onClick={() => nav.open({ page: 'activity', history: true })}
     >
@@ -98,7 +100,7 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
     <section className="overview" data-protected={isProtected}>
       <div className="pane overview-body">
         <div className="drag-strip" data-tauri-drag-region />
-        <header className="overview-head" data-choice={view.isChoice}>
+        <header className="overview-head" data-choice={isStacked}>
           <div className="grow">
             <h1 data-heading="page" tabIndex={-1}>
               {isProtected ? 'Nothing needs you' : view.title}
@@ -110,7 +112,12 @@ export function Overview({ ares, nav, isNarrow, sees, uses }: Props) {
             </p>
             {!isProtected && view.note && <p className="muted">{view.note}</p>}
           </div>
-          {view.isChoice ? (
+          {view.isLocked ? (
+            <div className="overview-actions">
+              <LicenseActions ares={ares} nav={nav} />
+              {history}
+            </div>
+          ) : view.isChoice ? (
             <div className="overview-actions">
               <FlpButton
                 variant="primary"

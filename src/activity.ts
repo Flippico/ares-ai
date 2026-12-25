@@ -1,9 +1,10 @@
 import { alertText } from './alertText';
 import type { IconName } from './alertText';
-import type { Alert, App, AppId, Skills, SkillSummary } from './api';
-import { canStop, namesOf, problemOf, problemText } from './apps';
+import type { Account, Alert, App, AppId, Skills, SkillSummary } from './api';
+import { canStop, isActive, namesOf, problemOf, problemText } from './apps';
 import { isOnlyRepair } from './protection';
 import { isHeld, isSerious, needsLook, skillIcon, visible } from './skills';
+import { mediumDate } from './when';
 
 export interface Item {
   id: string;
@@ -16,6 +17,8 @@ export interface Item {
   skill?: SkillSummary;
   // An app that isn't protected, although it was not turned off.
   app?: App;
+  // When protection stops because Ares AI couldn't connect.
+  connectBefore?: number;
   // The apps it is about, for the filter.
   apps: AppId[];
 }
@@ -71,7 +74,22 @@ function appItems(apps: App[]): Item[] {
   });
 }
 
-export function activityOf(alerts: Alert[], skills: Skills | undefined, apps: App[] = []) {
+function connectItems(apps: App[], account?: Account): Item[] {
+  const connectBefore = account?.connectBefore;
+  if (!connectBefore || !isActive(apps)) return [];
+  return [
+    {
+      id: 'connect',
+      icon: 'warning',
+      title: 'Ares AI needs to connect',
+      detail: `By ${mediumDate(connectBefore)}, or protection stops`,
+      connectBefore,
+      apps: apps.map(({ id }) => id),
+    },
+  ];
+}
+
+export function activityOf(alerts: Alert[], skills?: Skills, apps: App[] = [], account?: Account) {
   const nameOf = namesOf(apps);
   const looks = skills?.skills.filter(needsLook) ?? [];
   const names = new Map<string, number>();
@@ -106,5 +124,5 @@ export function activityOf(alerts: Alert[], skills: Skills | undefined, apps: Ap
     });
   }
   const newestFirst = (a: Item, b: Item) => (b.at ?? 0) - (a.at ?? 0) || rank(a) - rank(b) || a.title.localeCompare(b.title);
-  return { needs: [...appItems(apps), ...needs.sort(newestFirst)], history: history.sort(newestFirst) };
+  return { needs: [...connectItems(apps, account), ...appItems(apps), ...needs.sort(newestFirst)], history: history.sort(newestFirst) };
 }

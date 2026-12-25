@@ -1,6 +1,6 @@
 import { FlpBadge } from '@flippico/design-system/badge';
 import { FlpButton } from '@flippico/design-system/button';
-import type { ReactNode } from 'react';
+import { useState } from 'react';
 
 import type { Item } from '../activity';
 import { explain, nextTime, stepsFor, tokenLinks } from '../advice';
@@ -11,26 +11,16 @@ import { skillReasonText } from '../rules';
 import { count, sourceTitle, visible } from '../skills';
 import { entryFor, targetOf } from '../targets';
 import type { Ares } from '../useAres';
-import { longTime } from '../when';
+import { dateAndTime, longTime, mediumDate } from '../when';
 import { AppProblem } from './AppProblem';
 import { ChoiceControl } from './ChoiceControl';
+import { Facts } from './Facts';
+import type { Fact } from './Facts';
 import { Icon } from './Icon';
-
-function Facts({ facts }: { facts: [string, ReactNode][] }) {
-  return (
-    <dl className="facts">
-      {facts.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+import { ConnectButton } from './LicenseActions';
 
 function factsOf({ findings, source, project, at }: Alert, app: string) {
-  const facts: [string, ReactNode][] = [];
+  const facts: Fact[] = [];
   if (findings.length > 0) {
     facts.push([
       'Found',
@@ -143,7 +133,7 @@ function SkillBody({ item, nav }: { item: Item; nav: Nav }) {
   const { skill, at } = item;
   if (!skill) return null;
   const isBlocked = item.title.endsWith('is blocked');
-  const facts: [string, ReactNode][] = [
+  const facts: Fact[] = [
     ['Skill', <bdi>{visible(skill.name)}</bdi>],
     ['From', <bdi>{sourceTitle(skill.source)}</bdi>],
   ];
@@ -184,6 +174,35 @@ function SkillBody({ item, nav }: { item: Item; nav: Nav }) {
   );
 }
 
+function ConnectBody({ before, ares }: { before: number; ares: Ares }) {
+  const [problem, setProblem] = useState('');
+  const lastRefresh = ares.account.value?.lastRefresh;
+  const facts: Fact[] = [['Protection stops', mediumDate(before)]];
+  if (lastRefresh) facts.unshift(['Last contact', dateAndTime(lastRefresh)]);
+  return (
+    <>
+      <p className="muted lead">
+        Ares AI needs to connect by {mediumDate(before)}, or protection stops. Ares AI checks your
+        license when it connects.
+      </p>
+      <Facts facts={facts} />
+      <section className="detail-section">
+        <h3>What to do</h3>
+        <ol className="steps">
+          <li>Connect this Mac to the internet.</li>
+          <li>Keep Ares AI open until it has connected.</li>
+        </ol>
+        <div className="step-actions">
+          <ConnectButton ares={ares} label="Connect now" onProblem={setProblem} />
+          <p className="muted small connect-problem" role="status">
+            {problem}
+          </p>
+        </div>
+      </section>
+    </>
+  );
+}
+
 export function ItemDetail(props: Props) {
   const { item, needsUser, ares } = props;
   const problem = item.app && problemOf(item.app);
@@ -201,7 +220,9 @@ export function ItemDetail(props: Props) {
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         <bdi>{item.title}</bdi>
       </h2>
-      {item.alert ? (
+      {item.connectBefore ? (
+        <ConnectBody before={item.connectBefore} ares={ares} />
+      ) : item.alert ? (
         <AlertBody {...props} alert={item.alert} />
       ) : (
         <SkillBody item={item} nav={props.nav} />

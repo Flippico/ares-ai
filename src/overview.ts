@@ -61,7 +61,8 @@ function skillRule({ enabled, mode, quiet }: Skills, apps: App[]): [string, stri
     : ['New and changed ones ask you first', 'New and changed ones ask'];
 }
 
-function groupRule(policy: Policy, group: GroupId, entries: Entry[]): [string, string] {
+function groupRule(policy: Policy, group: GroupId, entries: Entry[], apps: App[]): [string, string] {
+  if (coverage(apps, 'followRules') === 'none') return ['Not checked', 'Not checked'];
   if (!policy.enabled) return ['Your rules are off', 'Your rules are off'];
   const own = entries.filter((entry) => entry.group === group && entry.hasRule);
   const news = own.find(({ target }) => target.kind === 'new-server')?.choice;
@@ -121,7 +122,7 @@ export function overviewRows({ status, policy, skills, alerts, apps }: Data) {
     };
   };
   const group = (id: GroupId, title: string, opens: Place['page'], matches: (alert: Alert) => boolean) =>
-    row(id, title, groupRule(policy, id, entries), { page: opens }, (each) => isDenied(each) && matches(each));
+    row(id, title, groupRule(policy, id, entries, apps), { page: opens }, (each) => isDenied(each) && matches(each));
 
   const sees = [
     row('prompts', 'Your prompts', promptRule(status, apps), { page: 'settings', item: 'prompts' }, (each) =>

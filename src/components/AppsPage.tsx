@@ -21,7 +21,7 @@ const answers = {
   no: { label: 'Not possible', icon: 'none' },
 } as const satisfies Record<Ability, { label: string; icon: string }>;
 
-function WhatWorks({ id: app, name, can }: App) {
+function WhatWorks({ id: app, name, can, leftOut }: App) {
   return (
     <section className="detail-section">
       <h3>What works in {name}</h3>
@@ -35,7 +35,13 @@ function WhatWorks({ id: app, name, can }: App) {
               <div className="grow">
                 {title}
                 {answer !== 'yes' && (
-                  <p className="muted small">{answer === 'partly' ? (partly?.[app] ?? 'Not in every case.') : no(name)}</p>
+                  <p className="muted small">
+                    {leftOut?.includes(id)
+                      ? 'Your plan doesn’t include this.'
+                      : answer === 'partly'
+                        ? (partly?.[app] ?? 'Not in every case.')
+                        : no(name)}
+                  </p>
                 )}
               </div>
               <span className="row-choice">{label}</span>
@@ -70,7 +76,8 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
       </article>
     );
   }
-  const isOn = app.protection === 'on';
+  const { isPaused = false } = app;
+  const isOn = app.protection === 'on' && !isPaused;
   const isOld = !isOn && isTooOld(app);
   const used = app.lastUsed === null ? '' : ` Used ${longTimeInText(app.lastUsed)}.`;
   const more = isOnlyInTrusted(app) ? ` Only in folders that you trust in ${name}.` : used;
@@ -78,7 +85,7 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
     <article className="rule-detail">
       <div className="title-row">
         {title}
-        {!isOld && (
+        {!isOld && !isPaused && (
           <Switch
             label={`Protect ${name}`}
             checked={isOn}
@@ -91,9 +98,11 @@ function Detail({ app, ares }: { app: App; ares: Ares }) {
         <WhatWorks {...app} />
       ) : (
         <p className="muted kept-note">
-          {isOld
-            ? `${updateText(app)} Update it to protect it here.`
-            : 'Your rules and approvals are kept. They count again when you turn it on.'}
+          {isPaused
+            ? 'Protection is off for all AI tools because of your license. Your rules and approvals are kept.'
+            : isOld
+              ? `${updateText(app)} Update it to protect it here.`
+              : 'Your rules and approvals are kept. They count again when you turn it on.'}
         </p>
       )}
     </article>
@@ -104,8 +113,13 @@ function stateOf(app: App) {
   const problem = problemOf(app);
   if (problem) return { icon: 'warning', text: problemText(app, problem).short } as const;
   if (!app.found) return { icon: 'none', text: 'Not found on this Mac' } as const;
-  return app.protection === 'on'
-    ? ({ icon: 'check', text: isOnlyInTrusted(app) ? 'Protected in trusted folders' : 'Protected' } as const)
+  const limited = isOnlyInTrusted(app)
+    ? 'Protected in trusted folders'
+    : app.can.hideOutput === 'yes'
+      ? 'Protected'
+      : 'Protected, with limits';
+  return app.protection === 'on' && !app.isPaused
+    ? ({ icon: 'check', text: limited } as const)
     : ({ icon: 'off', text: 'Off' } as const);
 }
 

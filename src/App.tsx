@@ -1,8 +1,10 @@
 import { FlpAlert } from '@flippico/design-system/alert';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { gateOf } from './account';
 import { activityOf } from './activity';
+import { AccountGate } from './components/AccountGate';
 import { AppsPage } from './components/AppsPage';
 import { ActivityPage } from './components/ActivityPage';
 import { CheckText } from './components/CheckText';
@@ -10,6 +12,8 @@ import { Overview } from './components/Overview';
 import { Damaged } from './components/Damaged';
 import { FirstStart } from './components/FirstStart';
 import { PagePane } from './components/Pane';
+import { LicenseKey } from './components/LicenseKey';
+import { Paywall } from './components/Paywall';
 import { RulesPage } from './components/RulesPage';
 import { SettingsPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
@@ -23,6 +27,8 @@ import { problemOf } from './apps';
 import { needsLook } from './skills';
 import { useAres } from './useAres';
 import { useFirstStart } from './useFirstStart';
+
+const SHOWN_FOR = 8000;
 
 export function App() {
   const ares = useAres();
@@ -38,9 +44,20 @@ export function App() {
   const policy = ares.policy.value;
   const skills = ares.skills.value;
   const apps = ares.apps.value;
+  const { value: account, isEnteringKey, enterKeyScreen, dismissed, dismiss } = ares.account;
+  const gate = gateOf(account);
+  const isDeciding = first.isDeciding || (!account && ares.account.error === undefined);
+  // Without a license the first start would promise a protection that doesn't run.
+  const step = account?.mayRun === false ? undefined : first.step;
+  const { success, dismissSuccess } = ares;
+  useEffect(() => {
+    if (!success) return undefined;
+    const later = setTimeout(dismissSuccess, SHOWN_FOR);
+    return () => clearTimeout(later);
+  }, [success]);
   const { needs, history } = useMemo(
-    () => activityOf(alerts ?? [], skills, apps),
-    [alerts, skills, apps],
+    () => activityOf(alerts ?? [], skills, apps, account),
+    [alerts, skills, apps, account],
   );
 
   // Until everything is known, it can't be said that nothing needs the user.
@@ -76,9 +93,34 @@ export function App() {
     if (wasInside.current && document.activeElement === document.body) focusHeading();
   }, [screen]);
 
+  const paywall = account?.settings.paywall;
+  const isOffered =
+    (paywall === 'on-start-dismissible' && !dismissed.includes('start')) || paywall === 'on-start-required';
+  const isWithoutLicense = account?.decision === 'no-license' || account?.decision === 'ended';
+  const showsPlans = place.item === 'plans' && account !== undefined;
+  const showsOffer =
+    showsPlans ||
+    (isOffered && isWithoutLicense && account.settings.plans.length > 0 && !place.history && !isChosen);
+
   const pageOf = (): ReactNode => {
     const list = { ares, nav, isNarrow, backLabel };
     const page = { label: pageTitles[place.page], isNarrow, backLabel, onBack: nav.back };
+    if (place.page === 'activity' && showsOffer) {
+      const close = () => {
+        if (showsPlans) nav.back();
+        else dismiss('start');
+      };
+      return (
+        <PagePane {...page} label="Plans">
+          <Paywall
+            ares={ares}
+            title="Choose a plan"
+            text="Ares AI needs a license to check your AI tools. Nothing is checked right now."
+            onClose={showsPlans || paywall === 'on-start-dismissible' ? close : undefined}
+          />
+        </PagePane>
+      );
+    }
     const { error } = ares.status;
     if (isDamaged(error) && (place.page === 'activity' || place.page === 'settings')) {
       return (
@@ -120,7 +162,7 @@ export function App() {
     <div
       className="app"
       data-narrow={isNarrow}
-      data-first={first.step !== undefined || first.isDeciding}
+      data-first={isEnteringKey || gate !== undefined || step !== undefined || isDeciding}
       onClickCapture={({ target }) => {
         // WebKit doesn't focus a button that is clicked, so there would be no place to return to.
         const button = target instanceof Element && target.closest<HTMLElement>('button[data-key]');
@@ -149,9 +191,25 @@ export function App() {
           </FlpAlert>
         </div>
       )}
-      {first.step ? (
+      {!ares.failure && success && (
+        <div className="failure">
+          <FlpAlert open size="s" variant="success" heading={success} />
+        </div>
+      )}
+      {isEnteringKey ? (
+        <LicenseKey
+          ares={ares}
+          onBack={() => enterKeyScreen(false)}
+          onDone={() => {
+            enterKeyScreen(false);
+            nav.home();
+          }}
+        />
+      ) : gate ? (
+        <AccountGate gate={gate} ares={ares} />
+      ) : step ? (
         <FirstStart
-          step={first.step}
+          step={step}
           ares={ares}
           onChoose={first.choose}
           onNext={first.next}
@@ -165,7 +223,7 @@ export function App() {
             nav.home();
           }}
         />
-      ) : first.isDeciding ? null : (
+      ) : isDeciding ? null : (
         <>
           {isNarrow ? (
             <Toolbar ares={ares} nav={nav} backLabel={previous ? titleOf(previous) : ''} isOverview={isOverview} {...counts} />

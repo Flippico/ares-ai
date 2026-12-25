@@ -1,10 +1,11 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 
+import { isLeftOut } from '../account';
 import { coverage, isActive, skillNote } from '../apps';
 import { isDamaged } from '../damage';
 import { cancelAll, reducedMotion, sweep } from '../motion';
-import { thenFocusHeading } from '../nav';
+import { focusHeading, thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
 import { count, groupSkills, needsLook, worstFirst } from '../skills';
 import { entriesOf, inOrder } from '../targets';
@@ -12,6 +13,7 @@ import type { Ares } from '../useAres';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { Notice } from './Notice';
+import { Paywall } from './Paywall';
 import { DetailPane, EmptyPage, ListPane, NoMatches, PagePane } from './Pane';
 import { RuleDetail } from './RuleDetail';
 import { DetailLoading, ListLoading } from './RulesLoading';
@@ -30,7 +32,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   const { place, search, select, open, back } = nav;
   const { showSkills, scanning } = ares;
   const { value, error } = ares.skills;
-  const { protection } = ares;
+  const { protection, account } = ares;
   const apps = ares.apps.value ?? [];
   const policy = ares.policy.value;
   const beam = useRef<HTMLSpanElement>(null);
@@ -64,6 +66,29 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   }, [toPick, select]);
 
   const page = { isNarrow, backLabel, onBack: back };
+  const isNotIncluded = isLeftOut(account.value, 'skill_scanner');
+  const offer = account.value?.settings;
+  if (
+    isNotIncluded &&
+    offer?.paywall === 'on-locked-feature' &&
+    offer.plans.length > 0 &&
+    !account.dismissed.includes('skills')
+  ) {
+    return (
+      <PagePane {...page} label="Skills">
+        <Paywall
+          ares={ares}
+          title="Your plan doesn’t include skill checks"
+          text="Ares AI looks inside your skills and checks new or changed ones before they start."
+          note="Your other checks keep running."
+          onClose={() => {
+            account.dismiss('skills');
+            setTimeout(focusHeading);
+          }}
+        />
+      </PagePane>
+    );
+  }
   if (error !== undefined && !value) {
     if (isDamaged(error)) {
       return (
@@ -158,6 +183,9 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
             <span />
           </span>
           <div role="status">
+            {isNotIncluded && (
+              <Notice title="Skill checks aren’t in your plan" text="Skills start without a check." />
+            )}
             {value && !value.enabled && (
               <Notice isOff title="Skill checks are off" text="Skills start without a check.">
                 <FlpButton size="s" onClick={() => thenFocusHeading(ares.setSkillChecks(true))}>

@@ -1,36 +1,17 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { FlpCheckbox } from '@flippico/design-system/checkbox';
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 
+import { hasAccount } from '../account';
 import type { IconName } from '../alertText';
 import type { App, AppId, SkillSummary } from '../api';
 import { approvalCommand, inWords, isActive, isTooOld, updateText } from '../apps';
-import { focusHeading } from '../nav';
 import { approvalsFor, bulkApproval, count, formatNumber, isSerious, needsLook } from '../skills';
 import type { Ares } from '../useAres';
 import type { FirstStep } from '../useFirstStart';
 import { Confirm } from './Confirm';
-import { Icon, Mark } from './Icon';
-
-function Frame({ title, text, children }: { title: string; text?: ReactNode; children: ReactNode }) {
-  useEffect(focusHeading, [title]);
-  return (
-    <main className="first-start">
-      <div className="first-drag" data-tauri-drag-region />
-      <div className="first-content">
-        <div className="first-mark" aria-hidden="true">
-          <Mark size={56} />
-        </div>
-        <h1 data-heading="page" tabIndex={-1}>
-          {title}
-        </h1>
-        {text}
-        {children}
-      </div>
-    </main>
-  );
-}
+import { Frame } from './Frame';
+import { Icon } from './Icon';
 
 // True for every AI tool, also for one that can't ask or doesn't say when a skill starts.
 const features: { icon: 'lock' | 'shield' | 'cross'; title: string; text: string }[] = [
@@ -124,7 +105,15 @@ function Welcome({ ares, onNext, onSkip }: StepProps) {
 function ChooseApps({ ares, onNext, onSkip }: StepProps) {
   const found = ares.apps.value?.filter((app) => app.found) ?? [];
   const [left, setLeft] = useState<AppId[]>([]);
+  const [atLogin, setAtLogin] = useState(false);
+  const { startup, setAtLogin: saveAtLogin, value: account } = ares.account;
   const chosen = found.filter((app) => !isTooOld(app) && !left.includes(app.id)).map(({ id }) => id);
+  const start = async () => {
+    if (!(await ares.protect(chosen, true))) return;
+    // When this fails, the app says so, and Settings has it too.
+    if (atLogin) await saveAtLogin(true);
+    onNext();
+  };
   const noteOf = (app: App) => {
     if (isTooOld(app)) return `${updateText(app)} Update it to protect it.`;
     const command = approvalCommand[app.id];
@@ -162,12 +151,30 @@ function ChooseApps({ ares, onNext, onSkip }: StepProps) {
           );
         })}
       </ul>
+      {startup.value && !startup.value.atLogin && (
+        <div className="first-startup">
+          <FlpCheckbox
+            checked={atLogin}
+            aria-describedby="startup-note"
+            onFlpChange={(event) =>
+              setAtLogin((event.target as HTMLElement & { checked: boolean }).checked)
+            }
+          >
+            Open Ares AI when you log in
+          </FlpCheckbox>
+          <p className="muted small" id="startup-note">
+            {hasAccount(account)
+              ? 'Ares AI renews your license only while it is open.'
+              : 'Your AI tools are checked even when Ares AI is closed.'}
+          </p>
+        </div>
+      )}
       <div className="first-action first-actions">
         <FlpButton
           size="l"
           variant="primary"
           disabled={chosen.length === 0}
-          onClick={() => void ares.protect(chosen, true).then((saved) => saved && onNext())}
+          onClick={() => void start()}
         >
           {chosen.length === 0 ? 'Protect' : `Protect ${count(chosen.length, 'tool', 'tools')}`}
         </FlpButton>

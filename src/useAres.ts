@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import * as api from './api';
 import type { Alert, App, AppId, Approval, Choice, SkillMode, Status, Target } from './api';
+import { withLicense } from './account';
 import { isActive, isOff, isWorking, namesOf, problemOf } from './apps';
 import { isDamaged } from './damage';
 import { announcement } from './describe';
@@ -10,6 +11,7 @@ import { lastProtected, rememberProtected } from './lastProtected';
 import type { Loaded } from './loaded';
 import { describeProtection, isOnlyRepair } from './protection';
 import { count } from './skills';
+import { useAccount } from './useAccount';
 import { useSkills } from './useSkills';
 import { useStore } from './useStore';
 
@@ -19,11 +21,18 @@ export function useAres() {
   const [alerts, setAlerts] = useState<Loaded<Alert[]>>({});
   const [tokenPages, setTokenPages] = useState<string[]>([]);
   const [failure, setFailure] = useState('');
+  const [success, setSuccess] = useState('');
   const [news, setNews] = useState({ id: '', text: '' });
   const announce = useCallback((text: string, id = `${Date.now()}`) => setNews({ id, text }), []);
 
   const { data: policy, refresh: refreshPolicy, change: changePolicy } = useStore(api.getPolicy);
-  const { data: apps, refresh: refreshApps, change: changeApps } = useStore(api.listApps);
+  const { data: listed, refresh: refreshApps, change: changeApps } = useStore(api.listApps);
+  const account = useAccount(announce, setFailure);
+  const { refresh: refreshAccount, refreshStartup } = account;
+  const apps = useMemo(
+    () => ({ ...listed, value: listed.value && withLicense(listed.value, account.value) }),
+    [listed, account.value],
+  );
   const names = useRef(namesOf());
   names.current = namesOf(apps.value);
   const skillStore = useSkills(announce, setFailure);
@@ -52,6 +61,8 @@ export function useAres() {
       void refreshPolicy();
       void refreshSkills();
       void refreshApps();
+      void refreshAccount();
+      void refreshStartup();
     };
     const stopAlerts = api
       .onAlert((alert) => {
@@ -65,7 +76,12 @@ export function useAres() {
         if (mounted) void refreshSkills();
       })
       .catch(() => () => {});
-    const listening = Promise.all([stopAlerts, stopSkills]);
+    const stopAccount = api
+      .onAccountChanged(() => {
+        if (mounted) void refreshAccount();
+      })
+      .catch(() => () => {});
+    const listening = Promise.all([stopAlerts, stopSkills, stopAccount]);
     void listening.then(update);
     api.tokenPages().then(
       (kinds) => mounted && setTokenPages(kinds),
@@ -78,7 +94,7 @@ export function useAres() {
       void listening.then((stops) => stops.forEach((unlisten) => unlisten()));
       window.removeEventListener('focus', update);
     };
-  }, [announce, refresh, refreshApps, refreshPolicy, refreshSkills]);
+  }, [announce, refresh, refreshAccount, refreshApps, refreshPolicy, refreshSkills, refreshStartup]);
 
   const run = async (action: () => Promise<void>) => {
     if (running.current) return false;
@@ -165,6 +181,13 @@ export function useAres() {
     // The switch stays on when at least one app is protected.
     return isDone || (on && isActive(next));
   };
+  // Like turning it off, but nothing is remembered.
+  const removeAll = async () => {
+    const isDone = await protectAll(false);
+    rememberProtected([]);
+    if (isDone) setSuccess('Ares AI was removed from your AI tools.');
+    return isDone;
+  };
 
   // Resolves to the error, or to '', so that it can be shown where the choice was made.
   const choose = useCallback(
@@ -192,10 +215,13 @@ export function useAres() {
     news,
     announce,
     dismissFailure: () => setFailure(''),
+    success,
+    dismissSuccess: () => setSuccess(''),
+    account,
     apps,
-    protection: describeProtection(status, apps, lastProtected()),
+    protection: describeProtection(status, apps, lastProtected(), account),
     retryStatus: () =>
-      orStillFailing(Promise.all([refresh(), refreshApps()]).then((results) => results.every(Boolean))),
+      orStillFailing(Promise.all([refresh(), refreshApps(), refreshAccount()]).then((results) => results.every(Boolean))),
     retryApps: () => orStillFailing(refreshApps()),
     // Says so when nothing has changed, because then nothing on the screen does.
     checkApp: async ({ id, name }: App) => {
@@ -211,6 +237,7 @@ export function useAres() {
     reset,
     protect,
     protectAll,
+    removeAll,
     showAppSettings: (id: AppId) => run(async () => void (await api.showAppSettings(id))),
     setBlocking: (on: boolean) => run(async () => setStatus({ value: await api.setBlocking(on) })),
     setMasking: (on: boolean) => run(async () => setStatus({ value: await api.setMasking(on) })),
