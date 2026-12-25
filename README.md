@@ -25,6 +25,7 @@ Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 - **Rules** keep your choices for tools and skills.
 - **Skills** keep your approvals, and for each skill the file names, checksums and findings, but no text from it.
 - **Usage** keeps which tools, programs, services and skills your coding tools used, how often and when. No arguments and no paths, and at most 200 names of each type.
+- **Protection** keeps whether protection was on and when a notification last asked to connect.
 
 If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
 
@@ -55,6 +56,12 @@ Ares AI can also protect the tools below. You turn protection on for each one, a
 **opencode** (version 2). A plugin goes into `~/.config/opencode/plugins/ares-ai.js`, and turning protection off deletes it. A plugin can't stop a prompt or show a message about it. So a prompt that should be blocked is replaced by a message that says why, and a warning only appears in Ares AI. Rules for the tools of Claude Code cover the ones of opencode in the same way. The output of a command that runs in the background reaches opencode in another way and is not checked.
 
 A tool that can't ask also blocks the **first use of a connected service**. Allow the service in Ares AI, or allow new services in your rules.
+
+## Menu bar
+
+A solid A in the menu bar means that protection works. The outline of an A means that it doesn't: you turned it off, or something stops it. With a dot, you have to do something. The menu says the same in words, with the most useful action, for example **Review** or **Repair**. It uses the same sources as the window. It updates at once after a change in the app, and within 30 seconds after any other.
+
+macOS shows a notification when protection stops, when it works again, and once a day in the last week before Ares AI has to connect. It doesn't come for what you changed yourself, or before Ares AI has shown its first alert as a notification, because macOS would then ask for permission.
 
 ## Control over tools and skills
 

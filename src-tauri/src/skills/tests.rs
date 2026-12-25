@@ -395,6 +395,7 @@ fn a_change_ends_an_approval() {
     mac.scan();
     mac.approve(&["mine"]);
     assert_eq!(mac.get("mine").state, State::Approved);
+    assert!(!mac.get("mine").needs_look());
     mac.write(".claude/skills/mine/run.sh", "ls");
     let news = mac.scan().unwrap();
     let expected = News {
@@ -407,6 +408,7 @@ fn a_change_ends_an_approval() {
 
     let skill = mac.get("mine");
     assert_eq!(skill.state, State::Changed);
+    assert!(skill.needs_look());
     let detail = mac.library.detail(&mac.places, &skill.id).unwrap();
     assert_eq!(detail.changes.len(), 1);
     assert_eq!(detail.changes[0].path, "run.sh");

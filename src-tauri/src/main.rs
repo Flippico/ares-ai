@@ -9,6 +9,7 @@ mod done;
 mod events;
 mod files;
 mod hook;
+mod menu_bar;
 mod notice;
 mod paths;
 mod policy;
