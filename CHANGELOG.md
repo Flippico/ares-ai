@@ -2,9 +2,13 @@
 
 ## 0.4.0 (unreleased)
 
-- Alerts about something that Claude saw stay open until you mark them as done. They are never pushed out of the list by newer alerts, and clearing the list keeps them.
+- A new, larger window: a sidebar with protection, activity and what Claude may use, a list, and the details beside it. In a small window, a toolbar with a view menu replaces the sidebar.
+- Activity shows what needs you first, with what to do about it, and everything else under History. What needs you stays there until you mark it as done: newer alerts never push it out, and **Clear History** keeps it.
 - For known tokens, the app opens the page of the provider where you can replace them.
-- A larger window, with the window buttons inside the sidebar.
+- When nothing needs you, an overview shows your rules and what last happened for prompts, files, command output, skills, commands, folders, services and tools. It says so when something is not checked.
+- Commands, Folders, Connected services and Other tools each have a page with their rules, how often they were used and what last happened.
+- Search in activity and rules, and arrow keys to move through the lists.
+- The app uses the Ares theme of the design system 0.40.0, with the Inter and JetBrains Mono fonts.
 
 ## 0.3.0 (unreleased)
 
