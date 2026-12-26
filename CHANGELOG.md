@@ -2,6 +2,7 @@
 
 ## 0.5.0 (unreleased)
 
+- The code is licensed under Apache 2.0. CI checks the licenses of the Rust packages that Ares AI uses.
 - Works only with a valid license, in a build with the license service. Without one, Ares AI checks nothing, never blocks anything, and says so once per session. A week before it would stop because the Mac was offline, it warns once a day.
 - Protects Codex too: prompts, the output of commands and connected services, and your rules. Codex asks you to approve the hooks once, with `/hooks`, and Ares AI shows when that is missing.
 - Protects Kimi Code: prompts, your rules, skills that Kimi starts, and credentials in the first 2,000 characters of an output, which is all that Kimi Code shows to a hook.

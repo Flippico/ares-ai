@@ -2,6 +2,10 @@
 
 A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers in prompts, and hides credentials in files and command output.
 
+**Status:** in development. There is no release yet, and the current version has not been tested by hand in every tool below. You can [build it yourself](#development).
+
+Ares AI helps against mistakes and simple attacks. It is not a sandbox, and this page lists what it can't stop.
+
 ## How it works
 
 1. **Turn on** adds five hooks to `~/.claude/settings.json`: `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure`. The original is backed up to `settings.json.ares-backup`, and other hooks are left alone. **Turn off** removes only the hooks of Ares AI.
@@ -232,7 +236,9 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 
 If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when opened from Finder, and it uses `~/.claude` instead.
 
-## License
+## Accounts and licenses
+
+This is about the official builds. A build that you make yourself has no license check.
 
 The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service.
 
@@ -257,7 +263,7 @@ A license can also leave out single parts: checking prompts and messages between
 
 In the last seven days before that, the app warns.
 
-**Nobody can sign in yet.** Amadeus, our sign-in service, first has to support a safe browser sign-in for apps. A build with the license service says so.
+**Nobody can sign in yet.** Our sign-in service first has to support a safe browser sign-in for apps. A build with the license service says so.
 
 Ares AI can start at login, so that the license is renewed also when you don't open it. It is off until you agree. Without it, the license is renewed only while Ares AI is open.
 
@@ -290,3 +296,11 @@ To see how a coding tool marks a message from another agent, `node scripts/hook-
 To try the rules on real skills, `ares-ai scan <folder>` prints one line of JSON for each skill below a folder. It writes nothing to disk.
 
 CI checks formatting, lints, runs the tests and builds an unsigned app on every pull request.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to help, and [SECURITY.md](SECURITY.md) how to report a security problem privately.
+
+## License
+
+The code is open source under the [Apache License 2.0](LICENSE). The service behind accounts and licenses is not part of this repository.
+
+The license doesn't cover the name "Ares AI" and its logo. If you publish a changed version, give it another name and icon.

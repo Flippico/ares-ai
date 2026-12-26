@@ -4,6 +4,7 @@ description = "Signs this Mac in at the service of Ares AI, and keeps its licens
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
