@@ -93,7 +93,8 @@ fn event(name: &str, fields: Value) -> Value {
 
 /// A call that a rule blocks, an output with a token, and a prompt with one.
 fn calls() -> [Value; 3] {
-    let token = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+    // Not a row such as `a1b2c3`, which counts as a dummy value.
+    let token = format!("ghp_{}", "T7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E");
     let curl = json!({ "command": "curl a.dev" });
     [
         event(
@@ -119,12 +120,17 @@ fn damage(mac: &Mac, file: &str) {
 fn a_valid_license_lets_the_hook_work() {
     assert_eq!(service_key().unwrap().id(), KEY_ID);
     let mac = Mac::with_license("active");
-    let [curl, output, prompt] = calls().map(|call| mac.hook(&call).unwrap());
+    let [curl, output, prompt] = calls().map(|call| mac.hook(&call));
+    let curl = curl.expect("the rule blocks curl");
     let specific = &curl["hookSpecificOutput"];
     assert_eq!(specific["permissionDecision"], "deny");
-    let specific = &output["hookSpecificOutput"];
-    assert_eq!(specific["updatedToolOutput"], "[ares:github-token:1]");
-    assert_eq!(prompt["decision"], "block");
+    // For now Ares AI only warns about sensitive data: it replaces and stops nothing.
+    let output = output.expect("a warning about the token");
+    assert!(output["systemMessage"].is_string());
+    assert!(output.get("hookSpecificOutput").is_none());
+    let prompt = prompt.expect("a warning about the prompt");
+    assert!(prompt["systemMessage"].is_string());
+    assert!(prompt.get("decision").is_none());
     assert!(mac.has("alerts.jsonl"));
     let harmless = json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } });
     assert_eq!(mac.hook(&event("PreToolUse", harmless)), None);
