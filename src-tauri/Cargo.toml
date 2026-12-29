@@ -1,0 +1,40 @@
+[package]
+name = "ares-ai"
+description = "Warns you when AI coding tools get your secrets, and checks their skills and actions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+aho-corasick.workspace = true
+ares-account.workspace = true
+ares-detect.workspace = true
+ares-license.workspace = true
+ares-policy.workspace = true
+ares-skills.workspace = true
+hmac.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sys-locale.workspace = true
+tauri.workspace = true
+tauri-plugin-autostart.workspace = true
+tauri-plugin-notification.workspace = true
+tauri-plugin-single-instance.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+time.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+
+[lints]
+workspace = true

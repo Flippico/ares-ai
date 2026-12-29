@@ -1,0 +1,197 @@
+# Made-up values that Ares AI does not warn about, in any file.
+#
+# To add one, write it on its own line in the right section. Never add a value that somebody
+# really uses, and no word that people like to use in a real password.
+
+# Known values, as published for tests and in examples. Spaces and dashes don't matter.
+[values]
+# Test cards of payment providers
+4242 4242 4242 4242
+4000 0566 5566 5556
+4000 0000 0000 0002
+4111 1111 1111 1111
+4012 8888 8888 1881
+5555 5555 5555 4444
+5200 8282 8282 8210
+5105 1051 0510 5100
+2223 0031 2200 3222
+3782 822463 10005
+3714 496353 98431
+6011 1111 1111 1117
+6011 0009 9013 9424
+3056 9309 0259 04
+3056 9300 0902 0004
+3622 720627 1667
+3566 0020 2036 0505
+# The usual secret in examples of two-step sign-in
+JBSWY3DPEHPK3PXP
+JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+# The login in the description of HTTP: Aladdin, open sesame
+opensesame
+QWxhZGRpbjpvcGVuIHNlc2FtZQ==
+QWxhZGRpbjpvcGVuc2VzYW1l
+# PESEL and NIP
+44051401359
+1234563218
+# IBANs from the description of the standard and its registry
+GB82 WEST 1234 5698 7654 32
+GB29 NWBK 6016 1331 9268 19
+DE89 3704 0044 0532 0130 00
+FR14 2004 1010 0505 0001 3M02 606
+PL61 1090 1014 0000 0712 1981 2874
+NL91 ABNA 0417 1643 00
+ES91 2100 0418 4502 0005 1332
+IT60 X054 2811 1010 0000 0123 456
+BE68 5390 0754 7034
+CH93 0076 2011 6238 5295 7
+
+# A value that is made only of these words, the words and rows below, usual numbers such as 123,
+# and a few symbols is made up. Upper case and swaps such as 0 for o don't matter, so "password"
+# also covers "P@ssw0rd123!".
+[words]
+bar
+baz
+changeit
+changeme
+demo
+dummy
+example
+fake
+foo
+foobar
+haslo
+hasło
+hidden
+hunter2
+insecure
+invalid
+ipsum
+letmein
+lorem
+mock
+notreal
+pass
+passwd
+password
+placeholder
+przyklad
+przykład
+qux
+sample
+secret
+staple
+supersecret
+synthetic
+tajne
+test
+tester
+testing
+testowe
+testowy
+testpass
+wrong
+
+# Words that say nothing alone. "admin123" is still reported, "test-admin-123" is not.
+[other words]
+access
+account
+admin
+and
+api
+app
+auth
+aws
+battery
+client
+code
+correct
+data
+database
+db
+default
+dev
+email
+for
+gateway
+github
+good
+horse
+id
+in
+is
+jwt
+key
+live
+local
+login
+my
+new
+not
+only
+old
+postgres
+prod
+public
+private
+real
+redis
+refresh
+root
+session
+sign
+signing
+some
+stripe
+super
+the
+this
+token
+user
+value
+very
+webhook
+your
+# The start of a provider's key
+oat01
+ya29
+whsec
+aiza
+akia
+ant
+api03
+asia
+ghp
+gho
+ghr
+ghs
+ghu
+glpat
+npm
+pat
+proj
+sk
+rk
+svcacct
+xapp
+xoxb
+xoxp
+
+# Rows of characters. A part of at least three characters counts. A value that is at least half
+# long parts, such as "acme_1234567890abcdef", is made up whatever the rest is.
+[rows]
+0123456789abcdef
+1234567890abcdef
+abcdef0123456789abcdef0123456789
+abcdef1234567890abcdef1234567890
+fedcba9876543210
+abcdefghijklmnopqrstuvwxyz
+qwertyuiop
+asdfghjkl
+zxcvbnm
+a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6
+1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t
+1q2w3e4r5t6y7u8i9o0p
+
+# What the made-up tokens of jwt.io say: "John Doe", with the number 1234567890.
+[jwt]
+eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lI

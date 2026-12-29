@@ -1,0 +1,242 @@
+/* The picture of what passes between the Mac and the AI tools. */
+.overview {
+  --line-color: var(--beam-color);
+  --line-rule: 17rem;
+  --line-end: 0.5rem;
+  --line-start: 2rem;
+  --line-height: 3rem;
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.overview[data-protected='false'] {
+  --line-color: var(--flp-color-border-default);
+}
+
+[data-narrow='true'] .overview {
+  --line-rule: 13rem;
+  --line-start: 1.0625rem;
+  --line-height: 2.75rem;
+}
+
+.overview-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.overview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 2.5rem 1.5625rem 0 var(--line-start);
+}
+
+.overview-head h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.overview-head p {
+  margin-top: 0.25rem;
+}
+
+.overview-head[data-choice='true'] {
+  display: block;
+}
+
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+[data-narrow='true'] .overview-head {
+  padding: 0.75rem 1.0625rem 0;
+}
+
+[data-narrow='true'] .overview-head h1 {
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+
+[data-narrow='true'] .overview-head p {
+  margin-top: 0.1875rem;
+}
+
+/* The line runs behind everything, and each stop covers it. */
+.line {
+  position: relative;
+  flex: 1 0 auto;
+  margin-top: 1.5rem;
+  padding-bottom: 1rem;
+}
+
+[data-narrow='true'] .line {
+  margin-top: 0.3125rem;
+}
+
+.line::before {
+  content: '';
+  position: absolute;
+  inset-block: 1rem 0;
+  left: calc(var(--line-start) + var(--line-rule) + 0.75rem - 1px);
+  width: 2px;
+  background: var(--line-color);
+}
+
+.line-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--line-rule) 1.5rem minmax(0, 1fr);
+  align-items: stretch;
+  min-height: var(--line-height);
+  padding-inline: var(--line-start) calc(1.5625rem - var(--line-end));
+}
+
+[data-narrow='true'] .line-row {
+  padding-right: 0.5625rem;
+}
+
+.line-columns {
+  align-items: center;
+  min-height: 2rem;
+  color: var(--flp-color-text-secondary);
+}
+
+[data-narrow='true'] .line-columns {
+  min-height: 1.75rem;
+}
+
+.line-heading {
+  padding: 1.0625rem 0 0.25rem var(--line-start);
+  line-height: 1.1875rem;
+}
+
+/* So that all rows fit under the buttons. */
+.app[data-narrow='false'] .overview-head[data-choice='true'] + .line {
+  margin-top: 1rem;
+  padding-bottom: 0.25rem;
+}
+
+.app[data-narrow='false'] .overview-head[data-choice='true'] + .line .line-heading {
+  padding-top: 0.6875rem;
+}
+
+[data-narrow='true'] .line-heading {
+  padding-block: 0.375rem 0.25rem;
+  color: var(--flp-color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+.line-stop {
+  z-index: 1;
+  display: grid;
+  align-self: center;
+  place-items: center;
+  height: 1.75rem;
+  background: var(--flp-color-bg-raised);
+  color: var(--flp-color-text-secondary);
+}
+
+.line-stop .mark {
+  color: var(--flp-color-text-primary);
+}
+
+.line-stop [data-icon='check'] {
+  color: var(--flp-color-status-success-fg);
+}
+
+.line-stop [data-icon='warning'] {
+  color: var(--flp-color-status-warning-fg);
+}
+
+.line-rule,
+.line-event {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.line-columns {
+  font-size: 0.75rem;
+}
+
+.line-rule {
+  margin-left: -0.5rem;
+  padding: 0 1.0625rem 0 0.5rem;
+}
+
+.line-row > .line-event {
+  margin-left: 0.5rem;
+  padding: 0 var(--line-end);
+}
+
+[data-narrow='true'] .line-row > .line-event {
+  margin-left: 0;
+}
+
+[data-narrow='true'] .line-rule {
+  padding-right: 0.5rem;
+}
+
+.line-rule > .icon,
+.line-event > .icon {
+  color: var(--flp-color-text-secondary);
+}
+
+.line-last {
+  display: block;
+}
+
+.overview[data-protected='false'] .line-last {
+  color: var(--flp-color-text-secondary);
+}
+
+li.line-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 1.5625rem;
+  bottom: 0;
+  left: calc(var(--line-start) + var(--line-rule) + 2.5rem);
+  height: 1px;
+  background: var(--flp-color-border-default);
+}
+
+[data-narrow='true'] li.line-row:not(:last-child)::after {
+  left: calc(var(--line-start) + var(--line-rule) + 2rem);
+  right: 1.0625rem;
+}
+
+@media (hover: hover) {
+  :is(.line-rule, button.line-event):hover {
+    background: var(--flp-color-bg-subtle);
+  }
+}
+
+.line-end {
+  flex: none;
+  align-items: center;
+  border-top: 1px solid var(--flp-color-border-default);
+  background: var(--flp-color-bg-default);
+  color: var(--flp-color-text-secondary);
+}
+
+.line-end .line-stop {
+  background: none;
+}
+
+[data-narrow='true'] .line-end .line-event {
+  font-size: 0.75rem;
+}
+
+[data-narrow='true'] .line-end {
+  min-height: 2.5rem;
+}

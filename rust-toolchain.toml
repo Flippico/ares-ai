@@ -1,0 +1,4 @@
+# Without a processor in the name, rustup uses the one of this Mac. An Intel build needs Rosetta.
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]

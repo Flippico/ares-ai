@@ -1,0 +1,304 @@
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --scan: 700ms;
+  --scan-quick: 280ms;
+  --enter: 240ms;
+  --tint: 1400ms;
+  --crossfade: 160ms;
+  --exit: 120ms;
+  --reveal: 100ms;
+  --press: 160ms;
+  --turn: 500ms;
+  --beam-color: #7152f5;
+}
+
+body {
+  margin: 0;
+  background: var(--flp-color-bg-canvas);
+}
+
+/* Until flp-brand sets the theme on <html>. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-flp-document-theme]) body {
+    background: #0e0e12;
+  }
+}
+
+flp-brand {
+  background: var(--flp-color-bg-canvas);
+  color: var(--flp-color-text-primary);
+  font-size: 0.8125rem;
+}
+
+.content:focus,
+h1:focus,
+h2:focus {
+  outline: none;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+/* The titles use the text cut of the font at every size, as in the design. */
+h1,
+h2,
+h3 {
+  font-optical-sizing: none;
+  letter-spacing: var(--flp-letter-spacing-dense);
+}
+
+h1,
+.detail-title {
+  letter-spacing: var(--flp-letter-spacing-denser);
+}
+
+h1,
+.title {
+  font-size: 1.125rem;
+  font-weight: var(--flp-font-weight-bold);
+  line-height: 1.4;
+}
+
+h2 {
+  font-size: 0.9375rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+h3 {
+  font-size: 0.8125rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+strong {
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--flp-font-mono);
+  font-size: 0.8125rem;
+}
+
+flp-switch {
+  --width: 2rem;
+  --flp-switch-height-m: 1.125rem;
+}
+
+flp-segmented {
+  --flp-segmented-radius: 0.5rem;
+  --flp-segmented-segment-radius: 0.375rem;
+  --flp-segmented-padding-x-m: 0.8125rem;
+  --flp-segmented-gap: 0;
+  --flp-segmented-font-size-m: 0.75rem;
+  --flp-segmented-selected-shadow: inset 0 0 0 1px var(--flp-color-border-strong);
+}
+
+flp-input::part(form-control-label) {
+  margin-bottom: 0.25rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+flp-input::part(form-control-help-text) {
+  margin-top: 0.25rem;
+}
+
+/* Text fields have a border and a soft glow, so they need no ring. */
+:is(flp-input, flp-textarea) {
+  --flp-focus-ring: none;
+}
+
+.field-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+flp-modal {
+  --flp-modal-title-font-weight: var(--flp-font-weight-semibold);
+  --flp-modal-width: 30rem;
+  --flp-modal-border-radius: 0.625rem;
+  --flp-modal-title-padding: 1.75rem 1.5rem 0;
+  --flp-modal-header-actions-padding: 1.75rem 1.5rem 0 0;
+  --flp-modal-body-padding: 1.125rem 1.5rem 1.5rem;
+  --flp-modal-footer-padding: 0 1.5rem 1.5rem;
+}
+
+flp-modal > flp-button + flp-button {
+  margin-inline-start: 0.5rem;
+}
+
+flp-input[invalid] {
+  --flp-input-help-text-color: var(--flp-color-status-danger-fg);
+}
+
+flp-dropdown {
+  --flp-menu-item-padding-m: var(--flp-padding-x-small);
+}
+
+/* Keyboard focus looks the same everywhere: a gap, then a ring. */
+:is(
+  .nav-item,
+  .side-tool,
+  .graph-button,
+  .row,
+  .back,
+  .pill,
+  .icon-button,
+  .view-menu,
+  .filter-button,
+  .line-rule,
+  button.line-event,
+  .group-toggle
+):focus-visible {
+  outline: 3px solid var(--flp-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.rows > li:focus-within {
+  z-index: 1;
+  content-visibility: visible;
+}
+
+:is(.line-rule, .line-event):focus-visible {
+  position: relative;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(flp-button, .icon-button, .pill) {
+    transition: scale var(--press) var(--ease-out);
+  }
+
+  :is(flp-button:not([disabled]), .icon-button, .pill):active {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  flp-button,
+  flp-input,
+  flp-segmented,
+  flp-switch,
+  flp-textarea {
+    --flp-transition-fast: 0s;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--flp-color-text-secondary);
+}
+
+time,
+.nav-badge,
+.list-count,
+.row-detail,
+.lead,
+.facts dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.small {
+  font-size: 0.75rem;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.failure {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  max-width: min(28rem, calc(100vw - 1.5rem));
+  overflow-wrap: anywhere;
+}
+
+.scanned {
+  position: relative;
+  isolation: isolate;
+}
+
+/* A dialog in the list must be able to cover the details beside it. */
+.list-pane .scanned {
+  isolation: auto;
+}
+
+.beam,
+.beam > span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.beam {
+  z-index: 1;
+  overflow: hidden;
+}
+
+.beam > span {
+  opacity: 0;
+}
+
+.beam > span::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: -2px;
+  width: 4px;
+  background: var(--beam-color);
+}
+
+.leaving {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confirm {
+  display: grid;
+  gap: 1rem;
+}
+
+.quiet-box {
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--flp-color-bg-subtle);
+}
+
+.quiet-box > strong + p {
+  margin-top: 0.25rem;
+}
+
+.section-title {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}

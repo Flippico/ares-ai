@@ -1,0 +1,728 @@
+/* The window: sidebar or toolbar, and the panes that scroll on their own. */
+.app {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app[data-narrow='true'] {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--flp-color-bg-raised);
+}
+
+.pane {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list-pane {
+  flex: none;
+  width: 20rem;
+  padding: 0 0.5rem 1rem;
+  border-right: 1px solid var(--flp-color-border-default);
+  background: var(--flp-color-bg-default);
+}
+
+.detail-pane,
+.page-pane {
+  position: relative;
+  flex: 1;
+  padding: 3.0625rem 2rem 2rem;
+}
+
+.page-pane {
+  padding-inline: 3rem;
+}
+
+.page-pane > :is(article, .check) {
+  max-width: 48rem;
+  overflow-wrap: anywhere;
+}
+
+.page-head {
+  position: absolute;
+  inset: 0 2.5rem auto;
+  display: flex;
+  align-items: center;
+  height: 3.25rem;
+}
+
+.page-head .back {
+  margin-left: -0.5rem;
+}
+
+.drag-strip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2.5rem;
+}
+
+[data-narrow='true'] .drag-strip {
+  display: none;
+}
+
+[data-narrow='true'] .list-pane {
+  flex: 1;
+  width: auto;
+  border: 0;
+  background: none;
+}
+
+[data-narrow='true'] .list-pane:not(.titled) {
+  padding-top: 0.25rem;
+}
+
+[data-narrow='true'] .detail-pane,
+[data-narrow='true'] .page-pane {
+  padding: 1.0625rem 1.0625rem 1.5rem;
+}
+
+/* Sidebar */
+.sidebar {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 3.4375rem 0.75rem 0.75rem;
+  overflow-y: auto;
+  border-right: 1px solid var(--flp-color-border-default);
+  background: var(--flp-color-bg-canvas);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5625rem;
+  height: 1.5rem;
+  margin: 0 0.5rem 0.8125rem;
+  font-size: 0.9375rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.mark-line {
+  fill: var(--beam-color);
+}
+
+.protection {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: 3.4375rem;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--flp-color-border-default);
+  border-radius: 0.625rem;
+  background: var(--flp-color-bg-raised);
+}
+
+/* The switch has no text of its own, but keeps the space for one. */
+.protection flp-switch {
+  margin-right: -0.375rem;
+}
+
+.protection .leaving {
+  background: var(--flp-color-bg-raised);
+}
+
+:is(.protection, .pill)[data-state='off'] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--flp-color-bg-muted) 0 3px,
+    var(--flp-color-bg-subtle) 3px 5px
+  );
+}
+
+.protection[data-state='off'] .leaving {
+  background: var(--flp-color-bg-muted);
+}
+
+.protection-states {
+  position: relative;
+}
+
+.protection-state {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--flp-color-status-warning-fg);
+  font-size: 0.75rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.protection-state[data-state='protected'] {
+  color: var(--flp-color-status-success-fg);
+}
+
+.protection-state[data-state='loading'] {
+  color: var(--flp-color-text-secondary);
+}
+
+/* Protection, and the AI tools that it is about */
+.side-card {
+  flex: none;
+  margin-bottom: 1.125rem;
+  overflow: hidden;
+  border: 1px solid var(--flp-color-border-default);
+  border-radius: 0.875rem;
+  background: var(--flp-color-bg-raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.side-card > .protection {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.side-tools {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.4375rem 0.5rem;
+  border-top: 1px solid var(--flp-color-border-default);
+}
+
+.side-tool {
+  position: relative;
+  display: grid;
+  flex: 0 1 2rem;
+  place-items: center;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+}
+
+.side-tool > .logo {
+  transition:
+    filter 200ms ease,
+    opacity 200ms ease;
+}
+
+.side-tool:not([data-kind='on']) > .logo {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.side-tool[data-kind='warn']::after {
+  content: '';
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border: 2px solid var(--flp-color-bg-raised);
+  border-radius: 50%;
+  background: var(--flp-color-status-warning-fg);
+}
+
+.sidebar nav {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  isolation: isolate;
+}
+
+.sidebar h2 {
+  margin: 1rem 0.5rem 0.375rem;
+  color: var(--flp-color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: var(--flp-font-weight-normal);
+}
+
+.nav-end {
+  margin-top: auto;
+  padding-top: 1rem;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.125rem;
+  margin-bottom: 0.125rem;
+  padding: 0 0.5rem 0 0.3125rem;
+}
+
+.sidebar .nav-item {
+  border-radius: 0.625rem;
+}
+
+.nav-item[aria-current] {
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+/* Lies behind the open page and slides to the next one. */
+.nav-mark {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: 2.125rem;
+  border: 1px solid var(--flp-color-border-default);
+  border-radius: 0.625rem;
+  background: var(--flp-color-bg-raised);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.nav-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.4375rem;
+  color: var(--flp-color-text-secondary);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.nav-item[aria-current] > .nav-icon {
+  background: var(--beam-color);
+  color: #fff;
+}
+
+.nav-badge {
+  min-width: 1.25rem;
+  box-sizing: border-box;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.625rem;
+  background: var(--flp-color-accent-subtle);
+  color: var(--flp-color-text-accent);
+  font-size: 0.75rem;
+  font-weight: var(--flp-font-weight-semibold);
+  text-align: center;
+}
+
+.nav-badge[data-tone='warning'] {
+  background: var(--flp-color-status-warning-bg);
+  color: var(--flp-color-status-warning-fg);
+}
+
+.nav-badge[data-tone='danger'] {
+  background: color-mix(in srgb, var(--flp-color-status-danger-fg) 14%, transparent);
+  color: var(--flp-color-status-danger-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover > .nav-icon {
+    color: var(--flp-color-text-primary);
+  }
+
+  .nav-item[aria-current]:hover > .nav-icon {
+    color: #fff;
+  }
+
+  .side-tool:hover {
+    background: var(--flp-color-bg-subtle);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-mark[data-moves='true'] {
+    transition: transform 220ms var(--ease-out);
+  }
+
+  .nav-icon > .icon {
+    transition: transform 200ms var(--ease-out);
+  }
+
+  .nav-item:active > .nav-icon,
+  .side-tool:active > .logo {
+    scale: 0.92;
+  }
+
+  .nav-badge {
+    animation: badge-in 240ms var(--ease-out);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .nav-item:hover > .nav-icon > .icon {
+    transform: scale(1.12);
+  }
+
+  .nav-item:hover > .nav-icon > .icon[data-icon='settings'] {
+    transform: rotate(45deg);
+  }
+}
+
+/* It keeps its line while it loads, so that nothing moves. */
+.version {
+  flex: none;
+  min-height: 1rem;
+  margin: 0.25rem 0.5rem 0;
+  color: var(--flp-color-text-secondary);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+[data-narrow='true'] .version {
+  margin-top: 1rem;
+}
+
+/* What was found in the last hours */
+.graph {
+  --passed: #8a5a00;
+
+  position: relative;
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+.graph + .nav-end {
+  margin-top: 0;
+  padding-top: 0.5rem;
+}
+
+.graph-button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: none;
+  color: var(--flp-color-text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-align: start;
+}
+
+.graph-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.graph-period,
+.graph-name {
+  font-family: var(--flp-font-mono);
+  font-size: 0.625rem;
+}
+
+.graph-period {
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.graph-state {
+  color: var(--flp-color-text-primary);
+  font-size: 0.6875rem;
+}
+
+.graph-state::before {
+  content: '';
+  display: inline-block;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-inline-end: 0.3125rem;
+  border-radius: 50%;
+  background: var(--flp-color-text-secondary);
+}
+
+.graph-state[data-tone='caught']::before {
+  background: var(--beam-color);
+}
+
+.graph-state[data-tone='passed']::before {
+  background: var(--passed);
+}
+
+.graph-plot {
+  display: flex;
+  margin: 0.5rem 0 0.375rem;
+}
+
+/* The whole hour answers to the pointer, not only its bar. */
+.graph-hour {
+  position: relative;
+  flex: 1;
+  height: calc(40px + 1rem);
+  padding: 0 1px;
+  transition: opacity 120ms ease;
+}
+
+.graph-plot[data-picking='true'] > :not([data-picked='true']) {
+  opacity: 0.45;
+}
+
+.graph-track {
+  display: block;
+  height: 40px;
+  overflow: hidden;
+}
+
+.graph-bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--beam-color);
+}
+
+.graph-bar[data-tone='passed'] {
+  background: var(--passed);
+}
+
+.graph-bar[data-tone='quiet'] {
+  background: var(--flp-color-border-default);
+}
+
+.graph-name {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  line-height: 0.75rem;
+  transform: translateX(-50%);
+}
+
+.graph-hour:first-child > .graph-name {
+  left: 1px;
+  transform: none;
+}
+
+.graph-hour:last-child > .graph-name {
+  right: 1px;
+  left: auto;
+  transform: none;
+}
+
+.graph-totals > span {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.reels {
+  display: flex;
+  height: 1rem;
+  overflow: hidden;
+  color: var(--flp-color-text-primary);
+  font-weight: var(--flp-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.reel > span,
+.reel > span > span {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .graph {
+    --passed: #c98a1f;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .graph-button:hover {
+    background: var(--flp-color-bg-subtle);
+  }
+}
+
+/* The pages come first. */
+@media (max-height: 747px) {
+  .graph {
+    display: none;
+  }
+
+  .graph + .nav-end {
+    margin-top: auto;
+    padding-top: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reel > span {
+    transition: transform 280ms var(--ease-out);
+
+    @starting-style {
+      transform: translateY(0) !important;
+    }
+  }
+
+  /* The bars rise from the line, one hour after the other. */
+  .graph-bar {
+    transition: transform 280ms var(--ease-out) calc(var(--index) * 14ms);
+
+    @starting-style {
+      transform: translateY(100%) !important;
+    }
+  }
+}
+
+@keyframes badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* Buttons that are part of the frame */
+.nav-item,
+.row,
+.back,
+.pill,
+.icon-button,
+.view-menu,
+.line-rule,
+.line-event {
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.icon {
+  --icon-mark: var(--flp-color-bg-raised);
+
+  flex: none;
+}
+
+@media (hover: hover) {
+  .nav-item:not([aria-current]):hover,
+  .icon-button:hover,
+  .back:hover,
+  .view-menu:hover {
+    background: var(--flp-color-bg-subtle);
+  }
+
+  /* The sidebar has that colour itself in the light theme. */
+  flp-brand[theme='light'] .nav-item:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--flp-color-border-default) 40%, transparent);
+  }
+}
+
+.back,
+.view-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.back {
+  margin-left: -0.0625rem;
+  color: var(--flp-color-text-secondary);
+}
+
+.view-menu {
+  font-size: 0.9375rem;
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  color: var(--flp-color-text-secondary);
+}
+
+/* The toolbar of the small window. The space on the left is for the window buttons. */
+.toolbar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 3.3125rem;
+  padding: 0 0.75rem 0 4.8125rem;
+  border-bottom: 1px solid var(--flp-color-border-default);
+  background: var(--flp-color-bg-raised);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  background: var(--flp-color-status-warning-bg);
+  color: var(--flp-color-status-warning-fg);
+  font-size: 0.75rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.pill[data-state='protected'] {
+  background: var(--flp-color-status-success-bg);
+  color: var(--flp-color-status-success-fg);
+}
+
+.pill[data-state='loading'] {
+  background: var(--flp-color-bg-subtle);
+  color: var(--flp-color-text-secondary);
+}
+
+.menu:has(.view-menu) flp-menu {
+  width: 15rem;
+}
+
+[data-narrow='true'] .list-pane > .protection {
+  margin: 0.25rem 0.5rem 0.5rem;
+}
+
+/* A page with nothing on it yet */
+.empty-page {
+  display: grid;
+  place-items: center;
+}
+
+[data-narrow='true'] .empty-page {
+  padding-block: 0;
+}
+
+.empty-text {
+  display: grid;
+  justify-items: center;
+  gap: 0.4375rem;
+  text-align: center;
+}
+
+.empty-text h1 {
+  font-size: 0.9375rem;
+  font-weight: var(--flp-font-weight-semibold);
+  line-height: 1.25rem;
+  letter-spacing: var(--flp-letter-spacing-dense);
+}
+
+.empty-text flp-button {
+  margin-top: 0.5625rem;
+}
+
+/* Everything down to the version fits in a window of the first size. */
+@media (max-height: 800px) {
+  .nav-item,
+  .nav-mark {
+    height: 1.9375rem;
+  }
+}
