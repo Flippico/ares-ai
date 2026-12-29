@@ -22,8 +22,17 @@ pub fn is_in(value: &Value) -> bool {
 
 /// Ignores the brackets, because a pattern for `sed` or `grep` escapes them.
 fn is_in_text(text: &str) -> bool {
-    let mut names = text.match_indices(NAME);
-    names.any(|(at, name)| starts_with_kind_and_number(&text[at + name.len()..]))
+    all_in(text).next().is_some()
+}
+
+pub fn count(text: &str) -> usize {
+    all_in(text).count()
+}
+
+fn all_in(text: &str) -> impl Iterator<Item = usize> {
+    let names = text.match_indices(NAME);
+    let names = names.map(|(at, name)| at + name.len());
+    names.filter(|end| starts_with_kind_and_number(&text[*end..]))
 }
 
 fn starts_with_kind_and_number(text: &str) -> bool {

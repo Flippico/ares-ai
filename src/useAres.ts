@@ -14,6 +14,7 @@ import { count } from './skills';
 import { useAccount } from './useAccount';
 import { useSkills } from './useSkills';
 import { useStore } from './useStore';
+import { onlyWarns } from './stage';
 
 // Everything the app knows, and everything it can change.
 export function useAres() {
@@ -45,7 +46,7 @@ export function useAres() {
   const skillStore = useSkills(announce, setFailure);
   const { refresh: refreshSkills, change: changeSkills } = skillStore;
   const latest = useRef(0);
-  const running = useRef(false);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const refresh = useCallback(async () => {
     const current = ++latest.current;
@@ -85,7 +86,10 @@ export function useAres() {
       .catch(() => () => {});
     const stopAccount = api
       .onAccountChanged(() => {
-        if (mounted) void refreshAccount();
+        if (!mounted) return;
+        void refreshAccount();
+        // The list of known skills and the numbers of approvals come with it.
+        void refreshSkills();
       })
       .catch(() => () => {});
     const listening = Promise.all([stopAlerts, stopSkills, stopAccount]);
@@ -103,9 +107,7 @@ export function useAres() {
     };
   }, [announce, refresh, refreshAccount, refreshApps, refreshPolicy, refreshSkills, refreshStartup]);
 
-  const run = async (action: () => Promise<void>) => {
-    if (running.current) return false;
-    running.current = true;
+  const attempt = async (action: () => Promise<void>) => {
     setFailure('');
     try {
       await action();
@@ -121,9 +123,15 @@ export function useAres() {
       }
       return false;
     } finally {
-      running.current = false;
       void refresh();
     }
+  };
+
+  // One change at a time, so that a second quick one is saved too and not dropped.
+  const run = (action: () => Promise<void>) => {
+    const result = queue.current.then(() => attempt(action));
+    queue.current = result;
+    return result;
   };
 
   const orStillFailing = async (loading: Promise<boolean>) => {
@@ -223,7 +231,7 @@ export function useAres() {
     news,
     announce,
     dismissFailure: () => setFailure(''),
-    blocks: status.value?.blocking === true && !isLeftOut(account.value, 'prompt_blocking'),
+    blocks: !onlyWarns && status.value?.blocking === true && !isLeftOut(account.value, 'prompt_blocking'),
     success,
     dismissSuccess: () => setSuccess(''),
     account,
@@ -273,6 +281,7 @@ export function useAres() {
     scan: skillStore.scan,
     setSkillChecks: (on: boolean) => applied(changeSkills(() => api.setSkillChecks(on))),
     setSkillMode: (mode: SkillMode) => applied(changeSkills(() => api.setSkillMode(mode))),
+    setShareApprovals: (on: boolean) => applied(changeSkills(() => api.setShareApprovals(on))),
     turnOffSkill: (id: string, off: boolean) =>
       applied(changeSkills(() => api.turnOffSkill(id, off))),
     approve,

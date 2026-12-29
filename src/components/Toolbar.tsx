@@ -5,8 +5,8 @@ import { BackButton, SearchButton } from './Pane';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 
-const pages: Page[] = ['activity', 'apps', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
-const withoutSearch = new Set<Page>(['apps', 'check', 'settings']);
+const pages: Page[] = ['activity', 'sessions', 'apps', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
+const withoutSearch = new Set<Page>(['sessions', 'apps', 'check', 'settings']);
 
 interface Props {
   ares: Ares;

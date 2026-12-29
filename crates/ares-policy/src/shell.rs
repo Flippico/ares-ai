@@ -177,6 +177,11 @@ impl<'t> Reader<'t> {
                 }
                 _ => {
                     let word = self.word();
+                    // `name=(a b)` and `name+=(a b)` hold data, also behind `declare`.
+                    let is_list = !word.is_quoted && word.text.ends_with('=');
+                    if is_list && word.is_assignment() && self.eat("(") {
+                        self.array();
+                    }
                     if line.iter().all(is_keyword) {
                         if word.is_unquoted("case") {
                             open_cases += 1;
@@ -194,6 +199,34 @@ impl<'t> Reader<'t> {
             }
         }
         self.finish(&mut line);
+    }
+
+    /// Reads the words of an array up to its `)`. They are not commands, but what is substituted
+    /// in them runs.
+    fn array(&mut self) {
+        loop {
+            self.skip_blanks();
+            match self.peek() {
+                Some(')') => {
+                    self.next();
+                    return;
+                }
+                Some('\n') => {
+                    self.next();
+                    self.skip_heredocs();
+                }
+                Some('#') => {
+                    let end = self.rest.find('\n').unwrap_or(self.rest.len());
+                    self.take(end);
+                }
+                Some('<' | '>') => self.redirect(),
+                // Not valid in an array, or it never ends.
+                Some(';' | '&' | '|' | '(') | None => return self.give_up(),
+                Some(_) => {
+                    self.word();
+                }
+            }
+        }
     }
 
     fn finish(&mut self, line: &mut Vec<Word>) {

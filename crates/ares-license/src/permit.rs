@@ -97,16 +97,6 @@ pub fn permit(dir: &Path) -> Permit {
     }
 }
 
-/// Whether Ares AI may run now, and why not.
-pub fn may_run(dir: &Path) -> Decision {
-    permit(dir).decision
-}
-
-/// Whether one part of it may run now.
-pub fn may_use(dir: &Path, feature: Feature) -> bool {
-    permit(dir).allows(feature)
-}
-
 pub fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |time| time.as_secs().cast_signed())

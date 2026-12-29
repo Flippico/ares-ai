@@ -3,8 +3,8 @@ mod common;
 use std::fs;
 
 use ares_license::{
-    Decision, Feature, Store, device_id, forget, is_checked, link_host, may_run, may_use,
-    save_device_id, service_key, service_url,
+    Decision, Feature, Store, device_id, forget, is_checked, link_host, permit, save_device_id,
+    service_key, service_url,
 };
 use common::{MAC, at, changed, example, key};
 use serde_json::json;
@@ -55,12 +55,12 @@ fn a_build_without_settings_runs_unchecked() {
     if is_checked() {
         assert!(service_key().is_some());
         assert!(settings.iter().all(Option::is_some));
-        assert_eq!(may_run(dir.path()), Decision::NoLicense);
-        assert!(!may_use(dir.path(), Feature::Masking));
+        assert_eq!(permit(dir.path()).decision, Decision::NoLicense);
+        assert!(!permit(dir.path()).allows(Feature::Masking));
     } else {
         assert!(service_key().is_none());
         assert!(settings.iter().all(Option::is_none));
-        assert_eq!(may_run(dir.path()), Decision::NotChecked);
-        assert!(may_use(dir.path(), Feature::Masking));
+        assert_eq!(permit(dir.path()).decision, Decision::NotChecked);
+        assert!(permit(dir.path()).allows(Feature::Masking));
     }
 }

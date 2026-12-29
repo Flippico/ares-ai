@@ -1,10 +1,13 @@
-use std::collections::{HashMap, HashSet};
-use std::io;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::{fs, io};
 
 use ares_license::Permit;
-use ares_skills::{Change, Finding, Rule, Severity, compare, excerpt, lookalikes};
+use ares_skills::{
+    Change, FileKind, Finding, Rating, Rule, Severity, compare, excerpt, lookalikes, read_text,
+};
 use serde::{Deserialize, Serialize};
 
 use super::approvals::{self, Approvals, Approved};
@@ -13,11 +16,14 @@ use super::find::{self, Found, Source, SourceKind};
 use super::problem::{has_checksum, problem};
 use super::record::{self, Record};
 use super::watch::may_scan;
-use super::{Error, Ratings, findings_of, turned_off};
+use super::{Error, Ratings, findings_of, is_trusted, ratings, turned_off};
 use crate::apps::AppId;
 use crate::claude::{self, Overrides};
 use crate::config;
 use crate::policy::Places;
+
+/// Longer files are not searched either.
+const MAX_SHOWN_BYTES: u64 = 1_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -44,6 +50,8 @@ pub struct Skills {
     pub licensed: bool,
     /// Only critical findings count for now.
     pub quiet: bool,
+    /// Whether the user's approvals are counted for others.
+    shares: bool,
     pub skills: Vec<Summary>,
 }
 
@@ -58,6 +66,12 @@ pub struct Summary {
     pub only_new_findings: bool,
     pub worst: Option<Severity>,
     pub checksum: Option<String>,
+    /// What the service says about exactly this version. Missing when it doesn't know it.
+    pub rating: Option<Rating>,
+    /// A person at Ares AI found this version safe, and nothing critical was found.
+    pub trusted: bool,
+    /// How many users have approved this version, when the service names a number.
+    pub approved_by: Option<u64>,
     finding_count: usize,
     can_turn_off: bool,
     pub turned_off: bool,
@@ -66,7 +80,7 @@ pub struct Summary {
 impl Summary {
     /// Whether the window lists it in Activity. An approval accepts what was found.
     pub fn needs_look(&self) -> bool {
-        let is_open = self.state != State::Approved && !self.turned_off;
+        let is_open = self.state != State::Approved && !self.turned_off && !self.trusted;
         let is_serious = self.worst >= Some(Severity::High);
         is_open && (is_serious || self.state == State::Changed)
     }
@@ -82,6 +96,8 @@ pub struct Detail {
     pub unchecked_reason: Option<String>,
     pub findings: Vec<ShownFinding>,
     pub changes: Vec<Change>,
+    /// Everything in the skill except links, the instructions first.
+    pub files: Vec<String>,
     pub domains: Vec<String>,
 }
 
@@ -95,6 +111,15 @@ pub struct ShownFinding {
     #[serde(skip_serializing_if = "Option::is_none")]
     count: Option<usize>,
     pub excerpt: Option<String>,
+}
+
+/// The content of one file, for the user to read.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "text", rename_all = "kebab-case")]
+pub enum Content {
+    Text(String),
+    TooLarge,
+    NotText,
 }
 
 /// A skill and the checksum that the user has seen.
@@ -122,8 +147,16 @@ struct Known {
 #[derive(Default)]
 pub struct Library {
     known: Mutex<Vec<Known>>,
+    /// As the last scan saw them, to notice a new rating of an old skill.
+    ratings: Mutex<Ratings>,
     has_scanned: AtomicBool,
     scanning: AtomicBool,
+}
+
+/// The skills and their ratings, as one scan saw them.
+struct Scan<'s> {
+    skills: &'s [Known],
+    ratings: &'s Ratings,
 }
 
 /// What the state of a skill depends on, apart from its content.
@@ -131,6 +164,7 @@ struct Context {
     approvals: Approvals,
     overrides: Overrides,
     ratings: Ratings,
+    users: BTreeMap<String, u64>,
 }
 
 impl Context {
@@ -138,7 +172,8 @@ impl Context {
         Ok(Self {
             approvals: approvals::load(&places.data)?,
             overrides: claude::overrides(&places.claude)?.unwrap_or_default(),
-            ratings: Ratings::new(),
+            ratings: ratings::load(&places.data),
+            users: ratings::users(&places.data),
         })
     }
 }
@@ -175,14 +210,26 @@ impl Library {
             })
             .collect();
         let is_first = !self.has_scanned.swap(true, Ordering::AcqRel);
-        if after == before && !is_first {
+        let ratings = ratings::load(&places.data);
+        let old_ratings = self.swap_ratings(ratings.clone());
+        if after == before && ratings == old_ratings && !is_first {
             return None;
         }
         let ids: HashSet<&str> = after.iter().map(|known| known.skill.id.as_str()).collect();
         record::keep_only(&places.data, &ids);
         let news = match is_first {
             true => Vec::new(),
-            false => news(places, &before, &after),
+            false => {
+                let before = Scan {
+                    skills: &before,
+                    ratings: &old_ratings,
+                };
+                let after = Scan {
+                    skills: &after,
+                    ratings: &ratings,
+                };
+                news(places, &before, &after)
+            }
         };
         *self.lock() = after;
         Some(news)
@@ -207,6 +254,7 @@ impl Library {
             scanning: licensed && (self.scanning.load(Ordering::Acquire) || !self.has_scanned()),
             licensed,
             quiet: is_quiet(&config, places),
+            shares: config.share_approvals,
             skills: skills.collect(),
         })
     }
@@ -231,14 +279,43 @@ impl Library {
             unchecked_reason: known.record.unchecked.map(|reason| reason.to_string()),
             findings: shown(&known.skill, findings),
             changes,
+            files: readable_files(&known),
             domains: known.record.domains.clone(),
             summary,
         })
     }
 
+    /// Reads one file that the last scan listed. Never a link, nor anything outside the skill.
+    pub fn read_file(&self, id: &str, path: &str) -> Result<Content, Error> {
+        let known = self.find(id)?;
+        if !readable_files(&known).iter().any(|file| file == path) {
+            return Err(Error::NoFile);
+        }
+        let root = fs::canonicalize(folder_of(&known.skill)).map_err(|_| Error::NoFile)?;
+        let place = match known.skill.is_command {
+            // A command file may be a link itself.
+            true => fs::canonicalize(&known.skill.place),
+            false => fs::canonicalize(root.join(path)),
+        };
+        let place = place.map_err(|_| Error::NoFile)?;
+        let metadata = fs::metadata(&place).map_err(|_| Error::NoFile)?;
+        let is_inside = known.skill.is_command || place.starts_with(&root);
+        if !is_inside || !metadata.is_file() {
+            return Err(Error::NoFile);
+        }
+        if metadata.len() > MAX_SHOWN_BYTES {
+            return Ok(Content::TooLarge);
+        }
+        let bytes = fs::read(&place).map_err(|_| Error::NoFile)?;
+        Ok(match bytes.contains(&0) {
+            true => Content::NotText,
+            false => Content::Text(String::from_utf8_lossy(&bytes).into_owned()),
+        })
+    }
+
     /// Approves all or none. Every file is read again first, without the stored hashes.
     pub fn approve(&self, places: &Places, items: Vec<Item>) -> Result<(), Error> {
-        let ratings = Ratings::new();
+        let ratings = ratings::load(&places.data);
         let mut approved = Vec::new();
         for item in items {
             let old = self.find(&item.id)?;
@@ -267,6 +344,12 @@ impl Library {
 
     fn lock(&self) -> MutexGuard<'_, Vec<Known>> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Returns the ones from before.
+    fn swap_ratings(&self, new: Ratings) -> Ratings {
+        let mut ratings = self.ratings.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut ratings, new)
     }
 
     fn has_scanned(&self) -> bool {
@@ -309,18 +392,22 @@ fn rules_of(findings: &[Finding]) -> Vec<Rule> {
 }
 
 /// Says when a skill is no longer approved, or a new one has a serious finding.
-fn news(places: &Places, before: &[Known], after: &[Known]) -> Vec<News> {
+fn news(places: &Places, before: &Scan, after: &Scan) -> Vec<News> {
     let approvals = approvals::load(&places.data).unwrap_or_default();
-    let ratings = Ratings::new();
-    let before = before.iter().map(|known| (&known.skill.id, &known.record));
-    let before: HashMap<&String, &Arc<Record>> = before.collect();
-    let news = after.iter().filter_map(|known| {
+    let records = before.skills.iter();
+    let records = records.map(|known| (&known.skill.id, &known.record));
+    let records: HashMap<&String, &Arc<Record>> = records.collect();
+    let news = after.skills.iter().filter_map(|known| {
         let approval = approvals.get(&known.skill.id);
-        let findings = findings_of(&known.record, &ratings);
+        let findings = findings_of(&known.record, after.ratings);
         let now = problem(approval, &known.record, &findings)?;
-        let reason = match before.get(&known.skill.id) {
+        if is_trusted(&known.record, after.ratings) {
+            return None;
+        }
+        let reason = match records.get(&known.skill.id) {
             Some(old) => {
-                let had_problem = problem(approval, old, &findings_of(old, &ratings)).is_some();
+                let had_problem =
+                    problem(approval, old, &findings_of(old, before.ratings)).is_some();
                 if had_problem {
                     return None;
                 }
@@ -365,6 +452,15 @@ fn summary(known: &Known, has_twin: bool, context: &Context) -> (Summary, Vec<Fi
         state,
         only_new_findings: state == State::Changed && is_same,
         worst: findings.iter().map(|finding| finding.severity).max(),
+        rating: checksum
+            .as_ref()
+            .and_then(|checksum| context.ratings.get(checksum))
+            .cloned(),
+        trusted: is_trusted(&known.record, &context.ratings),
+        approved_by: checksum
+            .as_ref()
+            .and_then(|checksum| context.users.get(checksum))
+            .copied(),
         checksum,
         finding_count: findings.len(),
         can_turn_off: can_turn_off(skill),
@@ -383,19 +479,33 @@ fn is_for_claude(skill: &Found) -> bool {
     skill.source.apps.contains(&AppId::Claude)
 }
 
-/// Adds the text of each finding, read from disk at this moment.
-fn shown(skill: &Found, findings: Vec<Finding>) -> Vec<ShownFinding> {
-    let folder = match skill.is_command {
+/// What the paths of its files start from.
+fn folder_of(skill: &Found) -> &Path {
+    match skill.is_command {
         true => skill.place.parent().unwrap_or(&skill.place),
         false => &skill.place,
-    };
-    let mut texts: HashMap<String, io::Result<Vec<u8>>> = HashMap::new();
+    }
+}
+
+fn readable_files(known: &Known) -> Vec<String> {
+    let files = known.record.files.iter();
+    let files = files.filter(|file| file.kind != FileKind::Link);
+    let mut files: Vec<String> = files.map(|file| file.path.clone()).collect();
+    let main = known.skill.main_file();
+    let main = main.file_name().unwrap_or_default().to_string_lossy();
+    files.sort_by_key(|path| !path.eq_ignore_ascii_case(&main));
+    files
+}
+
+/// Adds the text of each finding, read from disk at this moment.
+fn shown(skill: &Found, findings: Vec<Finding>) -> Vec<ShownFinding> {
+    let folder = folder_of(skill);
+    let mut texts: HashMap<String, io::Result<String>> = HashMap::new();
     let findings = findings.into_iter().map(|finding| {
         let excerpt = finding.line.and_then(|_| {
             let text = texts.entry(finding.file.clone());
-            let text = text.or_insert_with(|| std::fs::read(folder.join(&finding.file)));
-            let text = String::from_utf8_lossy(text.as_ref().ok()?);
-            excerpt(&text, &finding)
+            let text = text.or_insert_with(|| read_text(&folder.join(&finding.file)));
+            excerpt(text.as_ref().ok()?, &finding)
         });
         ShownFinding {
             rule: finding.rule,

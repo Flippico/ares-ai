@@ -15,6 +15,8 @@ const LEFT_OUT: [&str; 2] = [".git", ".DS_Store"];
 const MAX_FILES: usize = 5_000;
 const MAX_FOLDERS: usize = 50_000;
 const MAX_BYTES: u64 = 200_000_000;
+/// A longer text is not searched.
+pub(crate) const MAX_TEXT_BYTES: u64 = 1_000_000;
 const BUFFER_LEN: usize = 64 * 1024;
 const OWNER_EXECUTES: u32 = 0o100;
 
@@ -57,6 +59,8 @@ pub enum Unchecked {
     Unreadable,
     #[error("This skill is too large to check.")]
     TooLarge,
+    #[error("A file in this skill that can run isn't text, so it can't be searched.")]
+    NotSearched,
     #[error("This skill contains something that is not a file, folder or link.")]
     SpecialFile,
     #[error("A link in this skill leads outside its folder, where files can change unnoticed.")]
@@ -68,6 +72,11 @@ pub struct Listing {
     pub files: Vec<File>,
     /// Links to something that the checksum does not cover.
     pub outside_links: Vec<String>,
+    /// Links out of the folder to something that doesn't exist. When it appears, the next listing
+    /// has them in `outside_links`.
+    pub broken_links: Vec<String>,
+    /// It has a `.git` folder of its own, which the checksum does not cover.
+    pub(crate) has_git: bool,
     pub(crate) root: PathBuf,
     /// The file with the instructions.
     pub(crate) main: String,
@@ -83,9 +92,40 @@ impl Listing {
     }
 
     pub fn read_text(&self, path: &str) -> io::Result<String> {
-        let bytes = fs::read(self.root.join(path))?;
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
+        read_text(&self.root.join(path))
     }
+
+    /// True for a file that says which program runs it.
+    pub(crate) fn names_its_program(&self, path: &str) -> bool {
+        let place = self.root.join(path);
+        let mut start = [0; 2];
+        fs::metadata(&place).is_ok_and(|metadata| metadata.is_file())
+            && fs::File::open(place)
+                .and_then(|mut file| file.read_exact(&mut start))
+                .is_ok()
+            && start == *b"#!"
+    }
+}
+
+/// The text of one file of a skill, of at most a megabyte.
+///
+/// A link can lead anywhere, also to a device that never ends or to a pipe that never answers,
+/// so only a regular file is opened.
+///
+/// # Errors
+///
+/// When the file can't be read, is too long, or is not a regular file.
+pub fn read_text(place: &Path) -> io::Result<String> {
+    if !fs::metadata(place)?.is_file() {
+        return Err(io::Error::other("not a file"));
+    }
+    let mut bytes = Vec::new();
+    let file = fs::File::open(place)?;
+    file.take(MAX_TEXT_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_TEXT_BYTES {
+        return Err(io::Error::other("too long"));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Lists a skill folder. `known` files are not read again if they have not changed.
@@ -93,8 +133,10 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
     let root = fs::canonicalize(folder).map_err(|_| Unchecked::Unreadable)?;
     let mut reader = Reader::new(known);
     let mut outside_links = Vec::new();
+    let mut broken_links = Vec::new();
     let mut folders = vec![String::new()];
     let mut folder_count = 0;
+    let mut has_git = false;
     while let Some(inside) = folders.pop() {
         folder_count += 1;
         if folder_count > MAX_FOLDERS {
@@ -105,6 +147,7 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
             let name = entry.file_name();
             let name = name.to_str().ok_or(Unchecked::Unreadable)?;
             if LEFT_OUT.contains(&name) {
+                has_git |= name == ".git" && entry.path().is_dir();
                 continue;
             }
             let path = match inside.as_str() {
@@ -117,7 +160,11 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
             } else if metadata.is_symlink() {
                 let target = fs::read_link(entry.path()).map_err(|_| Unchecked::Unreadable)?;
                 if leaves(&root, &inside, &target) {
-                    outside_links.push(path.clone());
+                    let links = match leads_nowhere(&entry.path()) {
+                        true => &mut broken_links,
+                        false => &mut outside_links,
+                    };
+                    links.push(path.clone());
                 }
                 reader.add_link(path, &target, &metadata)?;
             } else {
@@ -126,6 +173,7 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
         }
     }
     outside_links.sort();
+    broken_links.sort();
     let mut files = reader.files;
     files.sort_by(|a, b| a.path.cmp(&b.path));
     let mut paths = files.iter().map(|file| &file.path);
@@ -134,6 +182,8 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
     Ok(Listing {
         files,
         outside_links,
+        broken_links,
+        has_git,
         root,
         main,
     })
@@ -149,6 +199,8 @@ pub fn list_file(file: &Path, known: &[File]) -> Result<Listing, Unchecked> {
     Ok(Listing {
         files: reader.files,
         outside_links: Vec::new(),
+        broken_links: Vec::new(),
+        has_git: false,
         root: file.parent().unwrap_or(Path::new("/")).to_owned(),
         main: name,
     })
@@ -266,6 +318,11 @@ fn hash_file(place: &Path, metadata: &Metadata) -> Result<Hash, Unchecked> {
     } else {
         Err(Unchecked::Unreadable)
     }
+}
+
+/// Any other error, such as a missing permission, can hide a file that is there.
+fn leads_nowhere(link: &Path) -> bool {
+    fs::metadata(link).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
 /// True when a link leads out of the folder, or to something in it that is left out.

@@ -32,10 +32,12 @@ const VS_CODE: [&str; 2] = [
 
 /// A coding tool that Ares AI protects. In the interface it is an app, because a tool is what
 /// the AI calls.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum AppId {
-    /// Everything that was saved before the other apps belongs to Claude Code.
+    /// Everything that was saved when Ares AI only supported Claude Code belongs to it.
     #[default]
     Claude,
     Codex,
@@ -66,6 +68,11 @@ pub enum Error {
         place: String,
         oldest: Version,
     },
+    #[error(
+        "Claude Code's settings.json names a setting twice, so Ares AI left it unchanged. \
+         Remove one of the two, then try again."
+    )]
+    DuplicateKeys,
     #[error("Claude Code's settings.json is read-only, so Ares AI left it unchanged.")]
     ReadOnly,
     #[error("Claude Code's settings.json changed at the same moment. Try again.")]
@@ -87,7 +94,7 @@ pub enum ErrorKind {
 impl Error {
     fn kind(&self) -> ErrorKind {
         match self {
-            Self::Invalid | Self::Shape => ErrorKind::Damaged,
+            Self::Invalid | Self::Shape | Self::DuplicateKeys => ErrorKind::Damaged,
             Self::Comments => ErrorKind::Comments,
             Self::TooOld { .. } => ErrorKind::TooOld,
             _ => ErrorKind::Other,
@@ -275,6 +282,17 @@ impl AppId {
             Self::Gemini => "Gemini",
             Self::Opencode => "opencode",
             Self::Copilot => "Copilot",
+        }
+    }
+
+    /// The company that gets the data, when the app always uses the same one.
+    pub fn provider(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => Some("Anthropic"),
+            Self::Codex => Some("OpenAI"),
+            Self::Gemini => Some("Google"),
+            Self::Copilot => Some("GitHub"),
+            Self::Kimi | Self::Opencode => None,
         }
     }
 

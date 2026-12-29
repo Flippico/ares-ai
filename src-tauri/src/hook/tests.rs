@@ -18,13 +18,22 @@ mod kimi;
 mod license;
 mod message;
 mod opencode;
+mod warning;
 
-const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
-const PESEL: &str = "44051401359";
+const BODY: &str = "v7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E";
+const PESEL: &str = "90021463827";
 const MASK: &str = "[ares:github-token:1]";
 
-/// A Mac whose home folder is in the test folder, so that nothing real is read.
+/// Like `only_warning`, with the next step already on: sensitive data is replaced.
 fn places(dir: &Path) -> Places {
+    if config::load(dir).is_ok_and(|config| !config.replaces) {
+        config::update(dir, |config| config.replaces = true).unwrap();
+    }
+    only_warning(dir)
+}
+
+/// A Mac whose home folder is in the test folder, so that nothing real is read.
+fn only_warning(dir: &Path) -> Places {
     let mut places = Places::in_home(&dir.join("home"));
     places.data = dir.to_owned();
     places
@@ -160,7 +169,7 @@ fn warns_and_logs_without_the_secret() {
 fn blocks_when_configured() {
     let dir = tempdir().unwrap();
     config::update(dir.path(), |config| config.blocking = true).unwrap();
-    let input = prompt("PESEL 44051401359");
+    let input = prompt("PESEL 90021463827");
     let output = evaluate(&input, dir.path()).unwrap();
     assert_eq!(output["decision"], "block");
     assert!(output["reason"].is_string());
@@ -175,7 +184,7 @@ fn still_answers_when_nothing_can_be_stored() {
     let dir = tempdir().unwrap();
     fs::create_dir(alerts::log_path(dir.path())).unwrap();
     fs::write(dir.path().join("sessions"), "").unwrap();
-    assert!(evaluate(&prompt("PESEL 44051401359"), dir.path()).is_some());
+    assert!(evaluate(&prompt("PESEL 90021463827"), dir.path()).is_some());
     let output = evaluate(&after_read(&github_token()), dir.path()).unwrap();
     let content = &updated(&output)["file"]["content"];
     assert_eq!(*content, "[ares:github-token:0]");
@@ -188,7 +197,7 @@ fn fails_open_on_bad_input_or_config() {
     assert!(evaluate(b"{\"prompt\": 5}", dir.path()).is_none());
     assert!(logged(dir.path()).is_empty());
     fs::write(dir.path().join("config.json"), "{").unwrap();
-    let output = evaluate(&prompt("PESEL 44051401359"), dir.path()).unwrap();
+    let output = evaluate(&prompt("PESEL 90021463827"), dir.path()).unwrap();
     assert!(output["systemMessage"].is_string());
     assert!(evaluate(&after_read(&github_token()), dir.path()).is_some());
 }
@@ -523,14 +532,34 @@ fn a_blocked_program_is_denied_and_reported_once() {
 }
 
 #[test]
-fn asking_creates_no_alert() {
+fn every_question_is_reported() {
     let dir = tempdir().unwrap();
     choose(dir.path(), TargetKind::Tool, "WebFetch", Choice::Ask);
     let input = before("WebFetch", json!({ "url": "https://a.dev" }));
     assert_eq!(decision(evaluate(&input, dir.path())), "ask");
     let key = before("Read", json!({ "file_path": "~/.ssh/ares-test" }));
     assert_eq!(decision(evaluate(&key, dir.path())), "ask");
-    assert!(logged(dir.path()).is_empty());
+    let service = query("PreToolUse", "user");
+    // The agent waits again, so a second notification is needed too.
+    for _ in 0..2 {
+        assert_eq!(decision(evaluate(&service, dir.path())), "ask");
+    }
+    choose(dir.path(), TargetKind::Command, "curl", Choice::Ask);
+    let command = run("true && curl https://a.dev/secret");
+    assert_eq!(decision(evaluate(&command, dir.path())), "ask");
+    let alerts = logged(dir.path());
+    assert!(
+        alerts
+            .iter()
+            .all(|alert| alert.action == Action::Asked && !alert.needs_user())
+    );
+    let mut names: Vec<&str> = alerts
+        .iter()
+        .map(|alert| alert.source.name.as_str())
+        .collect();
+    names.sort_unstable();
+    let db = "mcp__db__query";
+    assert_eq!(names, ["WebFetch", "curl", db, db, "~/.ssh/ares-test"]);
 }
 
 #[test]
@@ -671,7 +700,7 @@ fn the_starting_rules_apply_next_to_the_message() {
 fn a_damaged_config_is_added_to_another_message() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("config.json"), "{").unwrap();
-    let input = prompt("PESEL 44051401359");
+    let input = prompt("PESEL 90021463827");
     let output = evaluate(&input, dir.path()).unwrap();
     let message = output["systemMessage"].as_str().unwrap();
     assert!(message.contains("PESEL"));
@@ -754,7 +783,16 @@ fn a_new_skill_is_asked_about_or_announced() {
     let typed = evaluate(&type_skill(&cwd), dir.path()).unwrap();
     let message = typed["systemMessage"].as_str().unwrap();
     assert!(message.contains("is new"));
-    assert_eq!(logged(dir.path())[0].action, Action::SkillWarned);
+    assert_eq!(decision(evaluate(&start_skill(&cwd), dir.path())), "ask");
+    let alerts = logged(dir.path());
+    let actions: Vec<Action> = alerts.iter().map(|alert| alert.action).collect();
+    let asked = actions.iter().filter(|action| **action == Action::Asked);
+    assert_eq!((actions.len(), asked.count()), (3, 2));
+    assert!(
+        alerts
+            .iter()
+            .all(|alert| alert.skill_reason.as_deref() == Some("new"))
+    );
 }
 
 #[test]
@@ -777,4 +815,27 @@ fn says_once_per_session_that_the_approvals_are_damaged() {
     let message = json!({ "systemMessage": notice::DAMAGED_APPROVALS });
     assert_eq!(evaluate(&run("ls"), dir.path()), Some(message));
     assert!(evaluate(&run("ls"), dir.path()).is_none());
+}
+
+#[test]
+fn a_strange_field_does_not_hide_the_call_from_the_rules() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Server, "svc", Choice::Block);
+    let deep = format!("{}0{}", "[".repeat(300), "]".repeat(300));
+    let call = |fields: &str| {
+        let input = format!(
+            r#"{{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"mcp__svc__do",{fields}}}"#
+        );
+        decision(evaluate(input.as_bytes(), dir.path()))
+    };
+    for fields in [
+        format!(r#""tool_input":{{"path":{deep}}}"#),
+        format!(r#""tool_input":{{"file_path":{{"a":{deep}}}}}"#),
+        format!(r#""tool_input":{deep}"#),
+        format!(r#""mcp_server":{deep},"mcp_context":{deep}"#),
+        r#""tool_input":{"command":"a","command":"b"}"#.to_owned(),
+        r#""cwd":5,"agent_id":[1],"from_agent":"x","command_name":{}"#.to_owned(),
+    ] {
+        assert_eq!(call(&fields), "deny", "{fields}");
+    }
 }

@@ -1,31 +1,47 @@
 # Ares AI
 
-A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers in prompts, and hides credentials in files and command output.
+A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), and warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers (the Polish personal ID) in prompts, files and command output.
+
+**Status:** in development. There is no release yet, and the current version has not been tested by hand in every tool below. You can [build it yourself](#development).
+
+Ares AI helps against mistakes and simple attacks. It is not a sandbox, and this page lists what it can't stop.
+
+> **For now, Ares AI only warns.** Sensitive data in prompts, files, command output and messages between agents still goes to the AI provider, and you get a warning and a notification. Hiding it behind placeholders and blocking prompts, as described below, is the next step: it is built, but off (`replaces` in `config.rs` and `onlyWarns` in `src/stage.ts`). Your rules, and the checks of skills and of dangerous orders, work as described.
 
 ## How it works
 
-1. **Turn on** adds five hooks to `~/.claude/settings.json`: `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure`. The original is backed up to `settings.json.ares-backup`, and other hooks are left alone. **Turn off** removes only the hooks of Ares AI.
+1. **Turn on** adds five hooks to `~/.claude/settings.json`: `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure`. Other hooks are left alone. **Turn off** removes only the hooks of Ares AI. The original is backed up to `settings.json.ares-backup`. That copy stays after you turn protection off, and contains any keys that were in your settings, so delete it when you don't need it.
 2. Claude Code runs `ares-ai hook` with each prompt and each tool call. The hook checks the data on your Mac and exits, so protection works even when the app is closed.
 3. **Prompts.** If a prompt contains sensitive data, Claude Code shows a warning. With **Block prompts with sensitive data** on, the prompt is not sent.
 4. **Files and command output.** Credentials in a tool's result are replaced before Claude sees them: `GITHUB_TOKEN=ghp_…` becomes `GITHUB_TOKEN=[ares:github-token:1]`. The same value keeps its number within a session. Personal data (cards, IBAN, PESEL, NIP) is only reported. With masking off, files and command output are not checked at all.
 5. **Your files.** A tool call that contains such a placeholder is stopped, so Claude can't write it over a real secret. This also works with masking off, and creates no alert. A message to another agent may contain one.
 6. **Messages between agents** are checked when they are sent and, where possible, when they arrive. See [below](#messages-between-agents).
 
+**Test data.** Ares AI doesn't warn about made-up values such as `Test1234!`, the test cards of payment providers or a token with `1234567890abcdef` in it. They are listed in [dummy-values.txt](crates/ares-detect/dummy-values.txt). Only the value counts, not the file it is in, so a real password in a test file is reported. A real password that looks made up, such as `Password123!`, is not.
+
+**NIP.** The tax number of a company is public. Ares AI lists it in Activity, without a warning or a notification.
+
+When Ares AI makes an AI tool ask you something, a notification says which tool waits for your answer, and the question is in Activity. That happens for each question, because the agent stops until you answer.
+
 The open app shows a notification and adds an alert for each finding. The same value from the same file or program is reported once per session.
 
-If you used version 0.1 or 0.2, the app shows that protection needs a repair. Turn it on again to add the new hooks.
+**Ares AI never sends your prompts, files or findings anywhere.** There are two kinds of network requests:
 
-**Your prompts, files and findings never leave your Mac.** Ares AI contacts only our own server, and only for your account, your license and the settings of the app. It sends the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. This is not connected yet: today Ares AI makes no network requests at all.
+- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. This is not connected yet: today nothing is sent there.
+- **Address lookups (DNS)** for 13 names of AI providers, such as `api.anthropic.com`, at most once a minute while the window or the menu shows live traffic. Ares AI needs the addresses to tell which connection of your AI tools goes to which provider. It doesn't connect to them.
+
+**What it reads.** Besides what the hooks pass on, the app reads the conversations that your AI tools save on this Mac, to show your sessions and what was sent in them. **Show values** finds a reported value there again. The app copies none of it to a file.
 
 Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 
 - **Alerts** keep the type of data, a masked preview, the project folder name, the time, and the file path, program name or tool name.
 - **Alerts for messages between agents** also keep the names of sender and receiver, but never the text.
-- **Sessions** keep a random key and keyed hashes of the values and of messages with a finding, so that they can be numbered. Files unused for 30 days are deleted.
+- **Sessions** keep a random key and keyed hashes of the values and of messages with a finding, so that they can be numbered. Files unused for 30 days are deleted. The key is in the same file. Somebody who can read it could find out a short value, such as a PESEL or NIP number, by trying all of them.
 - **Rules** keep your choices for tools and skills.
 - **Skills** keep your approvals, and for each skill the file names, checksums and findings, but no text from it.
 - **Usage** keeps which tools, programs, services and skills your coding tools used, how often and when. No arguments and no paths, and at most 200 names of each type.
 - **Protection** keeps whether protection was on and when a notification last asked to connect.
+- **Settings, account and license** keep your choices, an ID and a name for this Mac, the license and its dates, a list of skill checksums with their status and number of approvals, and which of your approvals were sent.
 
 If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
 
@@ -155,7 +171,7 @@ Where a tool can't ask, "asked about" means blocked. "Passed" includes messages 
 A skill is a folder of instructions, and sometimes scripts, that Claude Code follows. Ares AI finds the skills on this Mac: your own, those of your projects, plugins and claude.ai, and command files. It also finds the ones of Codex, Kimi Code, Gemini CLI, opencode and GitHub Copilot, in `~/.agents/skills`, `~/.codex/skills`, `~/.kimi-code/skills`, `~/.gemini/skills`, `~/.config/opencode/skills`, `~/.copilot/skills` (`.github/skills` in a project) and the same folders of the projects that Claude Code knows. It does three things:
 
 1. **Scans** them for hidden text, risky commands and suspicious instructions.
-2. **Remembers** what you approve, as a SHA-256 checksum of the whole folder. An approval belongs to one skill in one place, and also accepts what was found in it. If a new critical or high finding appears later, for example after an update of Ares AI, the skill counts as changed.
+2. **Remembers** what you approve, as a SHA-256 checksum of the whole folder, without `.git` and `.DS_Store`. An approval belongs to one skill in one place, and also accepts what was found in it. If a new critical or high finding appears later, for example after an update of Ares AI, the skill counts as changed.
 3. **Checks** the checksum again each time a skill starts:
 
    | Skill | Warn (default) | Block |
@@ -169,9 +185,13 @@ If a rule for the skill is stricter, the rule applies.
 
 **After an update, every skill is new.** To avoid a warning for each one, only critical findings count until you have opened the list of skills or approved a skill.
 
-**When a skill can't be checked:** a file can't be read, the folder has more than 5,000 files or 200 MB, a link leads out of the folder, or the name fits two skills. Skills of connected services and of added folders have no known place, so they can't be checked either.
+**When a skill can't be checked:** a file can't be read, the folder has more than 5,000 files or 200 MB, a link leads to something outside the folder, or the name fits two skills. Skills of connected services and of added folders have no known place, so they can't be checked either.
 
 **Turn off** hides one of your own or your projects' skills, by its name, in `skillOverrides` in the Claude Code settings. Turning it on again restores the value from before.
+
+**Known skills.** Our service keeps a list of skills that were checked, by their checksum. If a person there found exactly this version safe, Ares AI no longer highlights the skill and doesn't ask before it starts. The findings stay visible, and a critical finding, Block mode and your own rules still count. If the AI review of the service found something, it is marked as such.
+
+**Approved by others.** From five users on, you see how many approved exactly this version. This is no proof that a skill is safe, so it changes no check. Your own approvals are counted only after you turn on **Count my approvals** in the settings.
 
 While the app is open, it looks for changes every minute and tells you when an approved skill has changed or a new one has a serious finding.
 
@@ -186,14 +206,14 @@ Limits:
 
 ### Findings
 
-There are 18 rules. Only a **critical** finding blocks a skill that you have not approved:
+There are 20 rules. Only a **critical** finding blocks a skill that you have not approved:
 
 | Severity | Rules |
 | --- | --- |
 | Critical | `hidden-text`, `secret-exfiltration`, `known-malicious` |
-| High | `ignore-rules`, `hide-from-user`, `download-and-run`, `runs-on-load`, `adds-hooks`, `outside-folder` |
+| High | `ignore-rules`, `hide-from-user`, `download-and-run`, `runs-on-load`, `adds-hooks`, `outside-folder`, `git-folder` |
 | Medium | `broad-tools`, `odd-link`, `encoded-block`, `lookalike-name`, `known-suspicious` |
-| Info | `secret-path`, `outside-link`, `invisible-characters`, `known-safe` |
+| Info | `secret-path`, `outside-link`, `broken-link`, `invisible-characters`, `known-safe` |
 
 Two rules are only medium in mild cases: `ignore-rules` when the whole phrase is in quotation marks or backticks, because skills about security quote it, and `runs-on-load` when the command only reads, such as `git status`, `ls` or `date`.
 
@@ -232,9 +252,11 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 
 If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when opened from Finder, and it uses `~/.claude` instead.
 
-## License
+## Accounts and licenses
 
-The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service.
+This is about the official builds. A build that you make yourself has no license check.
+
+The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service, and warns you in the last seven of them.
 
 The hook asks once with every call. Without a valid license it checks nothing, blocks nothing and records nothing. It only says so, once per session. In Kimi Code this message comes with your next prompt, and opencode and GitHub Copilot can't show it: there, only the app says that Ares AI is off. The app also stops scanning skills and reporting changes in them, and starts again within a minute after the license is valid.
 
@@ -255,38 +277,51 @@ A license can also leave out single parts: checking prompts and messages between
 - A changed app, or a hook that was removed from Claude Code
 - A license that was suspended while the Mac has no contact, for up to 30 days
 
-In the last seven days before that, the app warns.
-
-**Nobody can sign in yet.** Amadeus, our sign-in service, first has to support a safe browser sign-in for apps. A build with the license service says so.
+**Nobody can sign in yet.** Our sign-in service first has to support a safe browser sign-in for apps. A build with the license service says so.
 
 Ares AI can start at login, so that the license is renewed also when you don't open it. It is off until you agree. Without it, the license is renewed only while Ares AI is open.
 
 This Mac signs in with its own key, which is in the login keychain. Ares AI never sends it anywhere, and it isn't synchronised with iCloud. Moving to a new Mac or restoring a backup can still copy it. The stricter keychain that prevents this needs an app that is signed with a developer account; Ares AI will use it from then on. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
 
-Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them, and as long as nobody can sign in. `ARES_TEST_BUILD=1` allows the public key of the example, for a test that runs the hook with real license files. An optimized build and a release refuse that key. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
+Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them, and as long as nobody can sign in. `ARES_TEST_BUILD=1` allows the public test key from `crates/ares-license/tests`, for a test that runs the hook with real license files. An optimized build and a release refuse that key. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
 
 ## Development
 
-Needs Node 24, Rust 1.92 or newer and the Xcode command line tools.
+Needs Node 24, Rust 1.92 or newer and the Xcode command line tools. No account or license is needed.
 
 ```sh
 npm install
 npm run tauri dev
 ```
 
+macOS stops a program without an app bundle when it is only in the menu bar, and `tauri dev` sends its notifications as Terminal. To test the menu bar without a window, or notifications, build the app and open that:
+
+```sh
+npx tauri build --debug --bundles app
+open "target/debug/bundle/macos/Ares AI.app"
+```
+
 | Path | What it is |
 | --- | --- |
-| `crates/ares-account` | Signs this Mac in at the service, and keeps the license and settings fresh. The only part that uses the network. |
+| `crates/ares-account` | Signs this Mac in at the service, and keeps the license and settings fresh. The only part that talks to a server. |
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
 | `crates/ares-license` | Checks the signed license and decides whether Ares AI may run. No network. |
 | `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
 | `crates/ares-skills` | Checksum and findings of one skill, and the same rules for messages between agents. Reads the folder of the skill, nothing else. |
 | `src-tauri` | The app and the hook, one binary. |
-| `src` | The interface: React with Desy (`@flippico/design-system`). |
-| `src/brand.ts` | The white-label brand. Change it to the `ares` tenant once Desy publishes it. |
+| `src` | The interface: React with the components of `@flippico/design-system`. |
+| `src/brand.ts` | The name and theme of the app. |
 
 To see how a coding tool marks a message from another agent, `node scripts/hook-frame.mjs start` makes a test folder with its own hooks. They save tags, lengths and field names, but no text. `remove` deletes all of it. Use it only with made-up messages.
 
 To try the rules on real skills, `ares-ai scan <folder>` prints one line of JSON for each skill below a folder. It writes nothing to disk.
 
 CI checks formatting, lints, runs the tests and builds an unsigned app on every pull request.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to help, and [SECURITY.md](SECURITY.md) how to report a security problem privately.
+
+## License
+
+The code is open source under the [Apache License 2.0](LICENSE). The service behind accounts and licenses is not part of this repository.
+
+The license doesn't cover the name "Ares AI" and its logo. If you publish a changed version, give it another name and icon. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists what comes from others.

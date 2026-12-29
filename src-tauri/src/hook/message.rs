@@ -7,8 +7,9 @@ use serde_json::{Value, json};
 
 use super::call::{Call, without_secrets};
 use super::report::Reporter;
-use crate::alerts::{Action, Message, PERSONAL_DATA, SECRET, Step, UNREADABLE};
+use crate::alerts::{self, Action, Message, PERSONAL_DATA, SECRET, Step, UNREADABLE};
 use crate::apps::AppId;
+use crate::json::strings;
 use crate::{config, events, notice};
 
 /// Claude Code runs this call without a question, whatever a hook says about asking.
@@ -106,7 +107,7 @@ const KIMI: &[Carrier] = &[
 ];
 const GEMINI: &[Carrier] = &[carrier("invoke_agent", &["prompt"], &["agent_name"], true)];
 const OPENCODE: &[Carrier] = &[carrier(
-    "subagent",
+    "Agent",
     &["prompt", "description"],
     &["agent"],
     true,
@@ -216,7 +217,7 @@ pub fn check_sent(call: &Call, input: &Value, dir: &Path, permit: &Permit) -> Op
     }
     let mut texts = Vec::new();
     for field in carrier.texts {
-        collect(&input[*field], &[], &mut texts);
+        strings(&input[*field], &[], &mut texts);
     }
     if is_new_codex(call, input) {
         let count = texts.len();
@@ -226,9 +227,12 @@ pub fn check_sent(call: &Call, input: &Value, dir: &Path, permit: &Permit) -> Op
         }
     }
     let found = Found::read(&texts);
-    let reason = found.reason()?;
+    let is_replacing = super::is_replacing(dir);
+    // What stops the message has to be the reason that is given for it.
+    let rule = found.rules.first().filter(|_| !is_replacing);
+    let reason = rule.map_or_else(|| found.reason(), |rule| Some(rule.slug()))?;
     let can_ask = call.app.can_ask() && carrier.tool != REPORT;
-    let choice = if !found.secrets.is_empty() || found.is_critical() {
+    let choice = if (is_replacing && !found.secrets.is_empty()) || found.is_critical() {
         Some("deny")
     } else if !found.rules.is_empty() {
         Some(if can_ask { "ask" } else { "deny" })
@@ -247,6 +251,9 @@ pub fn check_sent(call: &Call, input: &Value, dir: &Path, permit: &Permit) -> Op
     };
     report(call, dir, action, message, &found, &texts);
     let data = found.data();
+    if choice.is_none() && !found.secrets.is_empty() {
+        return Some(json!({ "systemMessage": notice::message_sent(&data) }));
+    }
     let text = match choice? {
         "ask" => notice::message_question(reason, call.app),
         _ => notice::message_denied(reason, &data),
@@ -267,7 +274,7 @@ pub fn check_answer(call: &Call, input: &Value, response: &Value, dir: &Path) ->
         return None;
     }
     let mut texts = Vec::new();
-    collect(response, &NOT_WORDS, &mut texts);
+    strings(response, &NOT_WORDS, &mut texts);
     let mut found = Found::read(&texts);
     // Masking and its alerts deal with these.
     found.secrets.clear();
@@ -320,8 +327,7 @@ pub fn check_arrived(
     // The frame of the message itself is real, and so are the ones of others that come with it.
     found.rules.retain(|rule| *rule != Rule::FakedOrigin);
     let data = found.data();
-    let is_strict = config::load(dir).unwrap_or_default().blocking;
-    let is_strict = is_strict && permit.allows(Feature::PromptBlocking);
+    let is_strict = super::is_blocking(dir, permit);
     let is_blocked = found.is_critical() || (is_strict && !data.is_empty());
     let reason = found.reason();
     if let Some(reason) = reason {
@@ -341,7 +347,8 @@ pub fn check_arrived(
         let reason = notice::message_refused(reason.unwrap_or_default(), &data);
         return Some(super::refuse_prompt(reason));
     }
-    let warning = (!data.is_empty()).then(|| notice::message_warning(&data));
+    let warning =
+        (!data.is_empty() && !alerts::is_quiet(&data)).then(|| notice::message_warning(&data));
     let output = warning.map(|warning| json!({ "systemMessage": warning }));
     let note = match is_on {
         true => note(&found, &texts),
@@ -429,23 +436,4 @@ fn name(text: &str) -> Option<String> {
     };
     let is_name = !name.is_empty() && name.len() <= MAX_NAME_LEN && name.chars().all(is_plain);
     (is_name && without_secrets(name) == name).then(|| name.to_owned())
-}
-
-fn collect<'v>(value: &'v Value, skipped: &[&str], texts: &mut Vec<&'v str>) {
-    match value {
-        Value::String(text) => texts.push(text),
-        Value::Array(items) => {
-            for item in items {
-                collect(item, skipped, texts);
-            }
-        }
-        Value::Object(fields) => {
-            for (key, item) in fields {
-                if !skipped.contains(&key.as_str()) {
-                    collect(item, skipped, texts);
-                }
-            }
-        }
-        _ => {}
-    }
 }

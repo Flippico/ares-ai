@@ -24,6 +24,11 @@ pub struct Answers {
     pub macs: Vec<String>,
     pub license: Value,
     pub settings: Value,
+    /// The pages of the list of known skills. Every other revision is unknown.
+    pub ratings: Vec<Value>,
+    /// How many others approved a skill, and what this Mac has approved.
+    pub others: Vec<(String, u64)>,
+    pub approved: Vec<String>,
     pub events: String,
     pub public_key: Option<[u8; 32]>,
     pub requests: Vec<String>,
@@ -63,6 +68,9 @@ impl Service {
                 "licenseKeyPrompt": "required", "paywall": "on_start_required",
                 "plans": [], "texts": {}, "buttonUrl": null, "version": 1
             }),
+            ratings: vec![ratings(0, 0, false, json!([]))],
+            others: Vec::new(),
+            approved: Vec::new(),
             events: String::new(),
             public_key: None,
             requests: Vec::new(),
@@ -95,6 +103,14 @@ impl Answers {
         let is_user = request.header("authorization") == Some("Bearer user-token")
             && request.header("tenant_id") == Some("ares");
         let is_mac = request.header("authorization") == Some("Bearer mac-token");
+        if let Some(after) = line.strip_prefix("GET /v1/device/ratings?after=") {
+            let after: i64 = after.parse().unwrap();
+            let page = self.ratings.iter().find(|page| page["from"] == after);
+            return match page {
+                Some(page) if is_mac => (200, signed(page)),
+                _ => refusal(409, "conflict"),
+            };
+        }
         match line.as_str() {
             "POST /v1/license" if is_user && self.needs_key => refusal(403, "key_required"),
             "POST /v1/license" if is_user => (200, b"{}".to_vec()),
@@ -144,6 +160,27 @@ impl Answers {
             "GET /v1/device/app-settings" if is_mac => (200, signed(&self.settings)),
             "GET /v1/app-settings" => (200, signed(&self.settings)),
             "GET /v1/device/events" if is_mac => (200, self.events.clone().into_bytes()),
+            "GET /v1/device/skill-approvals" if is_mac => {
+                let skill = |(checksum, users): &(String, u64)| {
+                    let own = u64::from(self.approved.contains(checksum));
+                    json!({ "checksum": checksum, "users": users + own })
+                };
+                let skills: Vec<Value> = self.others.iter().map(skill).collect();
+                let list = json!({
+                    "type": "ares-ai/skill-approvals/v1", "deviceId": MAC, "minimum": 5,
+                    "skills": skills, "issuedAt": "2026-12-25T10:00:00Z"
+                });
+                (200, signed(&list))
+            }
+            "POST /v1/device/skill-approvals" if is_mac => {
+                let list = |name: &str| -> Vec<String> {
+                    serde_json::from_value(body[name].clone()).unwrap_or_default()
+                };
+                let withdrawn = list("withdrawn");
+                self.approved.retain(|one| !withdrawn.contains(one));
+                self.approved.extend(list("approved"));
+                (204, Vec::new())
+            }
             "POST /v1/device/state" if is_mac => {
                 self.name = body["name"].as_str().unwrap().to_owned();
                 (204, Vec::new())
@@ -165,12 +202,20 @@ impl Answers {
     }
 }
 
+/// One page of the list, as the service writes it.
+pub fn ratings(from: i64, to: i64, more: bool, entries: Value) -> Value {
+    json!({
+        "type": "ares-ai/ratings/v1", "deviceId": MAC, "from": from, "to": to, "more": more,
+        "entries": entries, "issuedAt": "2026-12-25T10:00:00Z"
+    })
+}
+
 fn refusal(status: u16, error: &str) -> (u16, Vec<u8>) {
     let body = json!({ "error": error, "message": "x" });
     (status, body.to_string().into_bytes())
 }
 
-/// Signs with the test key that the README of the service describes.
+/// Signs with the test key.
 fn signed(payload: &Value) -> Vec<u8> {
     let payload = payload.to_string();
     let signature = SigningKey::from_bytes(&[7; 32]).sign(payload.as_bytes());

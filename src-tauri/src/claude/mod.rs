@@ -1,4 +1,5 @@
 mod overrides;
+pub mod store;
 
 use std::path::Path;
 

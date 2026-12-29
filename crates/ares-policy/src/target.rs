@@ -1,3 +1,4 @@
+use crate::path::folded;
 use serde::{Deserialize, Serialize};
 
 const MAX_NAME_LEN: usize = 200;
@@ -60,9 +61,9 @@ impl Target {
         Self { kind, name }
     }
 
-    /// Letter case never tells two targets apart, as in the file system of a Mac.
+    /// Letter case and Unicode form never tell two targets apart, as in the file system of a Mac.
     pub fn is_same(&self, other: &Self) -> bool {
-        self.kind == other.kind && self.name.to_lowercase() == other.name.to_lowercase()
+        self.kind == other.kind && folded(&self.name) == folded(&other.name)
     }
 
     pub fn check(&self) -> Result<(), InvalidName> {

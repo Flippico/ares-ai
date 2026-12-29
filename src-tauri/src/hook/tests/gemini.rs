@@ -111,3 +111,21 @@ fn blocks_a_new_skill() {
     let output = answer(&input, dir.path());
     assert!(denial(&output).contains("It did not run"));
 }
+
+#[test]
+fn a_rule_for_web_fetch_covers_it() {
+    for name in ["WebFetch", "web_fetch"] {
+        let dir = tempdir().unwrap();
+        choose(dir.path(), TargetKind::Tool, name, Choice::Block);
+        let input = json!({
+            "hook_event_name": "BeforeTool",
+            "session_id": "abc",
+            "tool_name": "web_fetch",
+            "tool_input": { "prompt": "http://a.dev" }
+        });
+        let input = serde_json::to_vec(&input).unwrap();
+        let places = places(dir.path());
+        let output = super::super::evaluate(&input, AppId::Gemini, &places, &unchecked());
+        assert_eq!(output.unwrap()["decision"], "deny", "{name}");
+    }
+}

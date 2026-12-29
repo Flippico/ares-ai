@@ -33,6 +33,7 @@ fn signs_in_reads_the_license_and_signs_out() {
         "device-id",
         "license-seen",
         "license.json",
+        "skill-approvals.json",
     ];
     assert_eq!(files(dir.path()), all);
     for name in all {
@@ -136,7 +137,11 @@ fn hears_about_changes() {
         answers.events = events.into();
     });
     session.keep(&changed).unwrap();
-    assert_eq!(count.get(), 2);
+    assert_eq!(
+        count.get(),
+        3,
+        "on connecting, for the list and for the license"
+    );
     let license = |line: &&String| *line == "GET /v1/device/license";
     assert_eq!(service.requests().iter().filter(license).count(), 2);
     service.change(|answers| answers.events = "event: removed\ndata: {}\n\n".into());

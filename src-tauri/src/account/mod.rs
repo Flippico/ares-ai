@@ -15,7 +15,7 @@ use ares_account::{Account, Client, Failure, Keychain, Phase, Session, SignIn};
 use ares_license::{Decision, link_host, now, service_key, service_url};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::menu_bar;
+use crate::{menu_bar, skills};
 
 /// Change this together with [`sign_in`].
 const CAN_SIGN_IN: bool = false;
@@ -63,7 +63,7 @@ fn set(problem: &Mutex<Option<&'static str>>, failure: Option<&Failure>) {
     *problem.lock().unwrap_or_else(PoisonError::into_inner) = name;
 }
 
-/// The browser sign-in goes here as soon as Amadeus supports it.
+/// A sign-in in the browser goes here as soon as the service supports it for apps.
 fn sign_in() -> Option<Box<dyn SignIn>> {
     None
 }
@@ -74,6 +74,8 @@ pub fn start(app: &AppHandle, dir: Option<&Path>) -> io::Result<()> {
         return Ok(());
     };
     let session = Session::new(Client::new(url), Keychain::default(), dir, key);
+    let data = dir.to_owned();
+    let session = session.with_approvals(move || skills::to_share(&data));
     let account = Arc::new(Account::new(session, sign_in(), system::mac));
     let (wake, woken) = channel();
     let problem = Arc::default();
@@ -125,6 +127,22 @@ fn watch_dates(app: AppHandle, account: &Arc<Account<Keychain>>) -> io::Result<(
 fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
     let permit = account.session().permit_at(now());
     (permit.decision, permit.connect_before())
+}
+
+/// Sends new approvals of skills soon, or takes them back, as the user has chosen. After a
+/// failure, the keeper tries again with the next connection.
+pub fn share_approvals(app: &AppHandle) {
+    let accounts = app.state::<Accounts>();
+    let Some(service) = accounts.service.get() else {
+        return;
+    };
+    let (app, account) = (app.clone(), Arc::clone(&service.account));
+    let sharing = thread::Builder::new().name("skill-approvals".to_owned());
+    let _ = sharing.spawn(move || {
+        if account.session().share_approvals().is_ok() {
+            emit(&app);
+        }
+    });
 }
 
 /// What the menu bar can offer when the license stops protection.

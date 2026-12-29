@@ -7,6 +7,7 @@ import { coverage, isActive, namesOf } from './apps';
 import { splitTool } from './describe';
 import type { Place } from './nav';
 import { isOnlyRepair } from './protection';
+import { onlyWarns } from './stage';
 import { count, lookSummary } from './skills';
 import { entriesOf } from './targets';
 import type { Entry, GroupId } from './targets';
@@ -36,13 +37,15 @@ interface Data {
 
 const PARTLY: [string, string] = ['Checked, with some limits', 'Checked, with limits'];
 
+const WARNING: [string, string] = ['Sent with a warning if they contain sensitive data', 'You get a warning'];
+
 function promptRule({ blocking }: Status, apps: App[]): [string, string] {
   const where = coverage(apps, 'checkPrompts');
   if (where === 'none') return ['Not checked', 'Not checked'];
   if (where === 'some') return PARTLY;
-  return blocking
+  return blocking && !onlyWarns
     ? ['Blocked if they contain sensitive data', 'Sensitive data is blocked']
-    : ['Sent with a warning if they contain sensitive data', 'You get a warning'];
+    : WARNING;
 }
 
 function messageRule({ messages }: Status, apps: App[]): [string, string] {
@@ -54,6 +57,7 @@ function messageRule({ messages }: Status, apps: App[]): [string, string] {
 function maskRule({ masking }: Status, apps: App[]): [string, string] {
   if (!masking) return ['Not checked', 'Not checked'];
   const where = coverage(apps, 'hideOutput');
+  if (onlyWarns) return where === 'none' ? ['Not checked', 'Not checked'] : where === 'some' ? PARTLY : WARNING;
   if (where === 'none') return ['Keys and passwords are not hidden', 'Secrets are not hidden'];
   return where === 'some'
     ? ['Hidden, with some limits', 'Hidden, with limits']

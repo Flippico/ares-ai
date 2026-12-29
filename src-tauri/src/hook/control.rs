@@ -21,6 +21,20 @@ const NEW_SERVICE_WITHOUT_QUESTION: Choice = Choice::Block;
 struct Answer {
     level: Level,
     text: String,
+    /// The rule or the finding that a question is about.
+    decision: Option<Decision>,
+    skill_reason: Option<&'static str>,
+}
+
+impl Answer {
+    fn new(level: Level, text: String) -> Self {
+        Self {
+            level,
+            text,
+            decision: None,
+            skill_reason: None,
+        }
+    }
 }
 
 /// Applies the rules to a tool call, and checks a skill. Without a reason it says nothing, so
@@ -36,7 +50,12 @@ pub fn check(call: &Call, places: &Places, permit: &Permit) -> Option<Value> {
     let answer = strictest(answer_from_rules(call, places), skill)?;
     let choice = match answer.level {
         Level::Warn => return Some(json!({ "systemMessage": answer.text })),
-        Level::Ask => "ask",
+        Level::Ask => {
+            let mut reporter = Reporter::new(&places.data, call);
+            reporter.report_asked(answer.decision.as_ref(), answer.skill_reason);
+            reporter.finish();
+            "ask"
+        }
         Level::Block => "deny",
     };
     Some(json!({
@@ -80,6 +99,8 @@ fn strictest(rule: Option<Answer>, skill: Option<Answer>) -> Option<Answer> {
         Ordering::Equal => Some(Answer {
             level: rule.level,
             text: format!("{} {}", rule.text, skill.text),
+            decision: rule.decision,
+            skill_reason: skill.skill_reason,
         }),
     }
 }
@@ -102,8 +123,8 @@ fn answer_from_rules(call: &Call, places: &Places) -> Option<Answer> {
         Choice::Block => blocked(notice::denial(&subject)),
         _ if !call.app.can_ask() => blocked(notice::cannot_ask(&subject, call.app)),
         _ => Answer {
-            level: Level::Ask,
-            text: notice::question(&subject, call.app),
+            decision: Some(decision),
+            ..Answer::new(Level::Ask, notice::question(&subject, call.app))
         },
     })
 }
@@ -117,10 +138,7 @@ fn answer_for_typed(call: &Call, places: &Places, name: &str) -> Option<Answer> 
     let subject = notice::subject(&decision, "", &clean(name));
     Some(match decision.choice {
         Choice::Block => denied(call, &places.data, &decision, notice::denial(&subject)),
-        _ => Answer {
-            level: Level::Warn,
-            text: notice::reminder(&subject),
-        },
+        _ => Answer::new(Level::Warn, notice::reminder(&subject)),
     })
 }
 
@@ -128,10 +146,7 @@ fn denied(call: &Call, dir: &Path, decision: &Decision, text: String) -> Answer 
     let mut reporter = Reporter::new(dir, call);
     reporter.report_denied(decision);
     reporter.finish();
-    Answer {
-        level: Level::Block,
-        text,
-    }
+    Answer::new(Level::Block, text)
 }
 
 fn start<'c>(call: &'c Call, name: &'c str, is_typed: bool) -> Start<'c> {
@@ -151,16 +166,20 @@ fn check_skill(call: &Call, places: &Places, name: &str, is_typed: bool) -> Opti
         Level::Ask if !call.app.can_ask() => Level::Block,
         level => level,
     };
+    // A question is reported when it is asked, together with that of a rule.
     let action = match level {
-        Level::Block => Action::SkillBlocked,
-        Level::Warn | Level::Ask => Action::SkillWarned,
+        Level::Block => Some(Action::SkillBlocked),
+        Level::Warn => Some(Action::SkillWarned),
+        Level::Ask => None,
     };
-    let mut reporter = Reporter::new(&places.data, call);
-    reporter.report_skill(action, verdict.reason);
-    reporter.finish();
+    if let Some(action) = action {
+        let mut reporter = Reporter::new(&places.data, call);
+        reporter.report_skill(action, verdict.reason);
+        reporter.finish();
+    }
     Some(Answer {
-        level,
-        text: notice::skill(&clean(name), verdict.reason, level),
+        skill_reason: Some(verdict.reason),
+        ..Answer::new(level, notice::skill(&clean(name), verdict.reason, level))
     })
 }
 
@@ -172,12 +191,12 @@ pub fn record(call: &Call, dir: &Path) {
     let mut uses = vec![used(call, TargetKind::Tool, call.tool())];
     match call.subject() {
         Subject::Skill(name) => uses.push(used(call, TargetKind::Skill, name)),
-        Subject::Shell(command) => {
+        Subject::Shell(command) if !call.is_typed_input => {
             let programs = Commands::read(command).programs.into_iter();
             uses.extend(programs.map(|program| used(call, TargetKind::Command, &program.name)));
         }
         Subject::Service(server, origin) => uses.push(service(call, server, origin)),
-        Subject::Reads(_) | Subject::Writes(_) | Subject::Other => {}
+        Subject::Shell(_) | Subject::Reads(_) | Subject::Writes(_) | Subject::Other => {}
     }
     save(dir, uses);
 }
@@ -222,7 +241,17 @@ fn decide(call: &Call, places: &Places) -> Option<Decision> {
             let all = found.into_iter().chain(others);
             all.min_by_key(|decision| Reverse(decision.choice))
         }
-        Subject::Other => rules.tool(tool),
+        Subject::Other => {
+            // The name that the app has for it, under which a user may have made a rule.
+            let own = match (call.app, tool) {
+                (AppId::Opencode, "Agent") => Some("subagent"),
+                (AppId::Gemini, "WebFetch") => Some("web_fetch"),
+                _ => None,
+            };
+            let own = own.and_then(|own| rules.tool(own));
+            let all = rules.tool(tool).into_iter().chain(own);
+            all.min_by_key(|decision| Reverse(decision.choice))
+        }
     }
 }
 

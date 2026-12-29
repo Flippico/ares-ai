@@ -311,3 +311,22 @@ fn serialises_for_the_frontend() {
     let expected = json!({ "target": target, "choice": "ask", "builtIn": false });
     assert_eq!(serde_json::to_value(rule).unwrap(), expected);
 }
+
+#[test]
+fn the_unicode_form_of_a_path_does_not_matter() {
+    // "Księgowość ó" with one code point for each letter, and with marks of their own.
+    let one = "Ksi\u{119}gowo\u{15b}\u{107} \u{f3}";
+    let parts = "Ksie\u{328}gowos\u{301}c\u{301} o\u{301}";
+    for (rule, path) in [(one, parts), (parts, one)] {
+        let folder = format!("/Users/me/{rule}");
+        assert!(is_inside(&format!("/Users/me/{path}/a.txt"), &folder));
+        assert!(is_inside(
+            &format!("/x/{path}/a.txt"),
+            &format!("**/{rule}/a.txt")
+        ));
+        let home = format!("/Users/{rule}");
+        assert_eq!(shorten(&format!("/Users/{path}/a"), &home), "~/a");
+        assert_eq!(shorten(&format!("/Users/{path}"), &home), "~");
+        assert!(Target::new(TargetKind::Path, rule).is_same(&Target::new(TargetKind::Path, path)));
+    }
+}

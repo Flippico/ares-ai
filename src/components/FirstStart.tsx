@@ -6,6 +6,7 @@ import { hasAccount } from '../account';
 import type { IconName } from '../alertText';
 import type { App, AppId, SkillSummary } from '../api';
 import { approvalCommand, inWords, isActive, isLockedOut, isTooOld, updateText } from '../apps';
+import { onlyWarns } from '../stage';
 import { approvalsFor, bulkApproval, count, formatNumber, isSerious, needsLook } from '../skills';
 import type { Ares } from '../useAres';
 import type { FirstStep } from '../useFirstStart';
@@ -17,8 +18,10 @@ import { Icon } from './Icon';
 const features: { icon: 'lock' | 'shield' | 'cross'; title: string; text: string }[] = [
   {
     icon: 'lock',
-    title: 'Hides keys and passwords',
-    text: 'Where the tool allows it, AI sees a placeholder and not the value.',
+    title: onlyWarns ? 'Warns about sensitive data' : 'Hides keys and passwords',
+    text: onlyWarns
+      ? 'You hear about it when AI sends keys, passwords or personal data to its provider.'
+      : 'Where the tool allows it, AI sees a placeholder and not the value.',
   },
   {
     icon: 'shield',
@@ -75,7 +78,7 @@ function Welcome({ ares, onNext, onSkip }: StepProps) {
   }
   return (
     <Frame
-      title="Keep secrets and bad skills away from AI"
+      title={onlyWarns ? 'Know when AI gets your secrets' : 'Keep secrets and bad skills away from AI'}
       text={
         <p className="muted first-extra">Ares AI works quietly and tells you when something needs you.</p>
       }

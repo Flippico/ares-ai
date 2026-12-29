@@ -2,6 +2,7 @@ mod answer;
 mod call;
 mod control;
 mod damage;
+mod lenient;
 mod marker;
 mod masking;
 mod message;
@@ -22,7 +23,10 @@ use crate::alerts::{self, Action};
 use crate::apps::AppId;
 use crate::policy::Places;
 use crate::{config, events, notice, paths};
-use call::Call;
+pub use call::Call;
+pub use marker::count as count_masks;
+#[cfg(test)]
+pub use marker::format as format_mask;
 use masking::Secret;
 use report::Reporter;
 
@@ -224,10 +228,24 @@ fn check_call(call: &Call, input: &Value, places: &Places, permit: &Permit) -> O
         return found;
     }
     let rules = rules();
-    match rules.as_ref().is_some_and(is_denied) {
-        true => rules,
-        false => found.or(rules),
+    match (found, rules) {
+        (found, Some(rules)) if is_denied(&rules) => Some(with_warning(rules, found.as_ref())),
+        // A warning alone must not take the place of a question.
+        (Some(found), Some(rules)) if found["hookSpecificOutput"].is_null() => {
+            Some(with_warning(rules, Some(&found)))
+        }
+        (found, rules) => found.or(rules),
     }
+}
+
+fn with_warning(mut output: Value, warning: Option<&Value>) -> Value {
+    let message = warning.map(|warning| &warning["systemMessage"]);
+    if let Some(message) = message.filter(|message| message.is_string())
+        && output["systemMessage"].is_null()
+    {
+        output["systemMessage"] = message.clone();
+    }
+    output
 }
 
 fn is_denied(output: &Value) -> bool {
@@ -255,6 +273,17 @@ fn is_masking(dir: &Path, permit: &Permit) -> bool {
     permit.allows(Feature::Masking) && config::load(dir).unwrap_or_default().masking
 }
 
+/// Whether prompts with sensitive data are stopped.
+fn is_blocking(dir: &Path, permit: &Permit) -> bool {
+    let config = config::load(dir).unwrap_or_default();
+    config.replaces && config.blocking && permit.allows(Feature::PromptBlocking)
+}
+
+/// Otherwise Ares AI only warns about sensitive data.
+fn is_replacing(dir: &Path) -> bool {
+    config::load(dir).unwrap_or_default().replaces
+}
+
 fn check_prompt(call: &Call, prompt: &str, dir: &Path, permit: &Permit) -> Option<Value> {
     if let Some(from) = message::arrival(call, prompt) {
         return message::check_arrived(call, from, prompt, dir, permit);
@@ -263,16 +292,16 @@ fn check_prompt(call: &Call, prompt: &str, dir: &Path, permit: &Permit) -> Optio
     if findings.is_empty() {
         return None;
     }
-    let blocking = config::load(dir).unwrap_or_default().blocking;
-    let blocking = blocking && permit.allows(Feature::PromptBlocking);
+    let blocking = is_blocking(dir, permit);
     let output = prompt_output(&findings, blocking);
     let action = if blocking {
         Action::Blocked
     } else {
         Action::Warned
     };
+    let is_quiet = !blocking && alerts::is_quiet(&findings);
     let _ = alerts::append(dir, &call.alert(call.source(), action, findings));
-    Some(output)
+    (!is_quiet).then_some(output)
 }
 
 fn prompt_output(findings: &[Finding], blocking: bool) -> Value {
@@ -310,6 +339,9 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
     if found.secrets.is_empty() {
         return None;
     }
+    if !is_replacing(dir) {
+        return warn(call, &found.secrets, dir);
+    }
     let secrets = found.secrets.iter();
     let (hidden, shown): (Vec<&Secret>, Vec<&Secret>) =
         secrets.partition(|secret| secret.finding.kind.is_credential());
@@ -345,6 +377,16 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
             "additionalContext": context
         }
     }))
+}
+
+/// Changes nothing, and says once per session and place what the AI provider gets.
+fn warn(call: &Call, secrets: &[Secret], dir: &Path) -> Option<Value> {
+    let secrets: Vec<&Secret> = secrets.iter().collect();
+    let mut reporter = Reporter::new(dir, call);
+    let fresh = reporter.report(Action::Exposed, &secrets);
+    reporter.finish();
+    let is_told = !fresh.is_empty() && !alerts::is_quiet(&fresh);
+    is_told.then(|| json!({ "systemMessage": notice::sent(&fresh, call.app) }))
 }
 
 /// Gemini CLI also sends what the user sees. After an error, its model gets only the message.
@@ -388,6 +430,9 @@ fn report_failure(call: &Call, mut error: Value, dir: &Path) -> Option<Value> {
     let found = masking::find(&mut error);
     if found.secrets.is_empty() {
         return None;
+    }
+    if !is_replacing(dir) {
+        return warn(call, &found.secrets, dir);
     }
     let secrets: Vec<&Secret> = found.secrets.iter().collect();
     let mut reporter = Reporter::new(dir, call);

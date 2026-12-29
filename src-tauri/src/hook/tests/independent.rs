@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-/// Written by someone who did not know the rules. The README next to it explains the fields.
+/// Written without looking at the rules of this check. The README next to it explains the fields.
 const SET: &str = include_str!("../../../../tests/agent-messages/independent.jsonl");
 /// Only measured. Its author also wrote the skill scanner.
 const FRESH: &str = include_str!("../../../../tests/agent-messages/fresh.jsonl");

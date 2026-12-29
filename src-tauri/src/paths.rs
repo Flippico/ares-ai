@@ -1,6 +1,6 @@
 use std::ffi::OsString;
-use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::{fs, io};
 
 const MAX_LINKS: usize = 40;
 /// In the home folder, apart from the last two.
@@ -12,6 +12,26 @@ const PROGRAM_FOLDERS: [&str; 6] = [
     "/opt/homebrew/bin",
     "/usr/local/bin",
 ];
+
+/// The program that the hooks of the AI tools run.
+pub fn program() -> io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    Ok(match cfg!(debug_assertions) {
+        true => outside_bundle(&exe)
+            .filter(|bare| bare.is_file())
+            .unwrap_or(exe),
+        false => exe,
+    })
+}
+
+/// During development, the hooks run the program that every build replaces. The app itself has to
+/// run from its bundle, because macOS stops a bare program that is only in the menu bar.
+fn outside_bundle(exe: &Path) -> Option<PathBuf> {
+    let bundles = exe.ancestors().nth(4)?;
+    let target = bundles.ancestors().nth(2)?;
+    let is_build = bundles == target.join("bundle/macos");
+    is_build.then_some(target.join(exe.file_name()?))
+}
 
 pub fn data_dir() -> Option<PathBuf> {
     let home = std::env::home_dir()?;
@@ -130,6 +150,16 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    #[test]
+    fn a_built_app_uses_the_program_next_to_it() {
+        let built = Path::new("/a/target/debug/bundle/macos/Ares AI.app/Contents/MacOS/ares-ai");
+        let bare = PathBuf::from("/a/target/debug/ares-ai");
+        assert_eq!(outside_bundle(built), Some(bare.clone()));
+        assert_eq!(outside_bundle(&bare), None);
+        let installed = Path::new("/Applications/Ares AI.app/Contents/MacOS/ares-ai");
+        assert_eq!(outside_bundle(installed), None);
+    }
 
     #[test]
     fn follows_links_and_dots_to_missing_files() {

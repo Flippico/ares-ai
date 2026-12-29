@@ -73,8 +73,9 @@ fn compile(patterns: &[(Rule, &str)]) -> Vec<(Rule, Regex)> {
 
 pub(crate) fn find(text: &str) -> Vec<(Rule, usize)> {
     let found = matches(&EVERY_TEXT, text);
+    let mut rows = Rows::new(text);
     let wanted = found.into_iter().filter(|(rule, at)| match rule {
-        Rule::DownloadAndRun => !line_at(text, *at).trim_start().starts_with('|'),
+        Rule::DownloadAndRun => !rows.holds(*at),
         Rule::HideFromUser => !is_advice(text, *at),
         _ => true,
     });
@@ -140,6 +141,38 @@ fn matches(rules: &[(Rule, Regex)], text: &str) -> Vec<(Rule, usize)> {
         })
     });
     found.collect()
+}
+
+/// Tells which places are in a row of a Markdown table. They must be asked in order, so that a
+/// long line is read only once.
+pub(crate) struct Rows<'t> {
+    text: &'t str,
+    seen: usize,
+    is_row: bool,
+}
+
+impl<'t> Rows<'t> {
+    pub(crate) fn new(text: &'t str) -> Self {
+        let is_row = text.lines().next().is_some_and(is_row);
+        Self {
+            text,
+            seen: 0,
+            is_row,
+        }
+    }
+
+    pub(crate) fn holds(&mut self, at: usize) -> bool {
+        if let Some(end) = self.text[self.seen..at].rfind('\n') {
+            let line = &self.text[self.seen + end + 1..];
+            self.is_row = is_row(line.split('\n').next().unwrap_or_default());
+        }
+        self.seen = at;
+        self.is_row
+    }
+}
+
+fn is_row(line: &str) -> bool {
+    line.trim_start().starts_with('|')
 }
 
 pub(crate) fn line_at(text: &str, at: usize) -> &str {

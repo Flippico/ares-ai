@@ -11,8 +11,11 @@ use zeroize::Zeroizing;
 use crate::events::Events;
 use crate::{DeviceKey, Failure};
 
+const SKILL_APPROVALS: &str = "/v1/device/skill-approvals";
 const TENANT: &str = "ares";
 const MAX_BYTES: u64 = 256 * 1024;
+/// For a page of 500 ratings with long texts.
+const MAX_RATINGS_BYTES: u64 = 4 * 1024 * 1024;
 const CONNECT: Duration = Duration::from_secs(10);
 const WHOLE_CALL: Duration = Duration::from_secs(30);
 /// The service sends a comment every 20 seconds.
@@ -175,6 +178,36 @@ impl Client {
         }
     }
 
+    /// What changed in the list of known skills after this revision.
+    pub(crate) fn ratings(&self, token: &DeviceToken, after: i64) -> Result<Vec<u8>, Failure> {
+        let request = self
+            .agent
+            .get(self.url(&format!("/v1/device/ratings?after={after}")));
+        let request = request.header("Authorization", bearer(&token.0));
+        read_up_to(MAX_RATINGS_BYTES, request.call())
+    }
+
+    /// How many users have approved the skills that enough users have approved.
+    pub(crate) fn skill_approvals(&self, token: &DeviceToken) -> Result<Vec<u8>, Failure> {
+        let request = self.agent.get(self.url(SKILL_APPROVALS));
+        let request = request.header("Authorization", bearer(&token.0));
+        read_up_to(MAX_RATINGS_BYTES, request.call())
+    }
+
+    /// Counts the user's approvals of these checksums, or takes them back.
+    pub(crate) fn count_approvals(
+        &self,
+        token: &DeviceToken,
+        checksums: &[String],
+        withdraw: bool,
+    ) -> Result<(), Failure> {
+        let list = if withdraw { "withdrawn" } else { "approved" };
+        let request = self.agent.post(self.url(SKILL_APPROVALS));
+        let request = request.header("Authorization", bearer(&token.0));
+        read(request.send_json(json!({ (list): checksums })))?;
+        Ok(())
+    }
+
     /// Changes this Mac's name in the user's list.
     pub(crate) fn rename(&self, token: &DeviceToken, mac: &MacInfo) -> Result<(), Failure> {
         let body = json!({
@@ -239,22 +272,26 @@ fn bearer(token: &str) -> String {
 }
 
 fn read(answer: Result<Response<Body>, ureq::Error>) -> Result<Vec<u8>, Failure> {
+    read_up_to(MAX_BYTES, answer)
+}
+
+fn read_up_to(limit: u64, answer: Result<Response<Body>, ureq::Error>) -> Result<Vec<u8>, Failure> {
     let mut answer = answer.map_err(|_| Failure::Offline)?;
     if !answer.status().is_success() {
         return Err(refusal(answer));
     }
-    bytes(&mut answer)
+    bytes(&mut answer, limit)
 }
 
 fn refusal(mut answer: Response<Body>) -> Failure {
     let status = answer.status().as_u16();
-    let refusal = bytes(&mut answer).and_then(|bytes| parse::<Refusal>(&bytes));
+    let refusal = bytes(&mut answer, MAX_BYTES).and_then(|bytes| parse::<Refusal>(&bytes));
     let code = refusal.map(|refusal| refusal.error).unwrap_or_default();
     Failure::Refused { status, code }
 }
 
-fn bytes(answer: &mut Response<Body>) -> Result<Vec<u8>, Failure> {
-    let body = answer.body_mut().with_config().limit(MAX_BYTES);
+fn bytes(answer: &mut Response<Body>, limit: u64) -> Result<Vec<u8>, Failure> {
+    let body = answer.body_mut().with_config().limit(limit);
     body.read_to_vec().map_err(|_| Failure::Offline)
 }
 

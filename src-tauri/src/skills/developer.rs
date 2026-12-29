@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use ares_skills::{Finding, list_folder, scan, skill_name};
+use ares_skills::{Finding, list_folder, read_text, scan, skill_name};
 use serde_json::{Value, json};
 
 const MAIN_FILE: &str = "SKILL.md";
@@ -49,15 +49,15 @@ fn describe(root: &Path, skill: &Path) -> Value {
         Err(reason) => return json!({ "path": path, "unchecked": reason }),
     };
     let report = scan(&listing);
-    let text = fs::read(skill.join(MAIN_FILE)).unwrap_or_default();
-    let name = skill_name(&String::from_utf8_lossy(&text));
+    let text = read_text(&skill.join(MAIN_FILE)).unwrap_or_default();
+    let name = skill_name(&text);
     let folder = skill.file_name().unwrap_or_default().to_string_lossy();
     let findings = report.findings.iter();
     let severities = findings.clone().map(|finding| finding.severity);
     json!({
         "name": name.unwrap_or_else(|| folder.into_owned()),
         "path": path,
-        "unchecked": listing.checksum().err(),
+        "unchecked": listing.checksum().err().or(report.unsearched),
         "worst": severities.max(),
         "findings": findings.map(place).collect::<Vec<_>>()
     })

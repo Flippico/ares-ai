@@ -6,15 +6,19 @@ use ares_policy::{Choice, Target};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::account;
 use crate::alerts::{self, Alert};
 use crate::apps::{self, App, AppId, Protection};
 use crate::config;
+use crate::conversations::{self, Cache, Items, Sessions, Text};
 use crate::files;
 use crate::menu_bar;
 use crate::paths;
 use crate::policy::{self, Places, Policy};
-use crate::skills::{self, Detail, Item, Library, Mode, Skills};
+use crate::reveal::{self, Revealed};
+use crate::skills::{self, Content, Detail, Item, Library, Mode, Skills};
 use crate::tokens;
+use crate::traffic::{Now, Traffic, Viewer};
 
 const MAX_LISTED: usize = 200;
 const NO_HOME: &str = "Ares AI could not find your home folder.";
@@ -154,8 +158,25 @@ pub fn get_skill(library: State<'_, Library>, id: String) -> Result<Detail, Stri
 }
 
 #[tauri::command(async)]
-pub fn approve_skills(library: State<'_, Library>, items: Vec<Item>) -> Result<Skills, String> {
-    library.approve(&places()?, items).map_err(skills_error)?;
+pub fn read_skill_file(
+    library: State<'_, Library>,
+    id: String,
+    path: String,
+) -> Result<Content, String> {
+    library.read_file(&id, &path).map_err(skills_error)
+}
+
+#[tauri::command(async)]
+pub fn approve_skills(
+    app: AppHandle,
+    library: State<'_, Library>,
+    items: Vec<Item>,
+) -> Result<Skills, String> {
+    let places = places()?;
+    library.approve(&places, items).map_err(skills_error)?;
+    if config::load(&places.data).is_ok_and(|config| config.share_approvals) {
+        account::share_approvals(&app);
+    }
     menu_bar::refresh();
     list_skills(library)
 }
@@ -177,6 +198,18 @@ pub fn set_skill_checks(library: State<'_, Library>, on: bool) -> Result<Skills,
     list_skills(library)
 }
 
+/// Off takes back what this Mac has sent.
+#[tauri::command(async)]
+pub fn set_share_approvals(
+    app: AppHandle,
+    library: State<'_, Library>,
+    on: bool,
+) -> Result<Skills, String> {
+    config::update(&data_dir()?, |config| config.share_approvals = on).map_err(storage_error)?;
+    account::share_approvals(&app);
+    list_skills(library)
+}
+
 #[tauri::command(async)]
 pub fn turn_off_skill(
     library: State<'_, Library>,
@@ -189,9 +222,45 @@ pub fn turn_off_skill(
     list_skills(library)
 }
 
+/// What the AI tools have sent and received since the last call.
+#[tauri::command(async)]
+pub fn get_traffic(traffic: State<'_, Traffic>) -> Result<Now, String> {
+    let claude = paths::claude_dir().ok_or(NO_HOME)?;
+    let now = traffic.now(Viewer::Window, &claude);
+    now.map_err(|error| format!("Ares AI could not measure the traffic: {error}"))
+}
+
+/// The sessions of the AI tools that are open, or were used in the last day.
+#[tauri::command(async)]
+pub fn list_sessions(cache: State<'_, Cache>) -> Result<Sessions, String> {
+    Ok(conversations::list(&places()?, &cache))
+}
+
+/// What a session has sent to the provider. `None` when there is no conversation.
+#[tauri::command(async)]
+pub fn list_sent(app: AppId, id: String) -> Result<Option<Items>, String> {
+    conversations::items(&places()?, app, &id).map_err(conversation_error)
+}
+
+/// One text that was sent, without the sensitive values in it.
+#[tauri::command(async)]
+pub fn read_sent(app: AppId, id: String, item: String) -> Result<Option<Text>, String> {
+    conversations::text(&places()?, app, &id, &item).map_err(conversation_error)
+}
+
 #[tauri::command(async)]
 pub fn list_alerts() -> Result<Vec<Alert>, String> {
     alerts::list(&data_dir()?, MAX_LISTED).map_err(storage_error)
+}
+
+/// The values of an alert, for the user to look at. They are read now and never stored.
+#[tauri::command(async)]
+pub fn reveal_values(id: String) -> Result<Vec<Revealed>, String> {
+    let alerts = alerts::list(&data_dir()?, MAX_LISTED).map_err(storage_error)?;
+    let alert = alerts.iter().find(|alert| alert.id == id);
+    let alert = alert.ok_or("This alert is no longer there.")?;
+    let claude = paths::claude_dir().ok_or(NO_HOME)?;
+    reveal::values(&claude, alert).map_err(conversation_error)
 }
 
 #[tauri::command(async)]
@@ -233,8 +302,11 @@ fn places() -> Result<Places, String> {
 }
 
 fn current_exe() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe();
-    exe.map_err(|_| "Ares AI could not find its own location.".to_owned())
+    paths::program().map_err(|_| "Ares AI could not find its own location.".to_owned())
+}
+
+fn conversation_error(error: io::Error) -> String {
+    format!("Ares AI could not read the conversation: {error}")
 }
 
 fn policy_error(error: policy::Error) -> String {

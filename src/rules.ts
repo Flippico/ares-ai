@@ -58,6 +58,13 @@ const rules = new Map<string, RuleText>([
     },
   ],
   [
+    'git-folder',
+    {
+      title: 'Uses a file in its .git folder',
+      why: 'Ares AI doesn’t watch that folder, so the file can change after you approve the skill.',
+    },
+  ],
+  [
     'outside-folder',
     {
       title: 'Uses a file outside its folder',
@@ -101,6 +108,13 @@ const rules = new Map<string, RuleText>([
     { title: 'Mentions an outside address', why: 'What is behind the address can change.' },
   ],
   [
+    'broken-link',
+    {
+      title: 'Has a broken link',
+      why: 'It leads to a file or folder that doesn’t exist, so a part of this skill is probably missing. This isn’t dangerous. If the file or folder comes back, Ares AI tells you.',
+    },
+  ],
+  [
     'known-malicious',
     {
       title: 'Known as malicious',
@@ -117,8 +131,8 @@ const rules = new Map<string, RuleText>([
   [
     'known-safe',
     {
-      title: 'Reviewed before',
-      why: 'This exact version is on the Ares AI list of reviewed skills. This is information only, and the other findings still count.',
+      title: 'Listed as safe',
+      why: 'This exact version is on the Ares AI list of safe skills. Other findings stay visible, and a critical one still counts.',
     },
   ],
 ]);

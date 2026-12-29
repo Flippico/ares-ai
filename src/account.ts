@@ -1,5 +1,6 @@
 import type { Abilities, Account, App, Decision, RefreshProblem } from './api';
 import { mediumDate } from './when';
+import { onlyWarns } from './stage';
 
 export const hasAccount = (account?: Account) =>
   account !== undefined && account.state !== 'unavailable';
@@ -112,11 +113,12 @@ export const problemTexts: Record<RefreshProblem, string> = {
 
 export type Feature = 'prompt_check' | 'prompt_blocking' | 'masking' | 'skill_scanner';
 
-const isKnownFeature = (name: string): name is Feature => name in featureTexts;
+const isKnownFeature = (name: string): name is Feature =>
+  name in featureTexts && !(onlyWarns && name === 'prompt_blocking');
 const featureTexts: Record<Feature, string> = {
   prompt_check: 'Checks your prompts',
   prompt_blocking: 'Blocks prompts with sensitive data',
-  masking: 'Hides keys and passwords',
+  masking: onlyWarns ? 'Checks files and command output' : 'Hides keys and passwords',
   skill_scanner: 'Checks your skills',
 };
 // Only what this version of the app has.
@@ -136,7 +138,9 @@ const NOT_INCLUDED = 'Your plan doesn’t include this.';
 export const leftOutTexts: Record<Feature, string> = {
   prompt_check: `${NOT_INCLUDED} Your prompts aren’t checked.`,
   prompt_blocking: `${NOT_INCLUDED} Ares AI warns you, but the prompt is still sent.`,
-  masking: `${NOT_INCLUDED} Your AI tools can see keys and passwords in files and command output.`,
+  masking: onlyWarns
+    ? `${NOT_INCLUDED} Files and command output aren’t checked.`
+    : `${NOT_INCLUDED} Your AI tools can see keys and passwords in files and command output.`,
   skill_scanner: `${NOT_INCLUDED} Skills start without a check.`,
 };
 

@@ -1,5 +1,6 @@
 use std::io;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,10 +8,17 @@ use crate::files;
 
 const FILE: &str = "config.json";
 
+/// Only one change at a time, so that none undoes another.
+static CHANGING: Mutex<()> = Mutex::new(());
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// Whether sensitive data may be replaced or stopped. For now, Ares AI only warns about it,
+    /// and `blocking` has no effect. The window has no switch for this yet.
+    pub replaces: bool,
     pub blocking: bool,
+    /// Whether files and output are checked.
     pub masking: bool,
     /// Whether the rules for tools and skills apply.
     pub policy: bool,
@@ -22,6 +30,8 @@ pub struct Config {
     pub skill_block: bool,
     /// The list of skills was shown once. Until then, only critical findings matter.
     pub skills_opened: bool,
+    /// Whether the service may count the skills that the user approves. Off until the user agrees.
+    pub share_approvals: bool,
     /// The user has answered whether Ares AI may start at login.
     pub startup_asked: bool,
 }
@@ -29,6 +39,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            replaces: false,
             blocking: false,
             masking: true,
             policy: true,
@@ -36,6 +47,7 @@ impl Default for Config {
             messages: true,
             skill_block: false,
             skills_opened: false,
+            share_approvals: false,
             startup_asked: false,
         }
     }
@@ -47,6 +59,7 @@ pub fn load(dir: &Path) -> io::Result<Config> {
 }
 
 pub fn update(dir: &Path, change: impl FnOnce(&mut Config)) -> io::Result<()> {
+    let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     // Damage hides what the user chose, so the stricter choice applies.
     let after_damage = Config {
         blocking: true,
@@ -84,6 +97,7 @@ mod tests {
     fn missing_file_means_defaults() {
         let dir = tempdir().unwrap();
         let config = load(dir.path()).unwrap();
+        assert!(!config.replaces);
         assert!(!config.blocking);
         assert!(config.masking);
     }
@@ -164,5 +178,27 @@ mod tests {
         let after = fs::read_to_string(dir.path().join(FILE)).unwrap();
         assert_eq!(after, healthy);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn changes_at_the_same_time_are_all_kept() {
+        let changes: [fn(&mut Config); 4] = [
+            |config| config.blocking = true,
+            |config| config.skill_block = true,
+            |config| config.skills_opened = true,
+            |config| config.startup_asked = true,
+        ];
+        for _ in 0..25 {
+            let dir = tempdir().unwrap();
+            std::thread::scope(|scope| {
+                for change in changes {
+                    let dir = dir.path();
+                    scope.spawn(move || update(dir, change).unwrap());
+                }
+            });
+            let config = load(dir.path()).unwrap();
+            assert!(config.blocking && config.skill_block);
+            assert!(config.skills_opened && config.startup_asked);
+        }
     }
 }

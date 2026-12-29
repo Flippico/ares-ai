@@ -1,9 +1,11 @@
 [package]
 name = "ares-skills"
-description = "Checksums and findings for the skills of Claude Code"
+description = "Checksums and findings for the skills of AI coding tools"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [dependencies]

@@ -3,10 +3,17 @@ import { ruleText } from '../rules';
 import { visible } from '../skills';
 import { SeverityBadge } from './SeverityBadge';
 import { ShowMore } from './ShowMore';
+import type { Spot } from './SkillReview';
 
 const EXCERPT = 600;
 
-function Finding({ finding: { rule, severity, file, line, excerpt } }: { finding: SkillFinding }) {
+interface FindingProps {
+  finding: SkillFinding;
+  // Missing when the file can't be shown.
+  onReview?: (spot: Spot) => void;
+}
+
+function Finding({ finding: { rule, severity, file, line, excerpt }, onReview }: FindingProps) {
   const { title, why } = ruleText(rule);
   const text = excerpt === null ? '' : visible(excerpt);
   return (
@@ -18,8 +25,25 @@ function Finding({ finding: { rule, severity, file, line, excerpt } }: { finding
       <p>{why}</p>
       {file && (
         <p className="muted small">
-          <code dir="ltr">{visible(file)}</code>
-          {line !== null && `, line ${line}`}
+          {onReview && line !== null ? (
+            <button
+              type="button"
+              className="text-link"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                // The dialog gives focus back to what had it when it opened.
+                event.currentTarget.focus();
+                onReview({ file, line });
+              }}
+            >
+              <code dir="ltr">{visible(file)}</code>, line {line}
+            </button>
+          ) : (
+            <>
+              <code dir="ltr">{visible(file)}</code>
+              {line !== null && `, line ${line}`}
+            </>
+          )}
         </p>
       )}
       {text && (
@@ -32,7 +56,12 @@ function Finding({ finding: { rule, severity, file, line, excerpt } }: { finding
   );
 }
 
-export function SkillFindings({ skill: { findings, state } }: { skill: SkillDetail }) {
+interface Props {
+  skill: SkillDetail;
+  onReview: (spot: Spot) => void;
+}
+
+export function SkillFindings({ skill: { findings, state, files }, onReview }: Props) {
   if (findings.length === 0 && state === 'unchecked') return null;
   const isSerious = findings.some(({ severity }) => severity === 'critical' || severity === 'high');
   return (
@@ -40,7 +69,13 @@ export function SkillFindings({ skill: { findings, state } }: { skill: SkillDeta
       <h3>What was found</h3>
       {findings.length > 0 && (
         <ShowMore items={findings} className="skill-findings" label="What was found">
-          {(finding, index) => <Finding key={index} finding={finding} />}
+          {(finding, index) => (
+            <Finding
+              key={index}
+              finding={finding}
+              onReview={files.includes(finding.file) ? onReview : undefined}
+            />
+          )}
         </ShowMore>
       )}
       {!isSerious && (

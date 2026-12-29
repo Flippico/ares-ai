@@ -68,10 +68,7 @@ pub fn read(skill: &Found, known: &Record) -> Record {
         };
     }
     let report = ares_skills::scan(&listing);
-    let checksum = match report.is_incomplete {
-        true => Err(Unchecked::TooLarge),
-        false => checksum,
-    };
+    let checksum = report.unsearched.map_or(checksum, Err);
     Record {
         version: RULES_VERSION,
         unchecked: checksum.as_ref().err().copied(),

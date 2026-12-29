@@ -5,7 +5,7 @@ use crate::assignment::{is_separator, looks_secret, read_value};
 const MAX_WORDS: usize = 8;
 const MAX_WORD_LEN: usize = 256;
 const CONNECTORS: [&str; 3] = ["is", "to", "jest"];
-const SYMBOLS: [char; 8] = ['!', '@', '#', '$', '%', '^', '&', '*'];
+const SYMBOLS: [char; 6] = ['!', '@', '%', '^', '&', '*'];
 const ALGORITHMS: [&str; 7] = ["aes", "bit", "es", "hs", "rs", "sha", "utf"];
 
 /// Looks a few words ahead for "is", "to" or "jest" followed by something secret-like.
@@ -59,7 +59,10 @@ fn has_prose_shape(text: &str) -> bool {
     let ends_in_digit = core.ends_with(|c: char| c.is_ascii_digit());
     let emphatic = text.ends_with('!') && ends_in_digit;
     let has_digit = core.contains(|c: char| c.is_ascii_digit());
-    core.contains(SYMBOLS) || (has_digit && (emphatic || !is_name(core)))
+    // One of them alone is also in names, such as `Rule#name`.
+    let marks = core.matches(['#', '$']).count();
+    let has_mark = marks > 1 || (has_digit && marks > 0);
+    core.contains(SYMBOLS) || has_mark || (has_digit && (emphatic || !is_name(core)))
 }
 
 fn is_email(text: &str) -> bool {

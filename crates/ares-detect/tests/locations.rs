@@ -1,6 +1,6 @@
 use ares_detect::{Kind, locate};
 
-const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
+const BODY: &str = "v7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E";
 
 fn github_token() -> String {
     format!("ghp_{BODY}")
@@ -15,9 +15,9 @@ fn found(text: &str) -> Vec<(Kind, &str)> {
 #[test]
 fn finds_every_occurrence_in_order() {
     let token = github_token();
-    let text = format!("PESEL 44051401359\n{token}\nżółć {token}");
+    let text = format!("PESEL 90021463827\n{token}\nżółć {token}");
     let expected = [
-        (Kind::Pesel, "44051401359"),
+        (Kind::Pesel, "90021463827"),
         (Kind::GithubToken, token.as_str()),
         (Kind::GithubToken, token.as_str()),
     ];
@@ -50,8 +50,8 @@ fn keeps_both_a_url_password_and_a_token_in_its_query() {
 
 #[test]
 fn a_password_wins_over_personal_data_inside_it() {
-    let text = "password=44051401359#Ab";
-    assert_eq!(found(text), [(Kind::GenericSecret, "44051401359#Ab")]);
+    let text = "password=90021463827#Ab";
+    assert_eq!(found(text), [(Kind::GenericSecret, "90021463827#Ab")]);
 }
 
 #[test]

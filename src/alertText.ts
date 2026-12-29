@@ -3,6 +3,8 @@ import type { NameOf } from './apps';
 import { isMessage, messageText } from './messages';
 import { isUnchecked, readable, splitPath, splitTool } from './describe';
 import { shortTime } from './when';
+import { visible } from './skills';
+import { onlyWarns } from './stage';
 
 export type IconName =
   | 'warning'
@@ -29,6 +31,7 @@ const nouns = new Map([
   ['stripe-key', 'a Stripe secret key'],
   ['npm-token', 'an npm token'],
   ['onepassword-token', 'a 1Password token'],
+  ['service-token', 'an access token'],
   ['jwt', 'a JSON web token'],
   ['connection-string', 'a connection string with a password'],
   ['url-credentials', 'an address with a password'],
@@ -53,9 +56,9 @@ export function whatWasFound(findings: Finding[]) {
 
 // The tool or program an alert is about, as it is called in a sentence.
 export function sourceName({ kind, name }: Alert['source']) {
-  if (kind === 'file') return splitPath(name).file;
+  if (kind === 'file') return visible(splitPath(name).file);
   const connected = kind === 'tool' ? splitTool(name) : undefined;
-  return connected ? readable(connected.tool) : name;
+  return visible(connected ? readable(connected.tool) : name);
 }
 
 function originOf(source: Alert['source']) {
@@ -103,7 +106,7 @@ export function alertText(alert: Alert, nameOf: NameOf): Text {
     case 'exposed':
       return text(
         alert.done ? 'warning-outline' : 'warning',
-        `${app} saw ${what}`,
+        onlyWarns ? `${app} sent ${what}` : `${app} saw ${what}`,
         inside(origin),
         undefined,
         [alert.done && 'Marked as done', project && `in ${project}`].filter(Boolean).join(', ') || origin,
@@ -131,7 +134,7 @@ export function alertText(alert: Alert, nameOf: NameOf): Text {
     case 'denied': {
       const connected = source.kind === 'tool' ? splitTool(source.name) : undefined;
       if (connected) {
-        const service = readable(connected.service);
+        const service = visible(readable(connected.service));
         return text(
           'cross',
           `Blocked ${name}`,
@@ -142,6 +145,14 @@ export function alertText(alert: Alert, nameOf: NameOf): Text {
       const object =
         source.kind === 'file' ? `access to ${name}` : source.kind === 'skill' ? `the skill ${name}` : name;
       return text('cross', `Blocked ${object || 'an action'}`, by);
+    }
+    case 'asked': {
+      const connected = source.kind === 'tool' ? splitTool(source.name) : undefined;
+      const service = connected && visible(readable(connected.service));
+      const object =
+        source.kind === 'file' ? `access to ${name}` : source.kind === 'skill' ? `the skill ${name}` : name;
+      const title = `Asked you about ${object || 'an action'}`;
+      return text('info', title, service ? `${service}, ${by}` : by, service && `${title} from ${service}`);
     }
     case 'skill-blocked':
       return text('cross', `Blocked the skill ${name}`, by);

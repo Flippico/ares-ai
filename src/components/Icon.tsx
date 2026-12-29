@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 
 import type { IconName } from '../alertText';
 
-type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none' | 'off' | 'refresh' | 'shield' | 'tick';
+type PageIcon = 'activity' | 'sessions' | 'apps' | 'skills' | 'commands' | 'files' | 'services' | 'tools' | 'text';
+type Name = IconName | 'chevron' | 'back' | 'down' | 'search' | 'more' | 'plus' | 'settings' | 'none' | 'off' | 'refresh' | 'shield' | 'tick' | PageIcon;
 
 const OCTAGON = 'M5.1 1.5h5.8l3.6 3.6v5.8l-3.6 3.6H5.1l-3.6-3.6V5.100z';
 const TRIANGLE = 'M8 2.200 14.600 13.500H1.400z';
@@ -87,6 +88,33 @@ const shapes: Record<Name, ReactNode> = {
       <path d="m5.700 7.900 1.700 1.700 3-3.200" />
     </>
   ),
+  activity: <path d="M1.500 8.500h2.700L6.500 3l3.300 10 2-4.500h2.700" />,
+  sessions: <path d="M2 3h12v8H8l-3.500 2.800V11H2zM8 8.800V5.200M6.300 6.800 8 5.100l1.700 1.700" />,
+  apps: (
+    <>
+      <circle cx="8" cy="3.500" r="2" />
+      <circle cx="3.500" cy="12.300" r="2" />
+      <circle cx="12.500" cy="12.300" r="2" />
+      <path d="M7.100 5.300 4.400 10.500M8.900 5.300l2.700 5.200" />
+    </>
+  ),
+  skills: <path d="M7 2.500 8.500 6.500 12.500 8 8.500 9.500 7 13.500 5.500 9.500 1.500 8l4-1.500zM12.800 1.800v2.800M11.400 3.200h2.800" />,
+  commands: (
+    <>
+      <rect x="1.500" y="2.500" width="13" height="11" rx="2" />
+      <path d="m4.500 6 2 2-2 2M8.500 10.300h3" />
+    </>
+  ),
+  files: <path d="M1.500 11.800V4.200a1.200 1.200 0 0 1 1.200-1.200h3.200l1.600 2h5.800a1.200 1.200 0 0 1 1.200 1.200v5.600a1.200 1.200 0 0 1-1.200 1.200H2.700a1.200 1.200 0 0 1-1.200-1.200z" />,
+  services: <path d="M5.500 1.500v3M10.500 1.500v3M3.500 4.500h9v2.700a4.500 4.500 0 0 1-9 0zM8 11.700v2.800" />,
+  tools: (
+    <>
+      <path d="M1.500 5h6.200M11.700 5h2.800M1.500 11h2.800M8.300 11h6.200" />
+      <circle cx="9.700" cy="5" r="2" />
+      <circle cx="6.300" cy="11" r="2" />
+    </>
+  ),
+  text: <path d="M1.500 5V3A1.500 1.500 0 0 1 3 1.500h2M11 1.500h2A1.500 1.500 0 0 1 14.500 3v2M14.500 11v2a1.500 1.500 0 0 1-1.500 1.500h-2M5 14.500H3A1.500 1.500 0 0 1 1.500 13v-2M4.500 6.300h7M4.500 9.700h4.500" />,
   more: <path d="M3 8h.01M8 8h.01M13 8h.01" />,
   plus: <path d="M8 2.500v11M2.500 8h11" />,
   settings: (

@@ -11,7 +11,7 @@
 //! - Older copies of both files, for example from a backup, together with a clock that is set
 //!   back. Deleting both files and saving an older license is the same.
 //! - A copy of the files on another Mac that also claims to be the first one. The device key in
-//!   the Keychain will prevent that when the license is read again, not before.
+//!   the Keychain prevents that, but only when the license is read again.
 //! - A changed app, or a hook that was removed from Claude Code.
 //! - A suspended license, until the app reads it. Without contact this takes up to 30 days.
 
@@ -33,6 +33,6 @@ pub use document::{Invalid, License, State, open_document, seconds, verify};
 pub use files::{read_file, remove_file, replace_file};
 pub use key::PublicKey;
 pub use license_key::LicenseKey;
-pub use permit::{Feature, Permit, may_run, may_use, now, permit};
+pub use permit::{Feature, Permit, now, permit};
 pub use store::{SaveError, Store};
 pub use warning::connect_warning;

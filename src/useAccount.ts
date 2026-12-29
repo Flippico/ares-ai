@@ -84,5 +84,3 @@ export function useAccount(announce: (text: string) => void, setFailure: (error:
     },
   };
 }
-
-export type AccountStore = ReturnType<typeof useAccount>;

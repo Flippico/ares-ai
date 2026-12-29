@@ -2,7 +2,7 @@ use ares_license::{Permit, PublicKey, verify};
 
 use super::*;
 
-/// The example in the README of the service, and the key that signed it.
+/// An example license, and the test key that signed it.
 const PAYLOAD: &str = r#"{"type":"ares-ai/license/v1","licenseId":"00000000-0000-0000-0000-000000000001","licenseKey":"ARES-23456-789AC-DEFGH-JKMNP","accountId":"00000000-0000-0000-0000-000000000002","deviceId":"00000000-0000-0000-0000-000000000003","state":"active","plan":"Testing","features":["prompt_check"],"deviceLimit":3,"startsAt":"2026-12-01T00:00:00Z","endsAt":null,"version":4,"issuedAt":"2026-12-25T10:00:00Z","checkAgainBefore":"2027-01-24T10:00:00Z"}"#;
 const SIGNATURE: &str =
     "RpYPKIsbUQMTMKNG+W/RV0JQ4kjMTxmoNa75IC8FD+jKSS2rMJI9s/xabtlpUawKvVsl7RuBJUKuh5uzup1FDw==";
@@ -156,6 +156,29 @@ fn each_part_needs_its_feature() {
 
     choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
     assert_eq!(decision(evaluate(&run("curl a.dev"), &[])), "deny");
+}
+
+/// A license without blocking, and no change to any setting.
+#[test]
+fn without_blocking_it_hides_values_and_reports_what_it_finds() {
+    let dir = tempdir().unwrap();
+    let free = licensed(&["prompt_check", "masking", "skill_scanner"]);
+    let evaluate = |input: &[u8]| answer(input, AppId::Claude, dir.path(), &free);
+
+    let masked = evaluate(&after_read(&github_token())).unwrap();
+    assert!(updated(&masked).to_string().contains(MASK));
+    config::update(dir.path(), |config| config.blocking = true).unwrap();
+    let warned = evaluate(&prompt(&github_token())).unwrap();
+    assert!(
+        warned.get("decision").is_none(),
+        "this license does not block prompts"
+    );
+    // Each alert is also a notification.
+    let actions: Vec<Action> = logged(dir.path())
+        .iter()
+        .map(|alert| alert.action)
+        .collect();
+    assert_eq!(actions, [Action::Warned, Action::Masked]);
 }
 
 #[test]

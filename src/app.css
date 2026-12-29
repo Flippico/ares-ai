@@ -9,6 +9,7 @@
   --exit: 120ms;
   --reveal: 100ms;
   --press: 160ms;
+  --turn: 500ms;
   --beam-color: #7152f5;
 }
 
@@ -151,6 +152,8 @@ flp-dropdown {
 /* Keyboard focus looks the same everywhere: a gap, then a ring. */
 :is(
   .nav-item,
+  .side-tool,
+  .graph-button,
   .row,
   .back,
   .pill,

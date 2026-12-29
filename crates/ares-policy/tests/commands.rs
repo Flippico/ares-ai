@@ -154,3 +154,44 @@ fn reads_long_commands_quickly() {
     }
     assert!(start.elapsed() < Duration::from_secs(5));
 }
+
+#[test]
+fn reads_each_word_of_nested_find_actions_once() {
+    // A level of its own for each, so this stops early instead of trying every way to read it.
+    assert_unclear(&"find . -exec ".repeat(20));
+    assert_unclear(&"find . -exec ".repeat(100_000));
+}
+
+#[test]
+fn the_values_of_an_array_are_data() {
+    for command in [
+        "KEYS=(hunter76) ls",
+        "KEYS=(hunter78 'b c')\nls",
+        "declare -a K=(hunter79 b); ls",
+        "local K+=(\n  hunter80 # one\n  b\n) && ls",
+    ] {
+        let found = programs(command);
+        assert!(
+            !found.iter().any(|name| name.starts_with("hunter")),
+            "{found:?}"
+        );
+        assert!(found.contains(&"ls".to_owned()), "{command}: {found:?}");
+    }
+}
+
+#[test]
+fn what_is_substituted_in_an_array_still_runs() {
+    for command in [
+        "A=($(curl x))",
+        "A=(\"$(curl x)\" b)",
+        "A=(`curl x`)",
+        "declare -a A=(<(curl x))",
+    ] {
+        assert!(
+            names(&Commands::read(command)).contains(&"curl".to_owned()),
+            "{command}"
+        );
+    }
+    assert_unclear("A=(a; curl x)");
+    assert_unclear("A=(a");
+}

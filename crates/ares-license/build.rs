@@ -9,7 +9,7 @@ const LINK_HOST: &str = "ARES_LINK_HOST";
 const RELEASE: &str = "ARES_RELEASE";
 /// Allows the key of the example, for tests that sign their own licenses.
 const TEST_BUILD: &str = "ARES_TEST_BUILD";
-/// The key of the example in the README of the service. Its private half is public.
+/// The key of the example license. Its private half is public, so only test builds take it.
 const EXAMPLE_KEY: &str = "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=";
 
 fn main() {

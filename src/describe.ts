@@ -1,6 +1,7 @@
 import type { Alert } from './api';
 import { foundInMessage, isMessage, messageTitle } from './messages';
 import { skillReasonText } from './rules';
+import { visible } from './skills';
 
 export const isUnchecked = ({ action, findings }: Alert) =>
   action === 'exposed' && findings.length === 0;
@@ -29,18 +30,19 @@ const outcomes = {
   warned: 'Prompt sent with a warning',
   blocked: 'Blocked',
   masked: 'Hidden from the AI',
-  exposed: 'The AI saw sensitive data',
+  exposed: 'Sensitive data was sent to the AI',
   denied: 'Blocked by your choice',
   'skill-blocked': 'Skill blocked',
   'skill-warned': 'Warning about a skill',
+  asked: 'Waiting for your answer',
 } as const satisfies Record<Alert['action'], string>;
 
 function origin({ kind, name }: Alert['source']) {
   if (kind === 'prompt') return 'your prompt';
-  if (kind === 'file') return `file ${splitPath(name).file}`.trim();
+  if (kind === 'file') return `file ${visible(splitPath(name).file)}`.trim();
   const connected = kind === 'tool' ? splitTool(name) : undefined;
-  if (connected) return `action ${readable(connected.tool)} from ${readable(connected.service)}`;
-  return `${kind === 'tool' ? 'action' : kind} ${name}`.trim();
+  if (connected) return visible(`action ${readable(connected.tool)} from ${readable(connected.service)}`);
+  return `${kind === 'tool' ? 'action' : kind} ${visible(name)}`.trim();
 }
 
 export function announcement(alert: Alert, app: string) {
@@ -51,7 +53,7 @@ export function announcement(alert: Alert, app: string) {
   }
   const place = ` in ${app}${alert.project && `, project ${alert.project}`}, ${origin(alert.source)}`;
   if (isUnchecked(alert)) {
-    return `Not checked${place}: too large to check, so nothing in it was hidden.`;
+    return `Not checked${place}: too large to check.`;
   }
   if (alert.skillReason) {
     return `${outcomes[alert.action]}${place}. ${skillReasonText(alert.skillReason)}`;

@@ -33,7 +33,8 @@ const needsUser = (alert: Alert) =>
     ? messageNeedsUser(alert)
     : alert.action === 'exposed' && alert.findings.length > 0 && !alert.done;
 
-const isAboutSkill = ({ action }: Alert) => action === 'skill-blocked' || action === 'skill-warned';
+const isAboutSkill = ({ action, skillReason }: Alert) =>
+  action === 'skill-blocked' || action === 'skill-warned' || (action === 'asked' && Boolean(skillReason));
 
 // The worst first, among those without a time.
 const rank = ({ icon }: Item) => (icon === 'stop' ? 0 : icon === 'stop-outline' ? 1 : 2);

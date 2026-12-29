@@ -1,6 +1,6 @@
 use ares_detect::{Finding, Kind, Severity, scan};
 
-const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
+const BODY: &str = "v7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E";
 const PASSWORD: &str = "k9Zt4q";
 const AWS_ID_BODY: &str = "Q3EGR7ZL4MNX8WPT";
 const AWS_SECRET: &str = "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY/zA+bC5d";
@@ -40,6 +40,53 @@ fn finds_provider_tokens() {
     assert_token(Kind::NpmToken, "npm_", BODY);
     assert_token(Kind::OnepasswordToken, "ops_", &format!("eyJ{long}"));
     assert_token(Kind::AwsAccessKey, "AKIA", AWS_ID_BODY);
+}
+
+#[test]
+fn finds_tokens_of_other_services() {
+    let hex = "7f3a9c1e5b8d2046af91c3e7d5b80264";
+    for (prefix, body) in [
+        ("hf_", BODY[..34].to_owned()),
+        ("gsk_", format!("{BODY}{BODY}")),
+        ("SG.", format!("{}.{BODY}", &BODY[..22])),
+        ("shpat_", hex.to_owned()),
+        ("whsec_", BODY.to_owned()),
+        ("sk-or-v1-", format!("{hex}{hex}")),
+        ("dop_v1_", format!("{hex}{hex}")),
+        ("GOCSPX-", BODY[..28].to_owned()),
+        ("ya29.", format!("{BODY}{BODY}")),
+        ("81723645:AA", BODY[..33].to_owned()),
+    ] {
+        let finding = only(&format!("please use {prefix}{body} here"));
+        assert_eq!(finding.kind, Kind::ServiceToken, "{prefix}");
+    }
+    assert!(scan("sb_secret_name_of_the_first_project").is_empty());
+}
+
+#[test]
+fn finds_secrets_by_the_words_before_them() {
+    let value = "xK9wmQ2pvL7rT4nB8sYd";
+    for text in [
+        format!("curl -H 'Authorization: Bearer {value}' https://a.dev"),
+        format!("curl -u admin:{value} https://a.dev"),
+        format!("deploy --password {value} --host a"),
+        format!("sshpass -p '{value}' ssh a@b"),
+        format!("machine a.dev login bob password {value}"),
+        format!("CREATE USER bob WITH PASSWORD '{value}'"),
+        format!("<password>{value}</password>"),
+        format!("- name: DB_PASSWORD\n  value: {value}"),
+        format!(r#"{{"name":"API_TOKEN","value":"{value}"}}"#),
+        format!("const token: string = '{value}'"),
+        format!("DB_PASS={value}"),
+        format!("ENCRYPTION_KEY: {value}"),
+        format!("AccountName=acme;AccountKey={value};"),
+        format!("TOKEN: ${{TOKEN:-{value}}}"),
+        "the new password Xk29!fQz".to_owned(),
+    ] {
+        assert_eq!(only(&text).kind, Kind::GenericSecret, "{text}");
+        let found = &ares_detect::locate(&text)[0];
+        assert!([value, "Xk29!fQz"].contains(&found.value(&text)), "{text}");
+    }
 }
 
 #[test]
@@ -171,6 +218,16 @@ fn finds_secrets_in_english_prose() {
 }
 
 #[test]
+fn finds_passwords_that_start_like_a_variable() {
+    assert_all_generic(&[
+        "DB_PASSWORD=$K$FHd8L4D5",
+        "DB_PASSWORD=%6rH3r&WJ6guWb",
+        "password: \"*w$V@qTtsKGg\"",
+        "the password is Marzec$Falcon#Garage",
+    ]);
+}
+
+#[test]
 fn finds_secrets_in_polish_prose() {
     assert_all_generic(&[
         "hasło to Xk29!fQz",
@@ -181,4 +238,23 @@ fn finds_secrets_in_polish_prose() {
         "hasło: Xk29!fQz",
         "haslo=Xk29!fQz",
     ]);
+}
+
+#[test]
+fn finds_passwords_that_start_like_a_reference() {
+    let value = ["&Kx9", "vTq2", "Lm"].concat();
+    assert_eq!(only(&format!("password={value}")).kind, Kind::GenericSecret);
+    let value = ["&Kxz", "vTqw", "Lm"].concat();
+    assert_eq!(
+        only(&format!("password=\"{value}\"")).kind,
+        Kind::GenericSecret
+    );
+    assert_eq!(
+        only(&format!("password={value}!")).kind,
+        Kind::GenericSecret
+    );
+    assert_eq!(
+        only(&format!("password: :{value}")).kind,
+        Kind::GenericSecret
+    );
 }

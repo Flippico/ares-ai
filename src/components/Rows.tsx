@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 
 import type { Item } from '../activity';
+import { visible } from '../skills';
 import { useEntering } from '../useEntering';
 import { shortTime } from '../when';
+import { AppLogo } from './AppLogo';
 import { Icon } from './Icon';
 
 interface RowProps {
@@ -53,15 +55,22 @@ export function Items({ all, shown, label, selected, onOpen }: ItemsProps) {
   return (
     <div ref={frame}>
       <ul className="rows entries" role="list" aria-label={label} ref={list}>
-        {shown.map(({ id, icon, title, detail, at, alert }) => (
+        {shown.map(({ id, icon, title, detail, at, alert, skill, apps, connectBefore }) => (
           <Row
             key={id}
             id={id}
             isSelected={id === selected}
             onOpen={onOpen}
-            icon={<Icon name={icon} />}
-            title={title}
-            detail={detail}
+            icon={
+              <span className="row-sign">
+                {/* What concerns all tools has no logo. */}
+                {connectBefore === undefined && apps[0] && <AppLogo id={apps[0]} size={18} />}
+                <Icon name={icon} />
+              </span>
+            }
+            // The group above already says why the skill is in the list.
+            title={skill ? visible(skill.name) : title}
+            detail={skill && title.endsWith('is blocked') ? `Blocked. ${detail}` : detail}
             end={at !== undefined && <time dateTime={new Date(at).toISOString()}>{shortTime(at)}</time>}
             action={alert?.action}
           />

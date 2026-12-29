@@ -17,9 +17,12 @@ impl Shown {
         let mut spans = Vec::new();
         let mut lead = 0..0;
         let mut index = 0;
+        // For backticks and tildes, the length of the shortest fence that nothing closed. No
+        // later one that is as long can be closed, so the rest is not searched again.
+        let mut unclosed = [usize::MAX; 2];
         while let Some(line) = lines.get(index) {
             let content = text[line.clone()].trim();
-            if let Some(end) = block_end(text, &lines, index) {
+            if let Some(end) = block_end(text, &lines, index, &mut unclosed) {
                 spans.push(Span {
                     range: line.start..lines[end].end,
                     lead: lead.clone(),
@@ -74,14 +77,26 @@ fn lines(text: &str) -> Vec<Range<usize>> {
 }
 
 /// The line that closes the block that opens here.
-fn block_end(text: &str, lines: &[Range<usize>], index: usize) -> Option<usize> {
+fn block_end(
+    text: &str,
+    lines: &[Range<usize>],
+    index: usize,
+    unclosed: &mut [usize; 2],
+) -> Option<usize> {
     let (sign, len) = fence(&text[lines[index].clone()])?;
+    let shortest = &mut unclosed[usize::from(sign == '~')];
+    if len >= *shortest {
+        return None;
+    }
     let mut rest = lines.iter().enumerate().skip(index + 1);
     let end = rest.find(|(_, line)| {
         let line = &text[(*line).clone()];
         let is_bare = line.trim().chars().all(|c| c == sign);
         is_bare && fence(line).is_some_and(|(_, own)| own >= len)
     });
+    if end.is_none() {
+        *shortest = len;
+    }
     end.map(|(index, _)| index)
 }
 

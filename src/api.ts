@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import { visible } from './skills';
+
 export type AppId = 'claude' | 'codex' | 'kimi' | 'gemini' | 'opencode' | 'copilot';
 export type Product = 'cli' | 'vscode';
 export type Ability = 'yes' | 'partly' | 'no';
@@ -71,7 +73,9 @@ export interface Alert {
     | 'exposed'
     | 'denied'
     | 'skill-blocked'
-    | 'skill-warned';
+    | 'skill-warned'
+    // The AI tool waited for the user's answer.
+    | 'asked';
   source: Source;
   // Empty on a denied or skill alert, and on an exposed one when the output was too large to check.
   findings: Finding[];
@@ -81,6 +85,87 @@ export interface Alert {
   message?: Message;
   // The user has dealt with it.
   done: boolean;
+}
+
+// A value that was found, with the rest of its line.
+export interface Revealed {
+  label: string;
+  before: string;
+  value: string;
+  after: string;
+}
+
+// A conversation of an AI tool, as the tool stores it on this Mac.
+export interface Session {
+  app: AppId;
+  id: string;
+  // The ID that the alerts have.
+  sessionId: string;
+  // 'recent': closed, or the tool doesn't say whether it is still open.
+  state: 'working' | 'waiting' | 'open' | 'recent';
+  title: string | null;
+  folder: string | null;
+  provider: string;
+  model: string | null;
+  // How much the last request sent, with the whole conversation so far.
+  tokens: number | null;
+  last: number;
+}
+
+export interface Sessions {
+  sessions: Session[];
+  // The apps whose sessions Ares AI can't read.
+  unread: AppId[];
+}
+
+// The connections of one session, or of one program, to one provider.
+export interface TrafficLine {
+  app: AppId;
+  // Null for an address of no provider that Ares AI knows.
+  provider: string | null;
+  // Only for Claude Code.
+  session: string | null;
+  connections: number;
+  // In bytes, since the last look.
+  sent: number;
+  received: number;
+}
+
+export interface TrafficNow {
+  // Null for the first look, which has nothing to compare with.
+  millis: number | null;
+  lines: TrafficLine[];
+  isStarting: boolean;
+}
+
+export interface SentItem {
+  id: string;
+  at: number;
+  kind: 'prompt' | 'file' | 'command' | 'tool' | 'skill' | 'added';
+  name: string;
+  tool: string;
+  // It went to an agent that helps the main one.
+  helper: boolean;
+  bytes: number;
+  images: number;
+  // The kinds of sensitive data that the provider has received in it.
+  found: string[];
+  // How many values Ares AI has hidden in it.
+  hidden: number;
+  // False when it is too large to look for sensitive data.
+  isChecked: boolean;
+}
+
+export interface Sent {
+  // The newest first.
+  items: SentItem[];
+  isPart: boolean;
+}
+
+// A piece with a label stands for a value that isn't shown.
+export interface SentText {
+  pieces: { text: string; label?: string }[];
+  isCut: boolean;
 }
 
 export interface Message {
@@ -141,6 +226,14 @@ export interface SkillSource {
   apps: AppId[];
 }
 
+// What the service of Ares AI says about exactly this version of a skill.
+export interface SkillRating {
+  level: 'malicious' | 'suspicious' | 'safe';
+  reason: string | null;
+  // No person has checked it yet.
+  isFromAi: boolean;
+}
+
 export interface SkillSummary {
   id: string;
   name: string;
@@ -150,6 +243,12 @@ export interface SkillSummary {
   onlyNewFindings?: boolean;
   worst: SkillSeverity | null;
   checksum: string | null;
+  // Missing or null when the service doesn’t know this version.
+  rating?: SkillRating | null;
+  // A person at Ares AI found this version safe, and nothing critical was found.
+  trusted?: boolean;
+  // How many users have approved this version. Null when too few have.
+  approvedBy?: number | null;
   findingCount: number;
   canTurnOff: boolean;
   turnedOff: boolean;
@@ -174,8 +273,12 @@ export interface SkillDetail extends SkillSummary {
   uncheckedReason: string | null;
   findings: SkillFinding[];
   changes: SkillChange[];
+  // Without links, the instructions first.
+  files: string[];
   domains: string[];
 }
+
+export type SkillFile = { kind: 'text'; text: string } | { kind: 'too-large' | 'not-text' };
 
 export interface Skills {
   mode: SkillMode;
@@ -186,6 +289,8 @@ export interface Skills {
   scanning: boolean;
   // Only critical findings count until the list was opened once.
   quiet?: boolean;
+  // Whether the user's approvals are counted for others.
+  shares?: boolean;
   skills: SkillSummary[];
 }
 
@@ -278,6 +383,7 @@ export const openSupportPage = () => invoke<null>('open_support_page');
 export const onAccountChanged = (handler: () => void) => listen('account-changed', () => handler());
 // The menu bar opens the window to show what needs the user.
 export const onShowActivity = (handler: () => void) => listen('show-activity', () => handler());
+export const onShowTraffic = (handler: () => void) => listen('show-traffic', () => handler());
 export const getStartup = () => invoke<Startup>('get_startup');
 export const setStartup = (atLogin: boolean) => invoke<Startup>('set_startup', { atLogin });
 
@@ -285,9 +391,12 @@ export const listSkills = () => invoke<Skills>('list_skills');
 export const openSkills = () => invoke<null>('open_skills');
 export const scanSkills = () => invoke<null>('scan_skills');
 export const getSkill = (id: string) => invoke<SkillDetail>('get_skill', { id });
+export const readSkillFile = (id: string, path: string) =>
+  invoke<SkillFile>('read_skill_file', { id, path });
 export const approveSkills = (items: Approval[]) => invoke<Skills>('approve_skills', { items });
 export const setSkillMode = (mode: SkillMode) => invoke<Skills>('set_skill_mode', { mode });
 export const setSkillChecks = (on: boolean) => invoke<Skills>('set_skill_checks', { on });
+export const setShareApprovals = (on: boolean) => invoke<Skills>('set_share_approvals', { on });
 export const turnOffSkill = (id: string, off: boolean) =>
   invoke<Skills>('turn_off_skill', { id, off });
 export const onSkillsChanged = (handler: () => void) => listen('skills-changed', () => handler());
@@ -306,7 +415,22 @@ export const setPolicyEnabled = (on: boolean) => invoke<Policy>('set_policy_enab
 export const setChoice = (target: Target, choice: Choice) =>
   invoke<Policy>('set_choice', { target, choice });
 export const resetDamaged = () => invoke<void>('reset_damaged');
-export const listAlerts = () => invoke<Alert[]>('list_alerts');
+// The name of the project folder is only shown, so its hidden characters are made visible here.
+// Older alerts name a command after the `cd` that it starts with, which says nothing.
+function tidied(alert: Alert): Alert {
+  const { source, action } = alert;
+  const isCd = source.kind === 'command' && source.name === 'cd' && action !== 'denied';
+  return { ...alert, project: visible(alert.project), source: isCd ? { ...source, name: '' } : source };
+}
+
+export const listAlerts = () => invoke<Alert[]>('list_alerts').then((alerts) => alerts.map(tidied));
+export const revealValues = (id: string) => invoke<Revealed[]>('reveal_values', { id });
+export const getTraffic = () => invoke<TrafficNow>('get_traffic');
+export const listSessions = () => invoke<Sessions>('list_sessions');
+// Null when the session hasn't sent anything yet, or its conversation is gone.
+export const listSent = (app: AppId, id: string) => invoke<Sent | null>('list_sent', { app, id });
+export const readSent = (app: AppId, id: string, item: string) =>
+  invoke<SentText | null>('read_sent', { app, id, item });
 export const clearAlerts = () => invoke<void>('clear_alerts');
 export const markAlertsDone = (ids: string[]) => invoke<void>('mark_alerts_done', { ids });
 // The kinds of findings that have a page where a new token can be made.
@@ -314,4 +438,4 @@ export const tokenPages = () => invoke<string[]>('token_pages');
 export const openTokenPage = (kind: string) => invoke<void>('open_token_page', { kind });
 export const checkText = (text: string) => invoke<Finding[]>('check_text', { text });
 export const onAlert = (handler: (alert: Alert) => void) =>
-  listen<Alert>('alert', (event) => handler(event.payload));
+  listen<Alert>('alert', (event) => handler(tidied(event.payload)));

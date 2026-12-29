@@ -299,7 +299,12 @@ fn every_tool_stops_a_token_in_every_field() {
         let alert = &logged(dir.path())[0];
         assert_eq!(alert.action, Action::Blocked);
         assert_eq!(alert.source.kind, SourceKind::Message);
-        assert_eq!(alert.source.name, tool);
+        // opencode's own name for the tool stands for the one that rules know.
+        let name = match tool {
+            "subagent" => "Agent",
+            tool => tool,
+        };
+        assert_eq!(alert.source.name, name);
         assert_nothing_stored(dir.path(), BODY);
     }
 }
@@ -477,7 +482,7 @@ fn a_placeholder_may_be_mentioned_to_an_agent() {
 }
 
 #[test]
-fn with_the_switch_off_it_works_as_before() {
+fn with_the_switch_off_only_secrets_that_arrive_cause_a_warning() {
     let dir = tempdir().unwrap();
     config::update(dir.path(), |config| config.messages = false).unwrap();
     assert!(evaluate(&send(&github_token()), dir.path()).is_none());

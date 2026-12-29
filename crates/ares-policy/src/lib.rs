@@ -1,4 +1,4 @@
-//! Rules for the tools and skills of Claude Code, without any I/O.
+//! Rules for the tools and skills of AI coding tools, without any I/O.
 
 mod command;
 mod path;

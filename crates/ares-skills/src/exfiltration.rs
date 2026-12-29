@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::phrases::line_at;
+use crate::phrases::Rows;
 
 /// Places that hold keys and passwords.
 const VAULTS: &str = concat!(
@@ -61,12 +61,12 @@ pub(crate) fn find_mention(text: &str) -> Option<usize> {
 pub(crate) fn find(text: &str) -> Vec<usize> {
     let mut found = Vec::new();
     for pattern in SENDING.iter() {
+        let mut rows = Rows::new(text);
         for captures in pattern.captures_iter(text) {
             let (Some(whole), Some(secret)) = (captures.get(0), captures.name("secret")) else {
                 continue;
             };
-            let is_table = line_at(text, whole.start()).trim_start().starts_with('|');
-            if !is_table && !is_public(text, secret.end()) {
+            if !rows.holds(whole.start()) && !is_public(text, secret.end()) {
                 found.push(whole.start());
             }
         }
@@ -92,11 +92,14 @@ fn find_copies(text: &str) -> Vec<usize> {
                 is_start && matches!(word.trim_start_matches('`'), "scp" | "rsync")
             });
             let words = &words[command.unwrap_or(words.len())..];
+            // Where to send it, looked up once, so that a long line stays quick.
+            let target = words
+                .iter()
+                .rposition(|w| w.contains(':') && !w.contains("://"));
             let sends = words.windows(2).enumerate().any(|(index, pair)| {
                 let is_secret = MENTION.is_match(pair[1]) && !pair[1].contains(['=', ':']);
                 let is_login = matches!(pair[0], "-i" | "-F") || is_public(pair[1], 0);
-                let mut rest = words[index + 2..].iter();
-                is_secret && !is_login && rest.any(|w| w.contains(':') && !w.contains("://"))
+                is_secret && !is_login && target.is_some_and(|target| target >= index + 2)
             });
             if sends {
                 found.push(at);

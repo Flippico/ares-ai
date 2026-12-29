@@ -21,7 +21,7 @@ pub struct Use {
     pub target: Target,
     #[serde(default)]
     pub origin: String,
-    /// Missing in entries from before the other apps.
+    /// Missing in entries from when Ares AI only supported Claude Code.
     #[serde(default)]
     pub app: AppId,
 }

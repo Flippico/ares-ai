@@ -22,6 +22,16 @@ export const fade = (element: Element, from: number, to: number, duration: strin
     fill: to === 0 ? 'forwards' : 'none',
   });
 
+// One full turn, however fast the answer comes, so that a click always shows.
+export function turn(element: Element | null) {
+  if (!element || reducedMotion()) return;
+  cancelAll(element.getAnimations());
+  element.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }], {
+    duration: ms('--turn'),
+    easing: token('--ease-in-out'),
+  });
+}
+
 const sweepTiming = (duration: string) => ({
   duration: ms(duration),
   easing: token('--ease-in-out'),

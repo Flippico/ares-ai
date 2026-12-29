@@ -84,7 +84,9 @@ interface Props extends Omit<DialogProps, 'onClosed'> {
 
 // A button that asks in a dialog first.
 export function Confirm({ label, size = 'm', variant = 'default', ...dialog }: Props) {
-  const [asking, setAsking] = useState(false);
+  // What the dialog asks about, as it was when it opened. What is approved is what was shown, also
+  // when the page changes below the dialog.
+  const [asked, setAsked] = useState<typeof dialog>();
   const trigger = useRef<HTMLElementTagNameMap['flp-button']>(null);
 
   return (
@@ -98,12 +100,18 @@ export function Confirm({ label, size = 'm', variant = 'default', ...dialog }: P
         onClick={() => {
           // The dialog gives focus back to what had it when it opened.
           trigger.current?.focus();
-          setAsking(true);
+          setAsked(dialog);
         }}
       >
         {label}
       </FlpButton>
-      {asking && <ConfirmDialog {...dialog} onClosed={() => setAsking(false)} />}
+      {asked && (
+        <ConfirmDialog
+          {...asked}
+          disabled={dialog.disabled ?? false}
+          onClosed={() => setAsked(undefined)}
+        />
+      )}
     </>
   );
 }

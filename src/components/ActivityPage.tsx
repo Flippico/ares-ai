@@ -9,6 +9,8 @@ import { fade, ms, wait } from '../motion';
 import type { Nav } from '../nav';
 import { count } from '../skills';
 import type { Ares } from '../useAres';
+import { ActivitySummary, kindOf, kindTitles } from './ActivitySummary';
+import type { Kind } from './ActivitySummary';
 import { ConfirmDialog } from './Confirm';
 import { Icon } from './Icon';
 import { ItemDetail } from './ItemDetail';
@@ -31,6 +33,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
   const { place, search, select, open, home } = nav;
   const [asking, setAsking] = useState(false);
   const [filter, setFilter] = useState<AppId>();
+  const [picked, setPicked] = useState<Kind>();
   const past = useRef<HTMLDivElement>(null);
   const query = search?.trim().toLowerCase() ?? '';
   // Only worth a menu when the alerts come from more than one app.
@@ -43,8 +46,24 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
     inFilter(items).filter(
       ({ title, detail }) => !query || `${title} ${detail}`.toLowerCase().includes(query),
     );
-  const shownNeeds = matching(needs);
-  const shownHistory = matching(history);
+  const groups = [
+    ...(['tools', 'seen', 'skills'] as const).map((each) => ({
+      kind: each,
+      items: inFilter(needs).filter((item) => kindOf(item) === each),
+    })),
+    { kind: 'history' as const, items: inFilter(history) },
+  ].filter(({ kind, items }) => kind === 'history' || items.length > 0);
+  // Once the last item of a kind is done, everything shows again.
+  const kind = groups.some((group) => group.kind === picked) ? picked : undefined;
+  const isShown = (each: Kind) => kind === undefined || kind === each;
+  const needGroups = groups.filter((group) => group.kind !== 'history');
+  const shownNeeds = needGroups.flatMap((group) => (isShown(group.kind) ? matching(group.items) : []));
+  const shownHistory = isShown('history') ? matching(history) : [];
+  const pick = (next?: Kind) => {
+    setPicked(next);
+    const items = groups.find((group) => group.kind === next)?.items;
+    if (!isNarrow && items?.[0]) select(items[0].id, true);
+  };
 
   const all = inFilter([...needs, ...history]);
   const chosen = all.find(({ id }) => id === place.item);
@@ -86,90 +105,113 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
     <Items all={items} shown={shown} label={label} selected={isNarrow ? undefined : item?.id} onOpen={openItem} />
   );
 
+  const summary = (
+    <ActivitySummary
+      groups={groups}
+      needs={inFilter(needs).length}
+      isLoading={isLoading}
+      current={kind}
+      selected={isNarrow ? undefined : item?.id}
+      onPick={pick}
+    />
+  );
+
   return (
-    <>
-      <ListPane
-        nav={nav}
-        title="Activity"
-        isNarrow={isNarrow}
-        backLabel={backLabel}
-        searchLabel="Search activity"
-        action={
-          <Menu
-            label="More"
-            className="icon-button"
-            placement="bottom-end"
-            items={[{ value: 'clear', label: 'Clear history', disabled: history.length === 0 }]}
-            onSelect={() => setAsking(true)}
-          >
-            <Icon name="more" />
-          </Menu>
-        }
-      >
-        {apps.length > 1 && (
-          <div className="filter">
+    <div className="activity">
+      {!isNarrow && summary}
+      <div className="activity-panes">
+        <ListPane
+          nav={nav}
+          title="Activity"
+          isNarrow={isNarrow}
+          backLabel={backLabel}
+          searchLabel="Search activity"
+          action={
             <Menu
-              label={`Show: ${only ? nameOf(only) : 'All tools'}`}
-              className="filter-button"
-              items={[
-                { value: '', label: 'All tools', isCurrent: only === undefined },
-                ...apps.map((app) => ({ value: app, label: nameOf(app), isCurrent: app === only })),
-              ]}
-              onSelect={(value) => setFilter(apps.find((app) => app === value))}
+              label="More"
+              className="icon-button"
+              placement="bottom-end"
+              items={[{ value: 'clear', label: 'Clear history', disabled: history.length === 0 }]}
+              onSelect={() => setAsking(true)}
             >
-              {only ? nameOf(only) : 'All tools'}
-              <Icon name="down" size={12} />
+              <Icon name="more" />
             </Menu>
-          </div>
-        )}
-        <Notices ares={ares} nav={nav} />
-        {query && (
-          <p className="sr-only" role="status">
-            {count(shownNeeds.length + shownHistory.length, 'match', 'matches')}
-          </p>
-        )}
-        {isLoading && <FlpSkeleton size="s" lines={5} className="list-note" />}
-        {shownNeeds.length > 0 && (
-          <h2 className="list-label">
-            Needs you <span className="list-count">{shownNeeds.length}</span>
-          </h2>
-        )}
-        {needs.length > 0 && list('Needs you', inFilter(needs), shownNeeds)}
-        {ares.alerts.value && (
-          <div ref={past}>
-            {(shownHistory.length > 0 || (!query && !only)) && (
-              <h2 className="list-label">
-                <span className="grow">History</span>
-                {isNarrow && history.length > 0 && (
-                  <FlpButton size="s" variant="text" onClick={() => setAsking(true)}>
-                    Clear
-                  </FlpButton>
+          }
+        >
+          {isNarrow && summary}
+          {apps.length > 1 && (
+            <div className="filter">
+              <Menu
+                label={`Show: ${only ? nameOf(only) : 'All tools'}`}
+                className="filter-button"
+                items={[
+                  { value: '', label: 'All tools', isCurrent: only === undefined },
+                  ...apps.map((app) => ({ value: app, label: nameOf(app), isCurrent: app === only })),
+                ]}
+                onSelect={(value) => setFilter(apps.find((app) => app === value))}
+              >
+                {only ? nameOf(only) : 'All tools'}
+                <Icon name="down" size={12} />
+              </Menu>
+            </div>
+          )}
+          <Notices ares={ares} nav={nav} />
+          {query && (
+            <p className="sr-only" role="status">
+              {count(shownNeeds.length + shownHistory.length, 'match', 'matches')}
+            </p>
+          )}
+          {isLoading && <FlpSkeleton size="s" lines={5} className="list-note" />}
+          {needGroups.map((group) => {
+            const shown = isShown(group.kind) ? matching(group.items) : [];
+            const title = kindTitles[group.kind];
+            return (
+              <div key={group.kind}>
+                {shown.length > 0 && (
+                  <h2 className="list-label">
+                    {title} <span className="list-count">{shown.length}</span>
+                  </h2>
                 )}
-              </h2>
-            )}
-            {list('History', inFilter(history), shownHistory)}
-            {history.length === 0 && !query && <p className="muted list-note">Nothing here yet.</p>}
-          </div>
-        )}
-        {hasNoMatches && <NoMatches />}
-        {asking && (
-          <ConfirmDialog
-            title="Clear history?"
-            lines={[
-              `This removes ${count(history.length, 'entry', 'entries')}. What needs you stays, and so do your rules and approvals.`,
-            ]}
-            confirm="Clear history"
-            onConfirm={() => void clear()}
-            onClosed={() => setAsking(false)}
-          />
-        )}
-      </ListPane>
-      {!isNarrow &&
-        (detail ?? (
-          <DetailPane label="Details">
-            {!isLoading && !hasNoMatches && ares.alerts.value && <p className="muted">Nothing has happened yet.</p>}
-          </DetailPane>
-        ))}
-    </>
+                {list(title, group.items, shown)}
+              </div>
+            );
+          })}
+          {ares.alerts.value && isShown('history') && (
+            <div ref={past}>
+              {(shownHistory.length > 0 || (!query && !only)) && (
+                <h2 className="list-label">
+                  <span className="grow">History</span>
+                  {isNarrow && history.length > 0 && (
+                    <FlpButton size="s" variant="text" onClick={() => setAsking(true)}>
+                      Clear
+                    </FlpButton>
+                  )}
+                </h2>
+              )}
+              {list('History', inFilter(history), shownHistory)}
+              {history.length === 0 && !query && <p className="muted list-note">Nothing here yet.</p>}
+            </div>
+          )}
+          {hasNoMatches && <NoMatches />}
+          {asking && (
+            <ConfirmDialog
+              title="Clear history?"
+              lines={[
+                `This removes ${count(history.length, 'entry', 'entries')}. What needs you stays, and so do your rules and approvals.`,
+              ]}
+              confirm="Clear history"
+              onConfirm={() => void clear()}
+              onClosed={() => setAsking(false)}
+            />
+          )}
+        </ListPane>
+        {!isNarrow &&
+          (detail ?? (
+            <DetailPane label="Details">
+              {!isLoading && !hasNoMatches && ares.alerts.value && <p className="muted">Nothing has happened yet.</p>}
+            </DetailPane>
+          ))}
+      </div>
+    </div>
   );
 }

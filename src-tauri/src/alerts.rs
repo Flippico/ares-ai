@@ -30,6 +30,8 @@ pub enum Action {
     Denied,
     SkillBlocked,
     SkillWarned,
+    /// The app waits for the user's answer. Whether they agreed is not known.
+    Asked,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,7 +98,7 @@ pub struct Alert {
     pub project: String,
     pub session_id: String,
     pub action: Action,
-    /// Missing in alerts from before the other apps.
+    /// Missing in alerts from when Ares AI only supported Claude Code.
     #[serde(default)]
     pub app: AppId,
     /// Missing in alerts from version 0.1, which only checked prompts.
@@ -104,7 +106,8 @@ pub struct Alert {
     pub source: Source,
     /// Empty when the input was too large to check, and for a call that a rule blocked.
     pub findings: Vec<Finding>,
-    /// Why a skill was blocked: `new`, `changed`, `new-finding`, `unchecked` or a rule.
+    /// Why a skill was blocked or needs a look: `new`, `changed`, `new-finding`, `unchecked` or a
+    /// rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -155,6 +158,16 @@ impl Alert {
         (is_seen || is_risk) && !self.done
     }
 
+    /// The app waits for the user. A message that is sent in spite of a rule was asked about.
+    pub fn is_question(&self) -> bool {
+        let is_rule = |message: &Message| {
+            let others = [SECRET, PERSONAL_DATA, UNREADABLE];
+            message.step == Step::Sent && !others.contains(&message.reason.as_str())
+        };
+        let is_message = self.message.as_ref().is_some_and(is_rule);
+        self.action == Action::Asked || (self.action == Action::Warned && is_message)
+    }
+
     /// The same finding from the same agent in one session.
     fn repeats(&self, other: &Self) -> bool {
         let (Some(own), Some(others)) = (&self.message, &other.message) else {
@@ -169,6 +182,11 @@ impl Alert {
 pub fn now() -> u64 {
     let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
     since_epoch.map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+/// Only public numbers were found: Activity shows them, but nothing interrupts the user.
+pub fn is_quiet(findings: &[Finding]) -> bool {
+    !findings.is_empty() && findings.iter().all(|finding| finding.kind.is_public())
 }
 
 pub fn log_path(dir: &Path) -> PathBuf {
@@ -296,7 +314,7 @@ pub fn sample(id: &str) -> Alert {
         action: Action::Warned,
         app: AppId::Claude,
         source: Source::default(),
-        findings: ares_detect::scan("PESEL 44051401359"),
+        findings: ares_detect::scan("PESEL 90021463827"),
         skill_reason: None,
         message: None,
         done: false,

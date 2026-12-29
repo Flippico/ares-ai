@@ -13,6 +13,7 @@ const FILE: &str = "config.toml";
 
 /// The settings of Codex. Ares AI only reads them, and only to see whether hooks are on and
 /// whether the user has approved its own.
+///
 /// Codex stores an approval as a hash of the hook, under the place where it is defined.
 #[derive(Default)]
 pub struct Config(DocumentMut);

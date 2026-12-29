@@ -1,3 +1,5 @@
+import { onlyWarns } from './stage';
+
 const PREFIX = 'damaged: ';
 
 export const isDamaged = (error?: string): error is `damaged: ${string}` =>
@@ -18,7 +20,7 @@ const kinds = {
   settings: {
     title: 'Your settings are damaged',
     text: 'Ares AI can’t read its saved settings. If protection is on, it still checks with its default settings. It warns about prompts with sensitive data, but doesn’t block them.',
-    reset: `Prompts with sensitive data are blocked, keys and passwords are hidden, and rules and skill checks are on. If your own rules are damaged too, they will be gone. ${COPY} each damaged file.`,
+    reset: `${onlyWarns ? 'Ares AI warns you about sensitive data' : 'Prompts with sensitive data are blocked, keys and passwords are hidden'}, and rules and skill checks are on. If your own rules are damaged too, they will be gone. ${COPY} each damaged file.`,
   },
   choices: {
     title: 'Your rules are damaged',

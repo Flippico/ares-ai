@@ -67,13 +67,31 @@ impl<'c> Reporter<'c> {
         let session = self.session.as_mut();
         let any_source = Source::default();
         if session.is_none_or(|s| s.is_first_alert(&any_source, Action::Denied, &rule)) {
-            if target.kind == TargetKind::Command && !decision.unclear {
-                self.source = Source {
-                    kind: SourceKind::Command,
-                    name: target.name.clone(),
-                };
-            }
+            self.name_program(decision);
             self.record(Action::Denied, Vec::new());
+        }
+    }
+
+    /// Records every question, because each one stops the agent until the user answers.
+    pub fn report_asked(&mut self, decision: Option<&Decision>, skill_reason: Option<&str>) {
+        if let Some(decision) = decision {
+            self.name_program(decision);
+        }
+        let mut alert = self
+            .call
+            .alert(self.source.clone(), Action::Asked, Vec::new());
+        alert.skill_reason = skill_reason.map(str::to_owned);
+        let _ = alerts::append(self.dir, &alert);
+    }
+
+    /// Of a longer command, the program that the rule is about.
+    fn name_program(&mut self, decision: &Decision) {
+        let target = &decision.target;
+        if target.kind == TargetKind::Command && !decision.unclear {
+            self.source = Source {
+                kind: SourceKind::Command,
+                name: target.name.clone(),
+            };
         }
     }
 
@@ -105,7 +123,9 @@ impl<'c> Reporter<'c> {
         let value = format!("{} {to} {text}", message.reason);
         let mut alert = self.call.alert(self.source.clone(), action, findings);
         alert.message = Some(message);
+        // A question stops the agent each time, also about the same text.
         let is_new = match alert.needs_user() {
+            _ if alert.is_question() => true,
             // Each credential has to be replaced, so each one counts, but only once.
             true if is_secret => self.is_new(action, &credentials(text)),
             true => !alerts::is_open_already(self.dir, &alert),

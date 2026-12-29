@@ -2,6 +2,7 @@
 
 mod news;
 mod summary;
+mod traffic;
 
 use std::path::Path;
 use std::process::Command;
@@ -14,7 +15,7 @@ use std::{io, thread};
 use ares_license::{Decision, Permit};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry, include_image};
 use tauri_plugin_notification::NotificationExt;
 
@@ -22,16 +23,18 @@ use crate::app::show_main_window;
 use crate::apps::{self, App, AppId, Standing};
 use crate::policy::Places;
 use crate::skills::Library;
-use crate::{account, alerts, commands, config};
+use crate::{account, alerts, commands, config, paths};
 pub use news::has_notified;
 use news::{News, Newsroom, Now};
 use summary::{Action, Facts, Icon, License, Summary, off_text, off_title};
+pub use traffic::Meter;
 
 const TRAY: &str = "main";
 const OPEN: &str = "Open Ares AI";
 const QUIT: &str = "Quit";
 /// The interface goes to Activity when it hears this.
 const SHOW_ACTIVITY_EVENT: &str = "show-activity";
+const SHOW_TRAFFIC_EVENT: &str = "show-traffic";
 /// Finds what nothing tells Ares AI about, such as a date or a change in another app.
 const TICK: Duration = Duration::from_secs(30);
 /// Several changes at once lead to one update.
@@ -64,12 +67,17 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("Ares AI")
         .menu(&menu)
         .on_menu_event(|app, event| on_click(app, event.id.as_ref()))
+        .on_tray_icon_event(|icon, event| {
+            if let TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. } = event {
+                traffic::watch(icon.app_handle());
+            }
+        })
         .build(app)?;
     Ok(())
 }
 
 pub fn spawn(app: AppHandle, places: Places) -> io::Result<()> {
-    let exe = std::env::current_exe()?;
+    let exe = paths::program()?;
     let (wake, woken) = channel();
     let _ = WAKE.set(wake);
     let keeper = thread::Builder::new().name("menu-bar".to_owned());
@@ -157,14 +165,24 @@ fn menu(app: &AppHandle, summary: &Summary) -> tauri::Result<Menu<Wry>> {
     for action in &summary.actions {
         menu = menu.text(action.label(), action.label());
     }
+    let title = MenuItemBuilder::new(traffic::TITLE).enabled(false);
+    let menu = menu.separator().item(&title.build(app)?);
     let menu = menu.separator().text("open", OPEN).text("quit", QUIT);
-    menu.build()
+    let menu = menu.build()?;
+    // After the title, and before the last separator.
+    let at = menu.items()?.len() - 3;
+    app.state::<Meter>().place(app, &menu, at)?;
+    Ok(menu)
 }
 
 fn on_click(app: &AppHandle, id: &str) {
     match id {
         "open" => show_main_window(app),
         "quit" => app.exit(0),
+        traffic::LINE => {
+            show_main_window(app);
+            let _ = app.emit(SHOW_TRAFFIC_EVENT, ());
+        }
         _ => {
             if let Some(action) = Action::from_label(id) {
                 run(app, action);

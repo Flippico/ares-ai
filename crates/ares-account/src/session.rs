@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -7,12 +8,27 @@ use ares_license::{
     save_device_id,
 };
 
+use crate::approvals;
 use crate::client::{DeviceToken, Mac};
 use crate::events::Event;
+use crate::ratings::{self, Ratings};
 use crate::settings::SettingsStore;
 use crate::{AppSettings, Client, DeviceKey, Failure, KeyStore, MacInfo, UserToken, keeper};
 
 const NAME_FILE: &str = "device-name";
+/// The most that the service takes at once.
+const APPROVALS_PER_CALL: usize = 500;
+
+/// Which approvals of skills the user wants to be counted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Approvals {
+    /// The checksums of everything that is approved now.
+    Count(BTreeSet<String>),
+    /// Takes back what this Mac has sent.
+    TakeBack,
+    /// The choice can't be read, so nothing is sent.
+    Unknown,
+}
 
 /// Everything that this Mac does at the service.
 pub struct Session<K> {
@@ -22,6 +38,9 @@ pub struct Session<K> {
     service_key: PublicKey,
     /// Held while the files change, never during a call.
     files: Mutex<()>,
+    /// Held during the whole exchange about approvals, so that two don't mix.
+    counting: Mutex<()>,
+    approvals: Box<dyn Fn() -> Approvals + Send + Sync>,
 }
 
 impl<K: KeyStore> Session<K> {
@@ -32,7 +51,19 @@ impl<K: KeyStore> Session<K> {
             dir: dir.to_owned(),
             service_key,
             files: Mutex::new(()),
+            counting: Mutex::new(()),
+            approvals: Box::new(|| Approvals::TakeBack),
         }
+    }
+
+    /// Asks this for the approvals to count, each time that this Mac connects.
+    #[must_use]
+    pub fn with_approvals(
+        mut self,
+        approvals: impl Fn() -> Approvals + Send + Sync + 'static,
+    ) -> Self {
+        self.approvals = Box::new(approvals);
+        self
     }
 
     pub fn is_signed_in(&self) -> bool {
@@ -126,6 +157,7 @@ impl<K: KeyStore> Session<K> {
         for event in events {
             match event {
                 Event::Changed => self.refresh_with(&id, &token)?,
+                Event::Ratings => self.refresh_ratings(&id, &token),
                 Event::Removed => self.forget_this_mac()?,
             }
             changed();
@@ -191,9 +223,86 @@ impl<K: KeyStore> Session<K> {
             self.store(id).save(&license)?;
         }
         let settings = self.client.settings(Some(token))?;
+        {
+            let _files = self.lock();
+            self.require(id)?;
+            self.settings_store().save(&settings, Some(id))?;
+        }
+        self.refresh_ratings(id, token);
+        // Like the ratings, this must not stop the license from being read.
+        let _ = self.exchange_approvals(id, token);
+        Ok(())
+    }
+
+    /// Sends what the user has approved, or takes it back, and reads the new numbers.
+    pub fn share_approvals(&self) -> Result<(), Failure> {
+        let (id, token) = self.sign_in()?;
+        self.exchange_approvals(&id, &token)
+    }
+
+    fn exchange_approvals(&self, id: &str, token: &DeviceToken) -> Result<(), Failure> {
+        let _counting = self.counting.lock().unwrap_or_else(PoisonError::into_inner);
+        let sent = self.send_approvals(id, token);
+        let counts = self.client.skill_approvals(token)?;
         let _files = self.lock();
         self.require(id)?;
-        self.settings_store().save(&settings, Some(id))
+        approvals::save_counts(&self.dir, &counts, &self.service_key, id)?;
+        sent
+    }
+
+    /// An older version of a skill stays counted: the user has approved it.
+    fn send_approvals(&self, id: &str, token: &DeviceToken) -> Result<(), Failure> {
+        let mut sent = approvals::sent(&self.dir);
+        let (open, withdraw) = match (self.approvals)() {
+            Approvals::Unknown => return Ok(()),
+            Approvals::TakeBack => (sent.iter().cloned().collect(), true),
+            Approvals::Count(all) => (all.difference(&sent).cloned().collect::<Vec<_>>(), false),
+        };
+        for part in open.chunks(APPROVALS_PER_CALL) {
+            self.client.count_approvals(token, part, withdraw)?;
+            match withdraw {
+                true => sent.retain(|checksum| !part.contains(checksum)),
+                false => sent.extend(part.iter().cloned()),
+            }
+            let _files = self.lock();
+            self.require(id)?;
+            approvals::save_sent(&self.dir, &sent)?;
+        }
+        Ok(())
+    }
+
+    /// A failure leaves the saved list as it is, and must not stop the license from being read.
+    /// The next connection tries again.
+    fn refresh_ratings(&self, id: &str, token: &DeviceToken) {
+        let _ = self.read_ratings(id, token);
+    }
+
+    fn read_ratings(&self, id: &str, token: &DeviceToken) -> Result<(), Failure> {
+        let mut list = ratings::load(&self.dir);
+        let before = list.revision;
+        let mut is_new = false;
+        loop {
+            match self.client.ratings(token, list.revision) {
+                Ok(page) => {
+                    if !list.apply(&page, &self.service_key, id)? {
+                        break;
+                    }
+                }
+                // The service doesn't know this revision. The old list stays until the new one
+                // is complete.
+                Err(failure) if failure.is(409, "conflict") && !is_new => {
+                    list = Ratings::default();
+                    is_new = true;
+                }
+                Err(failure) => return Err(failure),
+            }
+        }
+        if list.revision == before && !is_new {
+            return Ok(());
+        }
+        let _files = self.lock();
+        self.require(id)?;
+        Ok(ratings::save(&self.dir, &mut list)?)
     }
 
     /// The user may have signed out while the service was answering.
@@ -208,6 +317,8 @@ impl<K: KeyStore> Session<K> {
         let _files = self.lock();
         forget(&self.dir)?;
         self.settings_store().forget()?;
+        ratings::forget(&self.dir)?;
+        approvals::forget(&self.dir)?;
         remove_file(&self.dir.join(NAME_FILE))?;
         self.keys.delete()
     }

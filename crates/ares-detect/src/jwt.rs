@@ -1,6 +1,7 @@
 use serde_json::Value;
 
 use crate::finding::{Candidate, Kind};
+use crate::heuristics::distinct;
 use crate::pattern::Pattern;
 
 static TOKEN: Pattern =
@@ -8,11 +9,17 @@ static TOKEN: Pattern =
 
 pub(crate) fn detect(text: &str, out: &mut Vec<Candidate>) {
     for found in TOKEN.matches(text) {
-        let header = found.as_str().split('.').next().unwrap_or_default();
-        if names_an_algorithm(header) {
+        let mut parts = found.as_str().split('.');
+        let header = parts.next().unwrap_or_default();
+        let signature = parts.nth(1).unwrap_or_default();
+        if names_an_algorithm(header) && !is_made_up(signature) {
             out.push(Candidate::new(Kind::Jwt, found.range()));
         }
     }
+}
+
+fn is_made_up(signature: &str) -> bool {
+    distinct(signature) < 3 || signature.to_ascii_lowercase().contains("signature")
 }
 
 fn names_an_algorithm(segment: &str) -> bool {

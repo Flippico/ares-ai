@@ -2,6 +2,9 @@
   "name": "ares-ai",
   "private": true,
   "version": "0.5.0",
+  "license": "Apache-2.0",
+  "repository": "github:Flippico/ares-ai",
+  "description": "Warns you when AI coding tools get your secrets, and checks their skills and actions",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -12,7 +15,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@flippico/design-system": "0.40.0",
+    "@flippico/design-system": "0.40.1",
     "@tauri-apps/api": "2.13.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -24,5 +27,8 @@
     "@vitejs/plugin-react": "6.4.0",
     "typescript": "7.1.2",
     "vite": "8.4.6"
+  },
+  "overrides": {
+    "parse5": "^8.1.1"
   }
 }

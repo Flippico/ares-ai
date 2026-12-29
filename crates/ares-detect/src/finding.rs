@@ -30,6 +30,7 @@ pub enum Kind {
     StripeKey,
     NpmToken,
     OnepasswordToken,
+    ServiceToken,
     Jwt,
     ConnectionString,
     UrlCredentials,
@@ -65,6 +66,11 @@ impl Kind {
         !PERSONAL.contains(&self)
     }
 
+    /// A company's NIP is public and stands on each invoice, so it is only worth a note.
+    pub fn is_public(self) -> bool {
+        self == Self::Nip
+    }
+
     pub(crate) fn specificity(self) -> u8 {
         match self {
             Self::PrivateKey => 4,
@@ -90,6 +96,7 @@ impl Kind {
             Self::StripeKey => ("Stripe live secret key", Severity::Critical),
             Self::NpmToken => ("npm token", Severity::Critical),
             Self::OnepasswordToken => ("1Password service account token", Severity::Critical),
+            Self::ServiceToken => ("Access token of a service", Severity::Critical),
             Self::Jwt => ("JSON Web Token", Severity::High),
             Self::ConnectionString => ("Connection string with a password", Severity::Critical),
             Self::UrlCredentials => ("URL with a password", Severity::High),

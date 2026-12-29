@@ -6,6 +6,7 @@ import type { Account, App, Status } from '../api';
 import { coverage, hidingNote, isActive, promptDifferences } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
+import { onlyWarns } from '../stage';
 import type { Ares } from '../useAres';
 import { AccountSettings } from './AccountSettings';
 import { Icon } from './Icon';
@@ -16,6 +17,7 @@ import { DetailLoading } from './RulesLoading';
 import { SettingRow } from './SettingRow';
 import { SkillMode } from './SkillMode';
 import { SkillsProblem } from './SkillsProblem';
+import { Version } from './Version';
 
 const sections = [
   { id: 'account', title: 'Account', text: '' },
@@ -53,7 +55,9 @@ const Box = ({ title, children }: { title: string; children: ReactNode }) => (
 const checks = [
   {
     title: 'Blocked when found',
-    text: 'Keys and passwords, hidden text, messages that pretend to come from you, and orders to send secrets away.',
+    text: onlyWarns
+      ? 'Hidden text, messages that pretend to come from you, and orders to send secrets away.'
+      : 'Keys and passwords, hidden text, messages that pretend to come from you, and orders to send secrets away.',
   },
   {
     title: 'Asks you first',
@@ -61,7 +65,11 @@ const checks = [
   },
   {
     title: 'Let through',
-    text: 'Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data. Keys and passwords in a message that arrives go through too, unless you block prompts with sensitive data.',
+    text: 'Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data. '.concat(
+      onlyWarns
+        ? 'Keys and passwords go through too, and you get a warning.'
+        : 'Keys and passwords in a message that arrives go through too, unless you block prompts with sensitive data.',
+    ),
   },
 ];
 
@@ -136,17 +144,25 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
     case 'prompts':
       return shown(status, statusProblem, ({ blocking }) => (
         <>
-          <SettingRow
-            title="Block prompts with sensitive data"
-            help={
-              isMissing('prompt_check') || isMissing('prompt_blocking')
-                ? 'Such a prompt is not sent.'
-                : 'When this is off, Ares AI warns you, but the prompt is still sent.'
-            }
-            checked={blocking}
-            isLeftOut={isMissing('prompt_check') || isMissing('prompt_blocking')}
-            onChange={ares.setBlocking}
-          />
+          {onlyWarns ? (
+            !isMissing('prompt_check') && (
+              <Box title="You get a warning">
+                A prompt with keys, passwords or personal data is still sent. Ares AI tells you what was in it.
+              </Box>
+            )
+          ) : (
+            <SettingRow
+              title="Block prompts with sensitive data"
+              help={
+                isMissing('prompt_check') || isMissing('prompt_blocking')
+                  ? 'Such a prompt is not sent.'
+                  : 'When this is off, Ares AI warns you, but the prompt is still sent.'
+              }
+              checked={blocking}
+              isLeftOut={isMissing('prompt_check') || isMissing('prompt_blocking')}
+              onChange={ares.setBlocking}
+            />
+          )}
           {!isMissing('prompt_check') && (
             <>
               <Box title="Not checked">Images, and files you attach with @.</Box>
@@ -163,16 +179,22 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
       return shown(status, statusProblem, ({ masking }) => (
         <>
           <SettingRow
-            title="Hide keys and passwords"
-            help="AI sees a placeholder and not the value."
+            title={onlyWarns ? 'Warn about sensitive data' : 'Hide keys and passwords'}
+            help={
+              onlyWarns
+                ? 'You hear about it when AI sends keys, passwords or personal data to its provider. Nothing is hidden or stopped.'
+                : 'AI sees a placeholder and not the value.'
+            }
             checked={masking}
             isLeftOut={isMissing('masking')}
             onChange={ares.setMasking}
           />
           {!isMissing('masking') && (
-            <Box title="Not hidden">
-              Personal data, output that is too large to check, the output of failed commands, and
-              instruction files such as CLAUDE.md. {hidingNote(ares.apps.value)}
+            <Box title={onlyWarns ? 'Not checked' : 'Not hidden'}>
+              {onlyWarns
+                ? 'Output that is too large, and instruction files such as CLAUDE.md.'
+                : 'Personal data, output that is too large to check, the output of failed commands, and instruction files such as CLAUDE.md.'}{' '}
+              {hidingNote(ares.apps.value)}
             </Box>
           )}
         </>
@@ -203,6 +225,14 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
           {!isMissing('skill_scanner') && (
             <SkillMode skills={value} apps={ares.apps.value} onMode={ares.setSkillMode} />
           )}
+          {hasAccount(account.value) && (
+            <SettingRow
+              title="Count my approvals"
+              help="Others then see how many users approved a skill. Ares AI sends only the checksums of the skills you approved, also earlier ones. It never sends names or text. Turning this off takes them back."
+              checked={value.shares === true}
+              onChange={ares.setShareApprovals}
+            />
+          )}
         </>
       ));
     case 'rules':
@@ -223,7 +253,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
 }
 
 const featuresOf: Partial<Record<(typeof sections)[number]['id'], Feature[]>> = {
-  prompts: ['prompt_check', 'prompt_blocking'],
+  prompts: onlyWarns ? ['prompt_check'] : ['prompt_check', 'prompt_blocking'],
   files: ['masking'],
   messages: ['prompt_check'],
   skills: ['skill_scanner'],
@@ -302,6 +332,7 @@ export function SettingsPage({ ares, nav, isNarrow, backLabel }: Props) {
             </li>
           ))}
         </ul>
+        {isNarrow && <Version />}
       </ListPane>
       {detail}
     </>

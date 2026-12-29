@@ -1,7 +1,7 @@
 use ares_detect::{Finding, Kind, Severity, scan};
 use serde_json::json;
 
-const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
+const BODY: &str = "v7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E";
 const MEGABYTE: usize = 1024 * 1024;
 
 fn github_token() -> String {
@@ -30,7 +30,7 @@ fn repeated_values_are_reported_once() {
 #[test]
 fn orders_by_severity_then_position() {
     let token = github_token();
-    let text = format!("NIP 5260250274, card 4242424242424242, PESEL 44051401359, {token}");
+    let text = format!("NIP 5260250274, card 4539739182736459, PESEL 90021463827, {token}");
     let found = scan(&text);
     let kinds: Vec<Kind> = found.iter().map(|f| f.kind).collect();
     assert_eq!(kinds[..2], [Kind::GithubToken, Kind::PaymentCard]);
@@ -64,7 +64,7 @@ fn scans_a_large_paste() {
     let line = "2025-12-25 INFO request 550e8400-e29b-41d4-a716-446655440000 took 12.5ms\n";
     let filler = line.repeat(MEGABYTE / line.len());
     let token = github_token();
-    let text = format!("44051401359\n{filler}{token}\n{filler}");
+    let text = format!("90021463827\n{filler}{token}\n{filler}");
     assert_eq!(kinds(&text), [Kind::GithubToken, Kind::Pesel]);
 }
 

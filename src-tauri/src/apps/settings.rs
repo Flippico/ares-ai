@@ -1,9 +1,12 @@
+use std::collections::HashSet;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::de::{MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
@@ -28,6 +31,10 @@ pub fn update(
 ) -> Result<(), Error> {
     change(path, true, |original| {
         let before = parse(original)?;
+        // Writing it again would keep only one of them.
+        if original.is_some_and(has_equal_keys) {
+            return Err(Error::DuplicateKeys);
+        }
         let mut after = before.clone();
         edit(&mut after)?;
         if after == before {
@@ -56,7 +63,7 @@ pub fn change(
 }
 
 fn parse(bytes: Option<&[u8]>) -> Result<Value, Error> {
-    match bytes {
+    match bytes.filter(|bytes| !bytes.trim_ascii().is_empty()) {
         Some(bytes) => serde_json::from_slice(bytes).map_err(|_| {
             let clean = without_comments(bytes);
             match serde_json::from_slice::<Value>(&clean) {
@@ -65,6 +72,69 @@ fn parse(bytes: Option<&[u8]>) -> Result<Value, Error> {
             }
         }),
         None => Ok(Value::Object(Map::new())),
+    }
+}
+
+/// Whether an object names something twice. Asked only for a text that can be read.
+fn has_equal_keys(bytes: &[u8]) -> bool {
+    let mut reader = serde_json::Deserializer::from_slice(bytes);
+    Names::deserialize(&mut reader).is_err_and(|error| error.is_data())
+}
+
+/// Reads a value only to see that the names in each of its objects differ.
+struct Names;
+
+impl<'de> Deserialize<'de> for Names {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(Names)
+    }
+}
+
+impl<'de> Visitor<'de> for Names {
+    type Value = Self;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a value")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_unit<E>(self) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self, A::Error> {
+        while seq.next_element::<Names>()?.is_some() {}
+        Ok(self)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self, A::Error> {
+        let mut names = HashSet::new();
+        while let Some(name) = map.next_key::<String>()? {
+            if !names.insert(name) {
+                return Err(serde::de::Error::custom("a name twice"));
+            }
+            map.next_value::<Names>()?;
+        }
+        Ok(self)
     }
 }
 
@@ -328,5 +398,42 @@ mod tests {
         });
         assert!(matches!(result, Err(Error::Changed)));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{\"theirs\": 1}");
+    }
+
+    #[test]
+    fn keeps_numbers_as_they_are_written() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let numbers = "[123456789012345678901234567890, 1.10, 1e+400, -0.0]";
+        fs::write(&path, format!("{{\"n\": {numbers}}}")).unwrap();
+        update(&path, add_key).unwrap();
+        let written = fs::read_to_string(&path).unwrap();
+        for number in ["123456789012345678901234567890", "1.10", "1e+400", "-0.0"] {
+            assert!(written.contains(number), "{number}: {written}");
+        }
+    }
+
+    #[test]
+    fn a_blank_file_is_empty_settings() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for blank in ["", " \n\n"] {
+            fs::write(&path, blank).unwrap();
+            assert_eq!(read(&path).unwrap(), json!({}), "{blank:?}");
+            update(&path, add_key).unwrap();
+            assert_ne!(read(&path).unwrap(), json!({}), "{blank:?}");
+        }
+    }
+
+    #[test]
+    fn leaves_a_file_with_a_name_twice_alone() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for content in [r#"{"a": 1, "a": 2}"#, r#"{"x": [{"a": 1, "a": 1}]}"#] {
+            fs::write(&path, content).unwrap();
+            let result = update(&path, add_key);
+            assert!(matches!(result, Err(Error::DuplicateKeys)), "{content}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), content);
+        }
     }
 }

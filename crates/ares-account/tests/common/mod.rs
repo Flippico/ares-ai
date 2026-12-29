@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 use ares_account::{Client, DeviceKey, Failure, KeyStore, MacInfo, Session, UserToken};
 use ares_license::PublicKey;
 
-pub use service::{MAC, Service, seconds_from_now};
+pub use service::{MAC, Service, ratings, seconds_from_now};
 
-/// The test key of the example in the README of the service.
+/// The public half of the test key.
 pub fn service_key() -> PublicKey {
     PublicKey::from_base64("6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=").unwrap()
 }

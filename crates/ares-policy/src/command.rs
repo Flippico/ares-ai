@@ -148,12 +148,20 @@ impl Commands {
     }
 
     fn find(&mut self, args: &[Word], depth: usize) {
-        for (at, arg) in args.iter().enumerate() {
-            if FIND_ACTIONS.contains(&arg.text.as_str()) {
-                let action = &args[at + 1..];
+        if depth >= MAX_DEPTH {
+            self.unclear = true;
+            return;
+        }
+        let mut rest = args;
+        while let Some((first, action)) = rest.split_first() {
+            rest = action;
+            if FIND_ACTIONS.contains(&first.text.as_str()) {
                 let mut words = action.iter();
                 let end = words.position(|word| matches!(word.text.as_str(), ";" | "+"));
-                self.line(&action[..end.unwrap_or(action.len())], depth);
+                let (own, after) = action.split_at(end.unwrap_or(action.len()));
+                self.line(own, depth + 1);
+                // The words of this action belong to its program, so none is read twice.
+                rest = after;
             }
         }
     }

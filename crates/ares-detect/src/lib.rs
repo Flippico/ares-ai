@@ -3,10 +3,13 @@
 mod assignment;
 mod aws;
 mod card;
+mod code;
+mod dummy;
 mod finding;
 mod heuristics;
 mod iban;
 mod jwt;
+mod leads;
 mod locate;
 mod mask;
 mod pattern;
@@ -14,6 +17,7 @@ mod pem;
 mod polish;
 mod prose;
 mod resolve;
+mod services;
 mod tokens;
 mod url;
 
@@ -24,13 +28,15 @@ use finding::Candidate;
 
 type Detector = fn(&str, &mut Vec<Candidate>);
 
-const DETECTORS: [Detector; 10] = [
+const DETECTORS: [Detector; 12] = [
     pem::detect,
     tokens::detect,
+    services::detect,
     aws::detect,
     jwt::detect,
     url::detect,
     detect_named,
+    leads::detect,
     card::detect,
     iban::detect,
     polish::detect_pesel,
@@ -63,6 +69,7 @@ fn detect(text: &str) -> Vec<Candidate> {
     for detect in DETECTORS {
         detect(text, &mut found);
     }
+    found.retain(|candidate| !dummy::is_dummy(candidate.kind, &text[candidate.value.clone()]));
     found
 }
 

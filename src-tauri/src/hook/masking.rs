@@ -225,7 +225,7 @@ mod tests {
 
     use super::*;
 
-    const BODY: &str = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
+    const BODY: &str = "v7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E";
 
     fn github_token() -> String {
         format!("ghp_{BODY}")

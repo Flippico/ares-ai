@@ -48,7 +48,9 @@ function SignIn({ ares }: { ares: Ares }) {
       </div>
       <div className="quiet-box first-box">
         <strong>Your prompts and files never leave your Mac through Ares AI</strong>
-        <p className="muted">It contacts our server only for your account and license.</p>
+        <p className="muted">
+          It contacts our server only for your account, your license, its settings and the list of known skills. It sends which skills you approved only if you turn that on.
+        </p>
       </div>
     </Frame>
   );

@@ -1,0 +1,364 @@
+/* Sessions: what an AI tool sends to its provider. */
+.detail:has(> .session) {
+  max-width: 48rem;
+}
+
+.session {
+  overflow-wrap: anywhere;
+}
+
+.session-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.375rem;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.session-state > .muted {
+  font-weight: var(--flp-font-weight-normal);
+}
+
+.session-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--flp-color-text-secondary);
+}
+
+.session-state[data-state='working'] > .session-dot {
+  background: var(--flp-color-status-success-fg);
+}
+
+.session-state[data-state='waiting'] > .session-dot {
+  background: var(--flp-color-status-warning-fg);
+}
+
+/* The state, on the corner of the logo */
+.row-sign:is([data-state='working'], [data-state='waiting'])::after {
+  content: '';
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 2px solid var(--flp-color-bg-default);
+  border-radius: 50%;
+  background: var(--flp-color-status-success-fg);
+}
+
+.row-sign[data-state='waiting']::after {
+  background: var(--flp-color-status-warning-fg);
+}
+
+/* From this Mac to the provider */
+.flow {
+  margin-top: 1.25rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--flp-color-border-default);
+  border-radius: 0.875rem;
+  background:
+    radial-gradient(color-mix(in srgb, var(--flp-color-text-secondary) 22%, transparent) 0.7px, transparent 1px) 0 0 / 14px 14px,
+    var(--flp-color-bg-default);
+}
+
+.flow-stops,
+.flow-names {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.flow-names {
+  align-items: flex-start;
+  margin-top: 0.5rem;
+}
+
+.flow-names > span {
+  display: grid;
+  min-width: 0;
+}
+
+.flow-names > span:last-child {
+  text-align: end;
+}
+
+.flow-stop {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--flp-color-border-default);
+  border-radius: 0.75rem;
+  background: var(--flp-color-bg-raised);
+}
+
+.flow-line {
+  position: relative;
+  flex: 1;
+  height: 0.5rem;
+  overflow: hidden;
+}
+
+.flow-line::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  border-top: 2px dashed var(--flp-color-border-default);
+}
+
+/* As wide as the line, so that a share of its own width is a share of the way. */
+.flow-line > span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.flow-line > span::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--beam-color);
+}
+
+.flow[data-live='true'] .flow-line > span {
+  animation: flow 2.4s linear infinite;
+}
+
+.flow[data-live='true'] .flow-line > span:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.flow[data-live='true'] .flow-line > span:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+@keyframes flow {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  10%,
+  90% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+.flow-note {
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-note + .flow-note {
+  margin-top: 0.375rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.flow-note:not(.flow-note + .flow-note) {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--flp-color-border-default);
+}
+
+.session-alerts {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--flp-color-status-warning-fg);
+  border-radius: 0.75rem;
+}
+
+.session-alerts > .icon {
+  flex: none;
+  color: var(--flp-color-status-warning-fg);
+}
+
+.session-heading {
+  margin: 1.5rem 0 0.25rem;
+}
+
+.session-source {
+  margin-top: 1rem;
+}
+
+/* How much of each kind */
+.amounts {
+  margin: 0.5rem -0.5rem 1rem;
+}
+
+.amount {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr) 8rem;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.875rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.amount[aria-pressed='true'] {
+  background: var(--flp-color-accent-subtle);
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.amount:focus-visible,
+.sent > summary:focus-visible,
+.sent-text > pre:focus-visible {
+  outline: 3px solid var(--flp-focus-ring-color);
+  outline-offset: -1px;
+}
+
+.amount-bar {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.amount-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 0.25rem 0.25rem 0;
+  background: var(--beam-color);
+  transform-origin: 0 50%;
+  transition: transform 250ms var(--ease-out);
+}
+
+.amount-size {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* Each thing that was sent */
+.sent-list > li {
+  border-top: 1px solid var(--flp-color-border-default);
+}
+
+.sent > summary {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.5625rem 0.5rem;
+  margin-inline: -0.5rem;
+  border-radius: 0.5rem;
+  list-style: none;
+}
+
+.sent > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sent > summary > .icon {
+  flex: none;
+  margin-top: 0.1875rem;
+  color: var(--flp-color-text-secondary);
+}
+
+.sent > summary > .icon:last-child {
+  transition: transform 160ms var(--ease-out);
+}
+
+.sent[open] > summary > .icon:last-child {
+  transform: rotate(90deg);
+}
+
+.sent > summary > time {
+  flex: none;
+  color: var(--flp-color-text-secondary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+}
+
+.sent-title {
+  display: block;
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.sent-flag {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.1875rem;
+  font-size: 0.75rem;
+}
+
+.sent-flag > .icon {
+  flex: none;
+}
+
+.sent-flag[data-kind='found'] > .icon {
+  color: var(--flp-color-status-warning-fg);
+}
+
+.sent-flag[data-kind='hidden'] > .icon {
+  color: var(--flp-color-text-accent);
+}
+
+.sent-text {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0 0.875rem 1.625rem;
+}
+
+.sent-text > pre {
+  max-height: 22rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  overflow: auto;
+  border-radius: 0.5rem;
+  background: var(--flp-color-bg-muted);
+  overflow-wrap: anywhere;
+  font-family: var(--flp-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.sent-text mark {
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--flp-color-status-warning-fg);
+  color: var(--flp-color-bg-raised);
+}
+
+@media (hover: hover) {
+  .amount:not([aria-pressed='true']):hover,
+  .sent > summary:hover {
+    background: var(--flp-color-bg-subtle);
+  }
+}
+
+[data-narrow='true'] .amount {
+  grid-template-columns: 8.5rem minmax(0, 1fr) 7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow[data-live='true'] .flow-line > span {
+    animation: none;
+  }
+
+  .amount-bar > span,
+  .sent > summary > .icon:last-child {
+    transition: none;
+  }
+}

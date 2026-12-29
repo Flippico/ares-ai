@@ -7,6 +7,8 @@ const MAX_LINE: u64 = 4096;
 pub(crate) enum Event {
     /// The license or the settings changed. Also sent after connecting.
     Changed,
+    /// Only the list of known skills changed.
+    Ratings,
     Removed,
 }
 
@@ -36,6 +38,7 @@ impl Iterator for Events {
             }
             match line.trim_ascii() {
                 b"event: changed" | b"event:changed" => return Some(Event::Changed),
+                b"event: ratings" | b"event:ratings" => return Some(Event::Ratings),
                 b"event: removed" | b"event:removed" => return Some(Event::Removed),
                 _ => {}
             }

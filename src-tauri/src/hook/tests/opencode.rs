@@ -66,3 +66,16 @@ fn checks_a_skill_by_its_id() {
     let output = evaluate(&attached, dir.path()).unwrap();
     assert_eq!(output["decision"], "block");
 }
+
+#[test]
+fn a_rule_for_agents_covers_its_subagents() {
+    for name in ["Agent", "subagent"] {
+        let dir = tempdir().unwrap();
+        choose(dir.path(), TargetKind::Tool, name, Choice::Block);
+        let input = before(
+            "subagent",
+            json!({ "prompt": "list files", "description": "x" }),
+        );
+        assert_eq!(decision(evaluate(&input, dir.path())), "deny", "{name}");
+    }
+}

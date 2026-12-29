@@ -204,7 +204,7 @@
   font-weight: var(--flp-font-weight-semibold);
 }
 
-.row-choice:not([data-choice='allow']) {
+.row-choice:not([data-choice='allow'], [data-rating='safe']) {
   color: var(--flp-color-text-primary);
 }
 

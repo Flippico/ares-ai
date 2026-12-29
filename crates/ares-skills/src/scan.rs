@@ -1,13 +1,15 @@
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::finding::{Finding, Rule, Severity};
-use crate::folder::{File, FileKind, Listing};
+use crate::folder::{File, FileKind, Listing, MAX_TEXT_BYTES, Unchecked};
 use crate::risks::{find_risks, find_split_words};
 use crate::{exfiltration, frontmatter, hidden, links, mild, phrases};
 
-const MAX_TEXT_BYTES: u64 = 1_000_000;
 const MAX_PER_RULE: usize = 20;
 const TEXT_TYPES: [&str; 27] = [
     "md", "mdx", "markdown", "txt", "sh", "bash", "zsh", "fish", "py", "rb", "pl", "php", "lua",
@@ -15,14 +17,54 @@ const TEXT_TYPES: [&str; 27] = [
     "scpt",
 ];
 
+const SCRIPT_TYPES: [&str; 25] = [
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "py",
+    "rb",
+    "pl",
+    "php",
+    "lua",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "ps1",
+    "swift",
+    "scpt",
+    "command",
+    "tool",
+    "applescript",
+    "tcl",
+    "awk",
+    "r",
+    "bat",
+    "cmd",
+    "ksh",
+];
+const MEDIA_TYPES: [&str; 25] = [
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "icns", "svg", "tif", "tiff", "heic",
+    "avif", "ttf", "otf", "woff", "woff2", "eot", "mp3", "mp4", "mov", "m4a", "wav", "webm", "pdf",
+];
+
+/// A path in `.git`, or a step into it. Such files can change while the checksum stays.
+/// Without a `.git` of its own, a skill means the one of the user's project.
+static GIT_FOLDER: LazyLock<Regex> = LazyLock::new(|| {
+    let path = r"(?:^|[^A-Za-z0-9_.-])(?P<folder>\.git/[A-Za-z0-9_.*${}-])";
+    let step = r#"\bcd\s+["']?(?:[^\s"';&|]*/)?(?P<also>\.git)(?:$|[\s"';&|/])"#;
+    Regex::new(&format!("(?m){path}|{step}")).expect("the pattern is valid")
+});
+
 /// What the rules found in a skill.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Report {
     pub findings: Vec<Finding>,
     /// The domains of all links, sorted.
     pub domains: Vec<String>,
-    /// The instructions are too long to be searched.
-    pub is_incomplete: bool,
+    /// Why a file that matters was not searched. Such a skill is not shown as clean.
+    pub unsearched: Option<Unchecked>,
 }
 
 pub fn scan(listing: &Listing) -> Report {
@@ -32,22 +74,40 @@ pub fn scan(listing: &Listing) -> Report {
         let finding = Finding::about_file(Rule::OutsideFolder, path);
         report.findings.push(finding);
     }
+    for path in &listing.broken_links {
+        let finding = Finding::about_file(Rule::BrokenLink, path);
+        report.findings.push(finding);
+    }
     let mut files: Vec<&File> = listing.files.iter().collect();
     files.sort_by_key(|file| (file.path != listing.main, file.path.as_str()));
     for file in files {
         let is_main = file.path == listing.main;
-        if file.size > MAX_TEXT_BYTES {
-            report.is_incomplete |= is_main;
+        // What a link in the folder leads to is listed itself.
+        if file.kind == FileKind::Link && !is_main {
             continue;
         }
-        if is_main || is_text(file) {
-            match listing.read_text(&file.path) {
-                Ok(text) if text.contains('\0') && !is_main => {}
-                Ok(text) => {
-                    let findings = scan_text(&file.path, &text, is_main, &mut domains);
-                    report.findings.extend(findings);
+        let can_run = can_run(listing, file);
+        if !(is_main || can_run || is_text(file)) {
+            continue;
+        }
+        if file.size > MAX_TEXT_BYTES {
+            report.unsearched = Some(Unchecked::TooLarge);
+            continue;
+        }
+        match listing.read_text(&file.path) {
+            Ok(text) if text.contains('\0') && !is_main => {
+                if can_run {
+                    report.unsearched.get_or_insert(Unchecked::NotSearched);
                 }
-                Err(_) => report.is_incomplete |= is_main,
+            }
+            Ok(text) => {
+                let mut findings = scan_text(&file.path, &text, is_main, &mut domains);
+                findings.retain(|found| found.rule != Rule::GitFolder || listing.has_git);
+                report.findings.extend(findings);
+            }
+            Err(_) if is_main => report.unsearched = Some(Unchecked::TooLarge),
+            Err(_) => {
+                report.unsearched.get_or_insert(Unchecked::Unreadable);
             }
         }
     }
@@ -57,11 +117,22 @@ pub fn scan(listing: &Listing) -> Report {
     report
 }
 
-fn is_text(file: &File) -> bool {
+fn extension(file: &File) -> Option<String> {
     let extension = Path::new(&file.path).extension();
-    let extension = extension.map(|e| e.to_string_lossy().to_lowercase());
-    match extension {
-        _ if file.kind == FileKind::Link => false,
+    extension.map(|e| e.to_string_lossy().to_lowercase())
+}
+
+/// A script or a program. Some file systems mark every file as executable, so images and the
+/// like only count when they name a program.
+fn can_run(listing: &Listing, file: &File) -> bool {
+    let extension = extension(file).unwrap_or_default();
+    let extension = extension.as_str();
+    let is_marked = file.kind == FileKind::Executable && !MEDIA_TYPES.contains(&extension);
+    is_marked || SCRIPT_TYPES.contains(&extension) || listing.names_its_program(&file.path)
+}
+
+fn is_text(file: &File) -> bool {
+    match extension(file) {
         Some(extension) => TEXT_TYPES.contains(&extension.as_str()),
         None => true,
     }
@@ -81,6 +152,9 @@ fn scan_text(
     let risks = find_risks(text);
     found.extend(find_split_words(text, &risks));
     found.extend(risks);
+    let in_git = GIT_FOLDER.captures_iter(text);
+    let in_git = in_git.filter_map(|found| found.name("folder").or(found.name("also")));
+    found.extend(in_git.map(|folder| (Rule::GitFolder, folder.start())));
     let mention = exfiltration::find_mention(text);
     found.extend(mention.map(|at| (Rule::SecretPath, at)));
     if is_main {

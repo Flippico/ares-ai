@@ -1,4 +1,5 @@
 import { FlpButton } from '@flippico/design-system/button';
+import { useMemo, useRef, useState } from 'react';
 
 import { isLeftOut } from '../account';
 import { whenUsed } from '../advice';
@@ -19,6 +20,9 @@ import { DetailLoading } from './RulesLoading';
 import { SeverityBadge } from './SeverityBadge';
 import { ShowMore } from './ShowMore';
 import { SkillFindings } from './SkillFindings';
+import { SkillReview } from './SkillReview';
+import { SkillStatus } from './SkillStatus';
+import type { Spot } from './SkillReview';
 
 const order = Object.keys(severities);
 const changes = { added: 'Added', changed: 'Changed', removed: 'Removed' } as const;
@@ -29,6 +33,7 @@ function stateText(skill: Skill, isBlocked: boolean, notChecked?: string) {
   const blocked = isBlocked ? ' It stays blocked until you do.' : '';
   switch (state) {
     case 'new':
+      if (skill.trusted) return 'Ares AI checked exactly this version and found it safe.';
       return `You haven’t approved this skill yet.${blocked}`;
     case 'changed':
       return `${
@@ -60,7 +65,16 @@ interface Props {
   ares: Ares;
 }
 
-function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => void }) {
+interface ActionsProps {
+  skill: Skill;
+  ares: Ares;
+  seen: () => void;
+  onReview: (spot: Spot) => void;
+}
+
+function Actions({ skill, ares, seen, onReview }: ActionsProps) {
+  const review = useRef<HTMLElementTagNameMap['flp-button']>(null);
+  const main = skill.files[0];
   const { id, checksum, state, canTurnOff, turnedOff, source } = skill;
   const name = visible(skill.name);
   // Only Claude Code can turn off a single skill.
@@ -79,6 +93,19 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
   return (
     <>
       <div className="skill-actions">
+        {main !== undefined && (
+          <FlpButton
+            ref={review}
+            aria-haspopup="dialog"
+            onClick={() => {
+              // The dialog gives focus back to what had it when it opened.
+              review.current?.focus();
+              onReview({ file: main });
+            }}
+          >
+            Review whole skill
+          </FlpButton>
+        )}
         {canApprove && (
           <Confirm
             label="Approve"
@@ -123,14 +150,15 @@ function Actions({ skill, ares, seen }: { skill: Skill; ares: Ares; seen: () => 
   );
 }
 
-function Details({ skill, ares }: { skill: Skill; ares: Ares }) {
+function Details({ skill, ares, onReview }: Omit<ActionsProps, 'seen'>) {
   const { folder, domains, source, name } = skill;
   const policy = ares.policy.value;
   const entry = policy && entryFor(policy, { kind: 'skill', name });
 
   return (
     <>
-      <SkillFindings skill={skill} />
+      <SkillStatus skill={skill} />
+      <SkillFindings skill={skill} onReview={onReview} />
       {skill.changes.length > 0 && (
         <section className="detail-section">
           <h3>Files that changed</h3>
@@ -197,10 +225,15 @@ function Details({ skill, ares }: { skill: Skill; ares: Ares }) {
 
 export function SkillDetail({ summary, list, ares }: Props) {
   const { value, error, isReplaced, load, seen } = useSkill(summary.id, list);
-  const skill = value && {
-    ...value,
-    findings: value.findings.toSorted((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)),
-  };
+  const [review, setReview] = useState<Spot>();
+  const skill = useMemo(
+    () =>
+      value && {
+        ...value,
+        findings: value.findings.toSorted((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)),
+      },
+    [value],
+  );
   const isOpenQuestion = needsLook(summary);
   const notChecked = list.licensed
     ? undefined
@@ -243,8 +276,9 @@ export function SkillDetail({ summary, list, ares }: Props) {
               ` It can still start in ${inWords(blind.map(({ name }) => name))}.`}
             {skill.turnedOff && ' It is turned off.'}
           </p>
-          <Actions skill={skill} ares={ares} seen={seen} />
-          <Details skill={skill} ares={ares} />
+          <Actions skill={skill} ares={ares} seen={seen} onReview={setReview} />
+          <Details skill={skill} ares={ares} onReview={setReview} />
+          {review && <SkillReview skill={skill} start={review} onClosed={() => setReview(undefined)} />}
         </>
       )}
     </article>

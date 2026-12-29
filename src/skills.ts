@@ -1,5 +1,5 @@
 import type { IconName } from './alertText';
-import type { Approval, Skills, SkillSeverity, SkillSource, SkillSummary } from './api';
+import type { Approval, SkillRating, Skills, SkillSeverity, SkillSource, SkillSummary } from './api';
 
 const numbers = new Intl.NumberFormat();
 export const formatNumber = (value: number) => numbers.format(value);
@@ -8,7 +8,7 @@ export const count = (value: number, one: string, many: string) =>
 
 // Characters that are invisible or change the reading direction must not alter how a text looks.
 const INVISIBLE =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u2028-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu;
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E01EF}]/gu;
 export const visible = (text: string) =>
   text.replace(INVISIBLE, (character) => {
     const code = character.codePointAt(0) ?? 0;
@@ -22,6 +22,9 @@ export const isSerious = ({ worst }: SkillSummary) => worst === 'critical' || wo
 function urgency(skill: SkillSummary) {
   if (skill.state === 'approved' || skill.turnedOff) return 0;
   if (skill.worst === 'critical') return 4;
+  // The service decides what is safe, so other findings don't ask for a look. With a high one,
+  // the skill is not approved together with those where nothing serious was found.
+  if (skill.trusted) return skill.state === 'new' && skill.worst !== 'high' ? 1 : 0;
   if (skill.worst === 'high') return 3;
   if (skill.state === 'changed') return 2;
   return skill.state === 'new' ? 1 : 0;
@@ -157,6 +160,12 @@ export const severities = {
   info: { label: 'Info', variant: 'neutral', icon: 'info' },
 } as const satisfies Record<SkillSeverity, { label: string; variant: string; icon: IconName }>;
 
+export const ratings = {
+  malicious: { label: 'Malicious', variant: 'danger', icon: 'stop' },
+  suspicious: { label: 'Suspicious', variant: 'warning', icon: 'warning' },
+  safe: { label: 'Safe', variant: 'success', icon: 'check' },
+} as const satisfies Record<SkillRating['level'], { label: string; variant: string; icon: IconName }>;
+
 export function skillIcon(skill: SkillSummary): IconName {
   if (skill.worst === 'critical') return 'stop';
   return isSerious(skill) ? 'stop-outline' : 'warning-outline';
@@ -176,6 +185,10 @@ function foundText({ worst, findingCount, state }: SkillSummary) {
   return findingCount === 1 ? `1 ${worst} finding` : `${findingCount} findings, worst ${worst}`;
 }
 
+// How many others trust exactly this version.
+export const approvedText = ({ approvedBy }: SkillSummary) =>
+  approvedBy ? `approved by ${count(approvedBy, 'user', 'users')}` : '';
+
 // "New, 1 critical finding".
 export function skillDetail(skill: SkillSummary) {
   const state = skill.turnedOff
@@ -183,5 +196,5 @@ export function skillDetail(skill: SkillSummary) {
     : skill.onlyNewFindings
       ? 'Something new found'
       : states[skill.state];
-  return [state, foundText(skill)].filter(Boolean).join(', ');
+  return [state, foundText(skill), approvedText(skill)].filter(Boolean).join(', ');
 }

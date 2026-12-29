@@ -7,7 +7,7 @@ import { isDamaged } from '../damage';
 import { cancelAll, reducedMotion, sweep } from '../motion';
 import { focusHeading, thenFocusHeading } from '../nav';
 import type { Nav } from '../nav';
-import { count, groupSkills, needsLook, worstFirst } from '../skills';
+import { count, groupSkills, needsLook, visible, worstFirst } from '../skills';
 import { entriesOf, inOrder } from '../targets';
 import type { Ares } from '../useAres';
 import { Icon } from './Icon';
@@ -140,7 +140,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
   const rule = hasMatches ? chosenRule : undefined;
   const detail =
     value && skill ? (
-      <DetailPane key={skill.id} label={skill.name}>
+      <DetailPane key={skill.id} label={visible(skill.name)}>
         <SkillDetail summary={skill} list={value} ares={ares} />
       </DetailPane>
     ) : (

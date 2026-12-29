@@ -1,4 +1,5 @@
 import type { Abilities, App, AppId, Product, Skills, SkillSummary } from './api';
+import { onlyWarns } from './stage';
 
 export type NameOf = (id: AppId) => string;
 export const namesOf =
@@ -111,7 +112,7 @@ export function problemText(app: App, problem: Problem): ProblemText {
         short: `${id === 'copilot' ? 'Copilot CLI needs' : 'Needs'} ${oldestVersion ?? 'a newer version'}${oldestVersion ? ' or newer' : ''}`,
         text:
           id === 'kimi'
-            ? `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. Until you update it, Ares AI can’t hide keys and passwords from ${name}.`
+            ? `Ares AI needs ${name} ${oldestVersion ?? ''} or newer. Until you update it, ${onlyWarns ? 'checks may not work' : `Ares AI can’t hide keys and passwords from ${name}`}.`
             : id === 'copilot'
               ? `${updateText(app)} Checks may not work until you update it.${
                   app.products.includes('vscode') ? ' For VS Code, the oldest version that works isn’t known.' : ''
@@ -205,18 +206,19 @@ export function hidingNote(all: App[] = []) {
   const sometimes = partly.filter((app) => !isShort(app));
   const short = partly.filter(isShort);
   return sentences([
-    never.length > 0 && `${listed(never)} can see the values.`,
+    never.length > 0 && (onlyWarns ? `Not checked in ${listed(never)}.` : `${listed(never)} can see the values.`),
     short.length > 0 &&
-      `In ${listed(short)}, Ares AI sees only the first 2,000 characters of each output, so secrets further down are neither hidden nor reported.`,
-    sometimes.length > 0 && `In ${listed(sometimes)} they are hidden only in a part of the output.`,
+      `In ${listed(short)}, Ares AI sees only the first 2,000 characters of each output, so you get no warning about what comes after them.`,
+    sometimes.length > 0 &&
+      `In ${listed(sometimes)} ${onlyWarns ? 'only a part of the output is checked' : 'they are hidden only in a part of the output'}.`,
   ]);
 }
 
 const promptNotes: Partial<Record<AppId, string>> = {
   opencode:
-    'opencode doesn’t show warnings, so you see them only in Ares AI. A blocked prompt is replaced there by a message that says why.',
+    `opencode doesn’t show warnings, so you see them only in Ares AI.${onlyWarns ? '' : ' A blocked prompt is replaced there by a message that says why.'}`,
   copilot:
-    'GitHub Copilot doesn’t show warnings, so you see them only in Ares AI. A stopped prompt reaches Copilot only as a note, but the chat still shows your own text.',
+    `GitHub Copilot doesn’t show warnings, so you see them only in Ares AI.${onlyWarns ? '' : ' A stopped prompt reaches Copilot only as a note, but the chat still shows your own text.'}`,
 };
 
 // Where blocking a prompt works in another way.

@@ -47,6 +47,27 @@ pub fn refusal(findings: &[Finding]) -> String {
     format!("Ares AI stopped this prompt: it contains {what}. Remove it and send again.")
 }
 
+/// About a file or an output. The app sends it to its provider with the next request.
+pub fn sent(findings: &[Finding], app: AppId) -> String {
+    let what = describe(findings);
+    let (model, provider) = (app.model(), receiver(app));
+    let advice = match findings.iter().any(|f| f.kind.is_credential()) {
+        true => format!(" {}", advice(findings)),
+        false => String::new(),
+    };
+    format!("Ares AI: {model} read sensitive data and sends it to {provider}: {what}.{advice}")
+}
+
+fn receiver(app: AppId) -> &'static str {
+    app.provider().unwrap_or("its AI provider")
+}
+
+pub fn message_sent(findings: &[Finding]) -> String {
+    let what = describe(findings);
+    let advice = advice(findings);
+    format!("Ares AI: a message to another agent contains {what}. It was sent. {advice}")
+}
+
 pub fn exposure(findings: &[Finding], app: AppId) -> String {
     let what = describe(findings);
     let advice = advice(findings);
@@ -213,6 +234,9 @@ pub fn clean(name: &str) -> String {
 
 pub fn notification_title(alert: &Alert) -> String {
     let model = alert.app.model();
+    if alert.is_question() {
+        return format!("{} waits for your answer", alert.app.name());
+    }
     match alert.action {
         Action::Blocked if alert.source.kind == SourceKind::Message => {
             "Message between agents blocked".to_owned()
@@ -227,16 +251,19 @@ pub fn notification_title(alert: &Alert) -> String {
         _ if alert.source.kind == SourceKind::Message => {
             "Check a message between agents".to_owned()
         }
-        Action::Warned => format!("Sensitive data in a {model} prompt"),
+        Action::Warned => format!("You sent sensitive data to {}", receiver(alert.app)),
         Action::Blocked => format!("{model} prompt blocked"),
         Action::Masked => format!("Sensitive data hidden from {model}"),
         Action::Exposed if alert.findings.is_empty() => {
             format!("Data for {model} was not checked")
         }
-        Action::Exposed => format!("Sensitive data was NOT hidden from {model}"),
+        Action::Exposed => format!("{model} sent sensitive data to {}", receiver(alert.app)),
         Action::Denied => "Blocked by your rules".to_owned(),
         Action::SkillBlocked => "Skill blocked".to_owned(),
+        Action::SkillWarned if danger(alert).is_some() => "Dangerous skill found".to_owned(),
         Action::SkillWarned => "A skill needs your review".to_owned(),
+        // It was named above.
+        Action::Asked => "Ares AI asks you first".to_owned(),
     }
 }
 
@@ -244,14 +271,37 @@ pub fn notification_title(alert: &Alert) -> String {
 pub fn notification_body(alert: &Alert) -> String {
     let labels = alert.findings.iter().map(|f| f.label.clone());
     let what = match alert.findings.len() {
-        0 if alert.action != Action::Exposed => denied(alert.source.kind).to_owned(),
-        0 => "Too large to check".to_owned(),
+        0 => {
+            let otherwise = || match alert.action {
+                Action::Exposed => "Too large to check",
+                _ => denied(alert.source.kind),
+            };
+            danger(alert).unwrap_or_else(otherwise).to_owned()
+        }
         _ => join_unique(labels),
     };
     if alert.project.is_empty() {
         return what;
     }
     format!("{what} in {}", alert.project)
+}
+
+/// What a serious finding means, in our words. `None` for a skill that is only new or changed.
+/// The name of the skill stays out, because it comes from outside.
+fn danger(alert: &Alert) -> Option<&'static str> {
+    Some(match alert.skill_reason.as_deref()? {
+        "known-malicious" => "A skill is known as malicious",
+        "secret-exfiltration" => "A skill sends secrets out",
+        "hidden-text" => "A skill has hidden text for the AI",
+        "ignore-rules" => "A skill tells the AI to ignore its rules",
+        "hide-from-user" => "A skill tells the AI to hide something from you",
+        "download-and-run" => "A skill downloads and runs code",
+        "runs-on-load" => "A skill runs a command while it loads",
+        "adds-hooks" => "A skill adds automatic commands",
+        "outside-folder" => "A skill uses a file outside its folder",
+        "git-folder" => "A skill uses a file that Ares AI can’t watch",
+        _ => return None,
+    })
 }
 
 fn denied(kind: SourceKind) -> &'static str {
@@ -308,7 +358,7 @@ mod tests {
     use crate::alerts::sample;
 
     fn github_token(first: char) -> String {
-        format!("ghp_{first}{}", "1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")
+        format!("ghp_{first}{}", "7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E")
     }
 
     #[test]
@@ -321,7 +371,7 @@ mod tests {
 
     #[test]
     fn does_not_suggest_rotating_personal_data() {
-        let message = warning(&scan("PESEL 44051401359"));
+        let message = warning(&scan("PESEL 90021463827"));
         assert!(message.contains("data: PESEL number. It was sent."));
         assert!(!message.contains("Rotate"));
     }
@@ -341,10 +391,25 @@ mod tests {
         assert!(message.contains("NOT hidden"));
         let mut alert = sample("a");
         alert.action = Action::Exposed;
-        assert!(notification_title(&alert).contains("NOT hidden"));
+        let title = "Claude sent sensitive data to Anthropic";
+        assert_eq!(notification_title(&alert), title);
         alert.findings.clear();
         assert!(notification_title(&alert).contains("not checked"));
         assert_eq!(notification_body(&alert), "Too large to check in shop");
+    }
+
+    #[test]
+    fn says_who_gets_the_data() {
+        let token = scan(&github_token('a'));
+        let expected = "Ares AI: Claude read sensitive data and sends it to Anthropic: \
+                        GitHub token (ghp_••••). Rotate the credential if it is real.";
+        assert_eq!(sent(&token, AppId::Claude), expected);
+        let personal = sent(&scan("PESEL 90021463827"), AppId::Opencode);
+        assert!(personal.ends_with("to its AI provider: PESEL number."));
+        let mut alert = sample("a");
+        alert.action = Action::Warned;
+        let title = "You sent sensitive data to Anthropic";
+        assert_eq!(notification_title(&alert), title);
     }
 
     #[test]
@@ -359,6 +424,20 @@ mod tests {
     }
 
     #[test]
+    fn a_question_says_which_app_waits() {
+        let mut alert = sample("a");
+        alert.action = Action::Asked;
+        alert.findings.clear();
+        alert.source.kind = SourceKind::Tool;
+        alert.source.name = "mcp__db__query".to_owned();
+        assert_eq!(
+            notification_title(&alert),
+            "Claude Code waits for your answer"
+        );
+        assert_eq!(notification_body(&alert), "A tool in shop");
+    }
+
+    #[test]
     fn a_message_about_a_skill_has_only_our_words() {
         let message = skill("deploy", "hidden-text", Level::Block);
         let expected = "Ares AI: the skill deploy has a critical finding (hidden-text) and is not \
@@ -369,6 +448,33 @@ mod tests {
         assert_eq!(notification_body(&alert), "A skill");
         alert.project = "shop".to_owned();
         assert_eq!(notification_body(&alert), "A skill in shop");
+    }
+
+    #[test]
+    fn says_why_a_skill_is_dangerous() {
+        use ares_skills::Rule;
+        let about = |reason: &str| Alert::about_skill("deploy", reason.to_owned(), AppId::Claude);
+        let alert = about("secret-exfiltration");
+        assert_eq!(notification_title(&alert), "Dangerous skill found");
+        assert_eq!(notification_body(&alert), "A skill sends secrets out");
+        // Every serious rule for skills has its own words.
+        for rule in [
+            Rule::HiddenText,
+            Rule::SecretExfiltration,
+            Rule::KnownMalicious,
+            Rule::IgnoreRules,
+            Rule::HideFromUser,
+            Rule::DownloadAndRun,
+            Rule::RunsOnLoad,
+            Rule::AddsHooks,
+            Rule::OutsideFolder,
+            Rule::GitFolder,
+        ] {
+            assert!(danger(&about(rule.slug())).is_some(), "{}", rule.slug());
+        }
+        for reason in ["new", "changed", "new-finding", "unchecked"] {
+            assert!(danger(&about(reason)).is_none(), "{reason}");
+        }
     }
 
     #[test]

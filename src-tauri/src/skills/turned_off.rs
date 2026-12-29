@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,6 +14,9 @@ use crate::policy::Places;
 const FOLDER: &str = "skills";
 const FILE: &str = "turned-off.json";
 const OFF: &str = "off";
+
+/// Only one change at a time, so that none undoes another.
+static CHANGING: Mutex<()> = Mutex::new(());
 
 /// What was in the settings before, so that turning a skill on again restores it.
 #[derive(Default, Serialize, Deserialize)]
@@ -30,6 +34,7 @@ pub fn is_off(overrides: &claude::Overrides, names: &[String]) -> bool {
 
 /// Claude Code works by name, so this affects every skill with one of these names.
 pub fn set(places: &Places, names: &[String], off: bool) -> Result<(), Error> {
+    let _guard = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut stored = load(&places.data)?;
     let current = claude::overrides(&places.claude)?;
     let had_list = current.is_some();
@@ -72,4 +77,33 @@ fn save(data: &Path, stored: &Stored) -> io::Result<()> {
     files::ensure_private_dir(data)?;
     files::ensure_private_dir(&folder)?;
     files::replace(&folder.join(FILE), &serde_json::to_vec(stored)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::thread;
+
+    use super::*;
+
+    #[test]
+    fn skills_turned_off_at_the_same_time_all_stay_off() {
+        for _ in 0..10 {
+            let dir = tempfile::tempdir().unwrap();
+            let places = Places::in_home(dir.path());
+            std::fs::create_dir_all(&places.claude).unwrap();
+            let names: Vec<String> = (0..8).map(|n| format!("skill-{n}")).collect();
+            thread::scope(|scope| {
+                for name in &names {
+                    let places = &places;
+                    scope.spawn(move || set(places, std::slice::from_ref(name), true).unwrap());
+                }
+            });
+            let overrides = claude::overrides(&places.claude).unwrap().unwrap();
+            let stored = load(&places.data).unwrap();
+            for name in &names {
+                assert!(is_off(&overrides, std::slice::from_ref(name)), "{name}");
+                assert!(stored.contains_key(name), "{name}");
+            }
+        }
+    }
 }

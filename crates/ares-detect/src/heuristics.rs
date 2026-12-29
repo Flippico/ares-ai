@@ -1,7 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-const FRAGMENTS: [&str; 19] = [
+const FRAGMENTS: [&str; 24] = [
+    "mock",
+    "fixture",
+    "dummy",
+    "fake",
+    "synthetic",
     "[ares:",
     "example",
     "changeme",
@@ -30,15 +35,32 @@ const DEFAULTS: [&str; 17] = [
 
 pub(crate) fn is_placeholder(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
-    value.starts_with(['<', '$', '{', '%', '*'])
+    value.starts_with(['<', '{'])
+        || is_variable(value)
         || lower.starts_with("your")
         || DEFAULTS.contains(&lower.as_str())
         || has_placeholder_fragment(&lower)
         || distinct(value) < 3
 }
 
+/// Such as `$TOKEN`, `$(cat key)`, `%TOKEN%`, `%(token)s` or `****`. A password can start so too.
+fn is_variable(value: &str) -> bool {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || "_{}()[].:-/\"'".contains(c);
+    // In `https://x:$TOKEN@github.com`, the name ends at the host.
+    let is_constant = |name: &str| name.chars().all(|c| c.is_ascii_uppercase() || c == '_');
+    let shell = value.strip_prefix('$');
+    let host = shell.and_then(|name| name.split_once('@'));
+    let windows = value.strip_prefix('%');
+    host.is_some_and(|(name, _)| is_constant(name))
+        || shell.is_some_and(|name| name.starts_with(['{', '(']) || name.chars().all(is_name))
+        || windows.is_some_and(|name| name.starts_with(['{', '(']) || name.ends_with('%'))
+        || value.starts_with("**")
+}
+
 pub(crate) fn is_fake_token(value: &str) -> bool {
-    has_placeholder_fragment(&value.to_ascii_lowercase()) || distinct(value) < 8
+    let lower = value.to_ascii_lowercase();
+    // No real token has this word in it: `ghp_PersonalAccessToken0123`.
+    has_placeholder_fragment(&lower) || lower.contains("token") || distinct(value) < 8
 }
 
 fn has_placeholder_fragment(lower: &str) -> bool {

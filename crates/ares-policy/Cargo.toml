@@ -1,12 +1,15 @@
 [package]
 name = "ares-policy"
-description = "Decides which tools and skills Claude Code may use"
+description = "Decides which tools and skills the AI coding tools may use"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+icu_normalizer.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

@@ -16,7 +16,7 @@ pub fn build(exe: &str, app: AppId) -> String {
     format!("{GUARD}{exe}{OR}{exe}{}", argument(app))
 }
 
-/// Settings from before the other apps have no name in the command.
+/// Settings from when Ares AI only supported Claude Code have no name in the command.
 fn argument(app: AppId) -> String {
     match app {
         AppId::Claude => HOOK_ARG.to_owned(),

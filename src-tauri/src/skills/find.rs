@@ -504,7 +504,10 @@ fn names_from(file: &Path, folder: &str) -> Vec<String> {
 
 fn head(file: &Path) -> String {
     let mut head = Vec::new();
-    if let Ok(file) = fs::File::open(file) {
+    // Opening a pipe would wait forever.
+    if file.is_file()
+        && let Ok(file) = fs::File::open(file)
+    {
         let _ = file.take(HEAD_LEN).read_to_end(&mut head);
     }
     String::from_utf8_lossy(&head).into_owned()
@@ -526,4 +529,27 @@ pub fn json(path: &Path) -> Value {
     let bytes = files::read_if_exists(path).ok().flatten();
     let value = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok());
     value.unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use super::*;
+
+    /// A project can hold a link to a pipe, and reading that would never end.
+    #[test]
+    fn does_not_wait_for_a_pipe() {
+        let dir = tempfile::tempdir().unwrap();
+        let pipe = dir.path().join("pipe.md");
+        let made = Command::new("/usr/bin/mkfifo").arg(&pipe).status().unwrap();
+        assert!(made.success());
+        let (answer, answered) = mpsc::channel();
+        thread::spawn(move || answer.send(head(&pipe)));
+        let head = answered.recv_timeout(Duration::from_secs(10));
+        assert_eq!(head.as_deref(), Ok(""));
+    }
 }

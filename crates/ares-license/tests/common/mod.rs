@@ -10,7 +10,7 @@ use time::format_description::well_known::Rfc3339;
 
 pub const MAC: &str = "00000000-0000-0000-0000-000000000003";
 
-/// The example in the README of the service, byte by byte.
+/// An example license, byte by byte as the service signs it. The test key is `[7; 32]`.
 pub const PAYLOAD: &str = r#"{"type":"ares-ai/license/v1","licenseId":"00000000-0000-0000-0000-000000000001","licenseKey":"ARES-23456-789AC-DEFGH-JKMNP","accountId":"00000000-0000-0000-0000-000000000002","deviceId":"00000000-0000-0000-0000-000000000003","state":"active","plan":"Testing","features":["prompt_check"],"deviceLimit":3,"startsAt":"2026-12-01T00:00:00Z","endsAt":null,"version":4,"issuedAt":"2026-12-25T10:00:00Z","checkAgainBefore":"2027-01-24T10:00:00Z"}"#;
 pub const SIGNATURE: &str =
     "RpYPKIsbUQMTMKNG+W/RV0JQ4kjMTxmoNa75IC8FD+jKSS2rMJI9s/xabtlpUawKvVsl7RuBJUKuh5uzup1FDw==";

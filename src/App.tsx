@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { gateOf, leftOutOf } from './account';
 import { activityOf } from './activity';
-import { onShowActivity } from './api';
+import { onShowActivity, onShowTraffic } from './api';
 import { AccountGate } from './components/AccountGate';
 import { AppsPage } from './components/AppsPage';
 import { ActivityPage } from './components/ActivityPage';
@@ -16,6 +16,7 @@ import { PagePane } from './components/Pane';
 import { LicenseKey } from './components/LicenseKey';
 import { Paywall } from './components/Paywall';
 import { RulesPage } from './components/RulesPage';
+import { SessionsPage } from './components/SessionsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
@@ -38,7 +39,7 @@ export function App() {
   const first = useFirstStart(ares);
   const main = useRef<HTMLElement>(null);
   const wasInside = useRef(false);
-  const { place, previous, home } = nav;
+  const { place, previous, home, go } = nav;
   // A new number starts the list anew, without a filter and with its first item.
   const [timesShown, setTimesShown] = useState(0);
   useEffect(() => {
@@ -48,6 +49,10 @@ export function App() {
     }).catch(() => () => {});
     return () => void listening.then((stop) => stop());
   }, [home]);
+  useEffect(() => {
+    const listening = onShowTraffic(() => go('sessions')).catch(() => () => {});
+    return () => void listening.then((stop) => stop());
+  }, [go]);
 
   const { blocks } = ares;
   const status = ares.status.value;
@@ -157,6 +162,8 @@ export function App() {
         ) : (
           <ActivityPage key={timesShown} {...list} needs={needs} history={history} isLoading={isLoading} />
         );
+      case 'sessions':
+        return <SessionsPage {...list} />;
       case 'apps':
         return <AppsPage {...list} />;
       case 'skills':

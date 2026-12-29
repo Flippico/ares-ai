@@ -222,3 +222,26 @@ fn one_call_makes_one_alert() {
     assert!(large.is_none());
     assert_eq!(logged(dir.path()).len(), 2);
 }
+
+#[test]
+fn keeps_nothing_of_what_is_typed_into_a_terminal() {
+    let dir = tempdir().unwrap();
+    choose(dir.path(), TargetKind::Command, "curl", Choice::Block);
+    let typed = |text: &str| json!({ "sessionId": "x", "input": text, "delay": 1 });
+    for text in ["Tr0ub4dor-horse{enter}", "Hunter-pass77"] {
+        let fields = json!({ "tool_name": "write_bash", "tool_input": typed(text) });
+        assert_eq!(
+            evaluate(&event("PreToolUse", fields.clone()), dir.path()),
+            None
+        );
+        let mut fields = fields;
+        fields["tool_result"] = json!({ "text_result_for_llm": format!("PESEL {PESEL}") });
+        evaluate(&event("PostToolUse", fields), dir.path());
+        assert_nothing_stored(dir.path(), "Tr0ub4dor-horse");
+        assert_nothing_stored(dir.path(), "Hunter-pass77");
+    }
+    assert_eq!(logged(dir.path())[0].source.name, "Terminal input");
+    // The rules still see it before it runs.
+    let output = answer(&before("write_bash", typed("curl a.dev")), dir.path());
+    assert_eq!(output["permissionDecision"], "deny");
+}

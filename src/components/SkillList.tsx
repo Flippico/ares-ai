@@ -8,6 +8,7 @@ import {
   count,
   formatNumber,
   isOnlyNew,
+  ratings,
   skillDetail,
   skillIcon,
   visible,
@@ -97,6 +98,13 @@ export function SkillList(props: Props) {
       icon={icon}
       title={<bdi>{visible(skill.name)}</bdi>}
       detail={skillDetail(skill)}
+      end={
+        skill.rating && (
+          <span className="row-choice" data-rating={skill.rating.level}>
+            {ratings[skill.rating.level].label}
+          </span>
+        )
+      }
     />
   );
   const heading = (title: string, amount: number) => (

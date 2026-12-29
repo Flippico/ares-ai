@@ -1,4 +1,5 @@
 import type { Abilities, AppId } from './api';
+import { onlyWarns } from './stage';
 
 interface AbilityText {
   id: keyof Abilities;
@@ -10,15 +11,18 @@ interface AbilityText {
   partly?: Partial<Record<AppId, string>>;
 }
 
-export const abilities: AbilityText[] = [
+const all: AbilityText[] = [
   {
     id: 'checkPrompts',
     title: 'Checks your prompts',
     no: (name) => `Ares AI can’t check what you write in ${name}.`,
     partly: {
-      opencode: 'A blocked prompt is replaced with a note. Warnings show only in Ares AI.',
-      copilot:
-        'A stopped prompt reaches Copilot only as a note. The chat still shows your own text. Warnings show only in Ares AI.',
+      opencode: onlyWarns
+        ? 'Warnings show only in Ares AI.'
+        : 'A blocked prompt is replaced with a note. Warnings show only in Ares AI.',
+      copilot: onlyWarns
+        ? 'Warnings show only in Ares AI.'
+        : 'A stopped prompt reaches Copilot only as a note. The chat still shows your own text. Warnings show only in Ares AI.',
     },
   },
   {
@@ -39,18 +43,27 @@ export const abilities: AbilityText[] = [
   },
   {
     id: 'hideOutput',
-    title: 'Hides keys and passwords in files and command output',
-    no: (name) => `${name} can see the values.`,
+    title: onlyWarns
+      ? 'Warns about sensitive data in files and command output'
+      : 'Hides keys and passwords in files and command output',
+    no: (name) => (onlyWarns ? `Ares AI can’t check what ${name} reads.` : `${name} can see the values.`),
+    yes: onlyWarns ? { gemini: 'Not when a tool crashes.' } : undefined,
     partly: {
-      codex: 'Not in web search results, and not while a command is still running.',
-      kimi: 'Only in the first 2,000 characters. Kimi Code can see values after that.',
+      codex: `Not in web search results, and not while a command is still running.${
+        onlyWarns ? ' Of failed calls, only commands are checked.' : ''
+      }`,
+      kimi: onlyWarns
+        ? 'Only in the first 2,000 characters. What comes after that isn’t checked.'
+        : 'Only in the first 2,000 characters. Kimi Code can see values after that.',
       opencode: 'Not in the output of background commands.',
       copilot: 'Only in text, and not when a call runs out of time.',
     },
   },
   {
     id: 'hideFailedOutput',
-    title: 'Hides them when a command fails',
+    title: onlyWarns
+      ? 'Warns about sensitive data when a command fails'
+      : 'Hides keys and passwords when a command fails',
     no: (name) => `${name} can see the values in the output of failed commands.`,
     partly: {
       codex: 'Only for commands. Other failed tools aren’t checked.',
@@ -87,6 +100,9 @@ export const abilities: AbilityText[] = [
     },
   },
 ];
+
+// A warning about a failed command works like any other, so it has no line of its own.
+export const abilities = all.filter(({ id }) => !(onlyWarns && id === 'hideFailedOutput'));
 
 // Where an app isn't covered at all, by the codes in its limits.
 export const uncovered: Record<string, string> = {

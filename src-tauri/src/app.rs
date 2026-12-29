@@ -1,8 +1,10 @@
-use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent};
+use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Window, WindowEvent};
 
 use crate::account::Accounts;
+use crate::conversations::Cache;
 use crate::policy::Places;
 use crate::skills::{self, Library};
+use crate::traffic::Traffic;
 use crate::{account, commands, menu_bar, paths, sessions, watcher};
 
 const MAIN_WINDOW: &str = "main";
@@ -16,6 +18,9 @@ pub fn run() {
         .plugin(account::startup::plugin())
         .manage(Library::default())
         .manage(Accounts::default())
+        .manage(Cache::default())
+        .manage(Traffic::default())
+        .manage(menu_bar::Meter::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::set_protection,
@@ -33,11 +38,18 @@ pub fn run() {
             commands::open_skills,
             commands::scan_skills,
             commands::get_skill,
+            commands::read_skill_file,
             commands::approve_skills,
             commands::set_skill_mode,
             commands::set_skill_checks,
+            commands::set_share_approvals,
             commands::turn_off_skill,
+            commands::get_traffic,
+            commands::list_sessions,
+            commands::list_sent,
+            commands::read_sent,
             commands::list_alerts,
+            commands::reveal_values,
             commands::clear_alerts,
             commands::mark_alerts_done,
             commands::token_pages,
@@ -72,12 +84,13 @@ pub fn run() {
                 }
                 watcher::spawn(app.handle().clone(), dir)?;
             }
-            if !account::startup::was_started_at_login() {
-                show_main_window(app.handle());
+            match account::startup::was_started_at_login() {
+                true => show_in_dock(app.handle(), false),
+                false => show_main_window(app.handle()),
             }
             Ok(())
         })
-        .on_window_event(hide_instead_of_closing)
+        .on_window_event(on_window_event)
         .build(tauri::generate_context!())
         .expect("Ares AI could not start")
         .run(|app, event| {
@@ -89,15 +102,47 @@ pub fn run() {
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        show_in_dock(app, true);
+        fill_screen(&window.as_ref().window());
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
 }
 
-fn hide_instead_of_closing(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        api.prevent_close();
-        let _ = window.hide();
+/// Without its window, Ares AI is only in the menu bar.
+fn show_in_dock(app: &AppHandle, is_shown: bool) {
+    let policy = match is_shown {
+        true => ActivationPolicy::Regular,
+        false => ActivationPolicy::Accessory,
+    };
+    let _ = app.set_activation_policy(policy);
+}
+
+/// The window always has the size of the screen, without the menu bar and the Dock.
+fn fill_screen(window: &Window) {
+    let Ok(Some(monitor)) = window.current_monitor() else {
+        return;
+    };
+    let area = monitor.work_area();
+    if window.outer_size().ok() != Some(area.size) {
+        let _ = window.set_size(area.size);
+    }
+    if window.outer_position().ok() != Some(area.position) {
+        let _ = window.set_position(area.position);
+    }
+}
+
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    match event {
+        // Hides instead of closing, because the menu bar opens it again.
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = window.hide();
+            show_in_dock(window.app_handle(), false);
+        }
+        // The user may have connected another screen, or moved the Dock.
+        WindowEvent::Focused(true) | WindowEvent::ScaleFactorChanged { .. } => fill_screen(window),
+        _ => {}
     }
 }

@@ -34,6 +34,10 @@ fn ignores_placeholders() {
     assert_clean("API_KEY=your_api_key_1A");
     assert_clean("api_key: <YOUR-KEY-1a>");
     assert_clean("secret=${VAULT_SECRET_1a}");
+    assert_clean("password=$DB_PASSWORD1");
+    assert_clean("git clone https://x-access-token:$GH_TOKEN@github.com/a/b");
+    assert_clean("password=%DB_PASSWORD1%");
+    assert_clean("password = \"%(db_password1)s\"");
     assert_clean("token: process.env.GITHUB_TOKEN1");
     assert_clean("token = os.environ[\"GH_TOKEN\"]");
     assert_clean("password: op://Private/Database1/password");
@@ -81,4 +85,39 @@ fn ignores_prose_about_secrets() {
     assert_clean("the token is HS256-signed");
     assert_clean("the secret is k8s-managed");
     assert_clean("send the token to jane.doe2@company.com");
+}
+
+#[test]
+fn ignores_references_in_code() {
+    assert_clean("fn sign_out(&self, token: &DeviceToken) -> Result<()> {");
+    assert_clean("fn renew(token: &DeviceToken, now: u64)");
+    assert_clean("let token = &self.deviceToken;");
+    assert_clean("secret: &crate::vault::SecretValue,");
+    assert_clean("https://example.dev/?token=&userName");
+    assert_clean("fn next(&mut self) -> Option<Token::StringLiteral>");
+    assert_clean("Err(Token::UnexpectedEnd)?;");
+}
+
+#[test]
+fn ignores_names_in_code() {
+    assert_clean("password: \"E2E_USER_PASSWORD\"");
+    assert_clean("secret_access_key = R2_SECRET_ACCESS_KEY");
+    assert_clean("const x = process(secret: secret_base32)");
+    assert_clean("token = \"env(S3_ACCESS_KEY)\"");
+    assert_clean("const token = payload?.access_token;");
+    assert_clean("aria={shown ? auth.hidePassword : auth.showPassword}");
+    assert_clean("signing_key: &p256::ecdsa::SigningKey,");
+    assert_clean("let token = url.split(\"token=\").nth(1).unwrap(); let a = \"\";");
+    assert_clean("const bypass = 'aB3dE5fG7hJ9'");
+}
+
+#[test]
+fn ignores_values_that_open_nothing() {
+    assert_clean("\"continuationToken\": \"W3sidG9rZW4iOiIrUklEOn4x\"");
+    assert_clean("nextPageToken=CiAKGjBpNDd2Nmp2Zml2cXRwYjBpOXA");
+    assert_clean("name=authenticity_token value=mQ2pvL7rT4nB8sYdxK9w");
+    assert_clean("{\"token\": \"eyJhbGciOiJSUzI1NiIs...\"}");
+    assert_clean("postgres://stock:stock@localhost:5432/stock");
+    assert_clean("${API_TOKEN:-local-mail-token-0123456789abcd}");
+    assert_clean("/login?token=dummy-token-1&page=9");
 }

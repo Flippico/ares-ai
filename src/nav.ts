@@ -2,10 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExterna
 
 import type { GroupId } from './targets';
 
-export type Page = 'activity' | 'apps' | GroupId | 'check' | 'settings';
+export type Page = 'activity' | 'sessions' | 'apps' | GroupId | 'check' | 'settings';
 
 export const pageTitles: Record<Page, string> = {
   activity: 'Activity',
+  sessions: 'Live traffic',
   apps: 'AI tools',
   skills: 'Skills',
   commands: 'Commands',

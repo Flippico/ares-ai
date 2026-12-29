@@ -5,7 +5,7 @@ use std::{io, thread};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::alerts::Alert;
+use crate::alerts::{self, Action, Alert};
 use crate::tail::Tail;
 use crate::{menu_bar, notice, paths};
 
@@ -40,6 +40,10 @@ fn new_alerts(tail: &mut Tail) -> Vec<Alert> {
 fn announce(app: &AppHandle, alert: &Alert) {
     let _ = app.emit("alert", alert);
     menu_bar::refresh();
+    let is_stopped = matches!(alert.action, Action::Blocked | Action::Denied);
+    if !is_stopped && alerts::is_quiet(&alert.findings) {
+        return;
+    }
     let notification = app.notification().builder();
     let shown = notification
         .title(notice::notification_title(alert))

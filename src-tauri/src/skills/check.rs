@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::problem::{Problem, UNCHECKED, problem};
 use super::resolve::{Resolved, resolve};
-use super::{Ratings, approvals, findings_of, record};
+use super::{approvals, findings_of, is_trusted, ratings, record};
 use crate::apps::AppId;
 use crate::config::{self, Config};
 use crate::policy::Places;
@@ -45,6 +45,7 @@ pub fn check(places: &Places, start: &Start) -> Option<Verdict> {
     if !config.skill_checks {
         return None;
     }
+    let mut is_safe = false;
     let Problem {
         reason,
         is_critical,
@@ -57,7 +58,9 @@ pub fn check(places: &Places, start: &Start) -> Option<Verdict> {
         Resolved::One(skill) => {
             let known = record::load(&places.data, &skill.id);
             let record = record::read(&skill, &known);
-            let findings = findings_of(&record, &Ratings::new());
+            let ratings = ratings::load(&places.data);
+            let findings = findings_of(&record, &ratings);
+            is_safe = is_trusted(&record, &ratings);
             let approvals = approvals::load(&places.data).unwrap_or_default();
             problem(approvals.get(&skill.id), &record, &findings)?
         }
@@ -66,6 +69,7 @@ pub fn check(places: &Places, start: &Start) -> Option<Verdict> {
         _ if is_critical => Level::Block,
         _ if !is_damaged && is_quiet(&config, places) => return None,
         _ if config.skill_block => Level::Block,
+        _ if is_safe => return None,
         UNCHECKED => Level::Warn,
         _ if start.is_typed => Level::Warn,
         _ => Level::Ask,

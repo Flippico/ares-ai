@@ -1,12 +1,13 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use ares_detect::Finding;
-use serde::de::value::MapAccessDeserializer;
-use serde::de::{IgnoredAny, MapAccess, Visitor};
+use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
+use super::lenient;
 use crate::alerts::{Action, Alert, Source, SourceKind};
 use crate::apps::AppId;
 use crate::events;
@@ -20,7 +21,7 @@ const PATCH_LINES: [&str; 4] = [
 ];
 /// The tools of other apps that do the same as one of Claude Code. With one name for all, a rule
 /// covers all.
-const GEMINI_TOOLS: [(&str, &str); 9] = [
+const GEMINI_TOOLS: [(&str, &str); 10] = [
     ("run_shell_command", "Bash"),
     ("read_file", "Read"),
     ("write_file", "Write"),
@@ -30,8 +31,9 @@ const GEMINI_TOOLS: [(&str, &str); 9] = [
     ("glob", "Glob"),
     ("list_directory", "LS"),
     ("activate_skill", "Skill"),
+    ("web_fetch", "WebFetch"),
 ];
-const OPENCODE_TOOLS: [(&str, &str); 8] = [
+const OPENCODE_TOOLS: [(&str, &str); 9] = [
     ("shell", "Bash"),
     ("read", "Read"),
     ("write", "Write"),
@@ -40,6 +42,7 @@ const OPENCODE_TOOLS: [(&str, &str); 8] = [
     ("grep", "Grep"),
     ("glob", "Glob"),
     ("skill", "Skill"),
+    ("subagent", "Agent"),
 ];
 /// Copilot already uses some names of Claude Code itself.
 const COPILOT_TOOLS: [(&str, &str); 13] = [
@@ -57,6 +60,8 @@ const COPILOT_TOOLS: [(&str, &str); 13] = [
     ("skill", "Skill"),
     ("task", "Agent"),
 ];
+/// What an alert calls the text that is typed into a running terminal.
+const TYPED: &str = "Terminal input";
 const HIDDEN: &str = "••••";
 const MAX_PROGRAM_LEN: usize = 64;
 
@@ -66,34 +71,49 @@ const MAX_PROGRAM_LEN: usize = 64;
 pub struct Call {
     #[serde(skip)]
     pub app: AppId,
+    #[serde(deserialize_with = "read_event")]
     pub hook_event_name: String,
+    #[serde(deserialize_with = "lenient::text")]
     pub session_id: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     agent_id: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     agent_type: Option<String>,
     /// Set by our plugin for opencode.
+    #[serde(deserialize_with = "lenient::flag")]
     pub from_agent: bool,
+    #[serde(deserialize_with = "lenient::text")]
     cwd: Option<String>,
     timestamp: Option<IgnoredAny>,
     transcript_path: Option<IgnoredAny>,
+    #[serde(deserialize_with = "lenient::text")]
     tool_name: Option<String>,
     #[serde(deserialize_with = "read_input")]
     tool_input: Option<Input>,
+    #[serde(deserialize_with = "lenient::value")]
     mcp_server: Option<Value>,
+    #[serde(deserialize_with = "lenient::value")]
     mcp_context: Option<Value>,
+    #[serde(deserialize_with = "lenient::text")]
     expansion_type: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     command_name: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     command_source: Option<String>,
     /// For a prompt, Copilot has its own names and does not say which event it is.
-    #[serde(rename = "sessionId")]
+    #[serde(rename = "sessionId", deserialize_with = "lenient::text")]
     copilot_session: Option<String>,
-    #[serde(rename = "agentId")]
+    #[serde(rename = "agentId", deserialize_with = "lenient::text")]
     copilot_agent: Option<String>,
     #[serde(rename = "transformedPrompt")]
     copilot_prompt: Option<IgnoredAny>,
+    /// The command is text that is typed into a running terminal. It can be a password, so only
+    /// the rules look at it, and nothing of it is kept.
+    #[serde(skip)]
+    pub is_typed_input: bool,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Default)]
 struct Input {
     file_path: Option<Value>,
     notebook_path: Option<Value>,
@@ -105,14 +125,38 @@ struct Input {
     dir_path: Option<Value>,
     include: Option<Value>,
     name: Option<Value>,
-    #[serde(rename = "patchText")]
     patch: Option<Value>,
     id: Option<Value>,
     /// The last three are names of Copilot.
     paths: Option<Value>,
     input: Option<Value>,
-    #[serde(rename = "patch")]
     copilot_patch: Option<Value>,
+}
+
+impl From<BTreeMap<String, Value>> for Input {
+    fn from(mut fields: BTreeMap<String, Value>) -> Self {
+        let mut field = |name: &str| fields.remove(name).filter(|value| !value.is_null());
+        Self {
+            file_path: field("file_path"),
+            notebook_path: field("notebook_path"),
+            command: field("command"),
+            path: field("path"),
+            pattern: field("pattern"),
+            skill: field("skill"),
+            dir_path: field("dir_path"),
+            include: field("include"),
+            name: field("name"),
+            patch: field("patchText"),
+            id: field("id"),
+            paths: field("paths"),
+            input: field("input"),
+            copilot_patch: field("patch"),
+        }
+    }
+}
+
+fn read_event<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(lenient::text(deserializer)?.unwrap_or_default())
 }
 
 /// Copilot sends a patch as a plain text.
@@ -123,11 +167,11 @@ fn read_input<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Input
         type Value = Option<Input>;
 
         fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("an object or a text")
+            f.write_str("anything")
         }
 
         fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-            Input::deserialize(MapAccessDeserializer::new(map)).map(Some)
+            Ok(Some(Input::from(lenient::fields(map)?)))
         }
 
         fn visit_str<E>(self, text: &str) -> Result<Self::Value, E> {
@@ -135,6 +179,27 @@ fn read_input<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Input
                 patch: Some(Value::from(text)),
                 ..Input::default()
             }))
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            while seq.next_element::<IgnoredAny>()?.is_some() {}
+            Ok(None)
+        }
+
+        fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+            Ok(None)
         }
 
         fn visit_unit<E>(self) -> Result<Self::Value, E> {
@@ -210,6 +275,7 @@ impl Call {
         }
         if let Some(input) = self.tool_input.as_mut().filter(|_| tool == "write_bash") {
             input.command = input.input.take();
+            self.is_typed_input = true;
         }
         let known = COPILOT_TOOLS.iter().find(|(name, _)| *name == tool);
         self.tool_name = Some(known.map_or(tool, |(_, name)| (*name).to_owned()));
@@ -255,6 +321,12 @@ impl Call {
             };
         }
         let tool = self.tool();
+        if self.is_typed_input {
+            return Source {
+                kind: SourceKind::Command,
+                name: TYPED.to_owned(),
+            };
+        }
         let (kind, name) = match tool {
             "Bash" | "PowerShell" | "Monitor" => (SourceKind::Command, self.program()),
             "Read" | "ReadMediaFile" | "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
@@ -477,7 +549,8 @@ fn from_folder(cwd: &Path, paths: &[&str]) -> Vec<PathBuf> {
     found
 }
 
-/// Finds the program name, and gives up rather than return anything that could be an argument.
+/// Finds the program name after any `cd`, and gives up rather than return anything that could
+/// be an argument.
 fn program(command: &str) -> Option<&str> {
     let mut rest = command.trim_start_matches(is_gap);
     loop {
@@ -489,9 +562,32 @@ fn program(command: &str) -> Option<&str> {
         let word = &rest[..word_len(rest)];
         if !is_assignment(word) {
             let name = word.rsplit('/').next()?;
+            if let Some(next) = after_cd(name, &rest[word.len()..]) {
+                rest = next;
+                continue;
+            }
             return is_program(name).then_some(name);
         }
         rest = rest[word.len()..].trim_start_matches(is_gap);
+    }
+}
+
+/// What runs after `cd folder &&`. `None` when that isn't clear, or nothing does.
+fn after_cd<'c>(name: &str, arguments: &'c str) -> Option<&'c str> {
+    if name != "cd" {
+        return None;
+    }
+    let mut rest = arguments;
+    loop {
+        rest = rest.trim_start_matches([' ', '\t']);
+        if rest.starts_with(is_gap) {
+            let next = rest.trim_start_matches(is_gap);
+            return (!next.is_empty()).then_some(next);
+        }
+        match word_len(rest) {
+            0 => return None,
+            len => rest = &rest[len..],
+        }
     }
 }
 
@@ -573,6 +669,13 @@ mod tests {
             ("(cd x)", None),
             ("# only a comment", None),
             ("", None),
+            ("cd /a && npm test", Some("npm")),
+            ("cd '/a && b' && cat x", Some("cat")),
+            ("cd /a\ncd b; X=1 git log", Some("git")),
+            ("cd /a", Some("cd")),
+            ("cd /a;", Some("cd")),
+            ("cd $(pwd) && ls", Some("cd")),
+            ("cd /a && $X", None),
         ] {
             assert_eq!(program(command), expected, "{command}");
         }
@@ -673,7 +776,7 @@ mod tests {
 
     #[test]
     fn hides_secrets_in_a_path() {
-        let token = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+        let token = format!("ghp_{}", "v7Kq2Zp9Xw4Lm8Rt3Bn6Yc1Hs5Dj0Gf7Ua2E");
         let (_, name) = source("Read", json!({ "file_path": format!("/tmp/{token}/x") }));
         assert_eq!(name, "/tmp/••••/x");
     }

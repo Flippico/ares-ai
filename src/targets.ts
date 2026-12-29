@@ -1,6 +1,6 @@
 import type { Alert, Choice, Policy, Rule, Seen, Target } from './api';
 import { readable, splitTool } from './describe';
-import { count } from './skills';
+import { count, visible } from './skills';
 
 export type GroupId = 'skills' | 'commands' | 'files' | 'services' | 'tools';
 
@@ -119,7 +119,11 @@ export function entriesOf({ rules, seen }: Policy, extra: Target[] = []): Entry[
       ? undefined
       : above.map((each) => ruleOf.get(keyOf(each))).find((rule) => rule !== undefined);
     const service = above.find(({ kind }) => kind === 'server');
-    const { group, label, isCode = false, detail = '' } = targetText(target, services);
+    // The names come from outside. `target` keeps them as they are, for the rules.
+    const text = targetText(target, services);
+    const { group, isCode = false } = text;
+    const label = visible(text.label);
+    const detail = visible(text.detail ?? '');
     return {
       key,
       target,
@@ -132,7 +136,7 @@ export function entriesOf({ rules, seen }: Policy, extra: Target[] = []): Entry[
       hasRule: own !== undefined,
       follows:
         inherited && inherited.choice !== 'allow'
-          ? targetText(inherited.target, services).label
+          ? visible(targetText(inherited.target, services).label)
           : undefined,
       builtIn: own?.builtIn ?? false,
       seen: seenOf.get(key),

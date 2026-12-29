@@ -24,6 +24,8 @@ pub enum Rule {
     RunsOnLoad,
     AddsHooks,
     OutsideFolder,
+    /// Names a file in `.git`, which the checksum does not cover.
+    GitFolder,
     BroadTools,
     OddLink,
     EncodedBlock,
@@ -31,6 +33,8 @@ pub enum Rule {
     KnownSuspicious,
     SecretPath,
     OutsideLink,
+    /// A link out of the folder to something that doesn't exist.
+    BrokenLink,
     InvisibleCharacters,
     KnownSafe,
 }
@@ -57,6 +61,7 @@ impl Rule {
             Self::RunsOnLoad => ("runs-on-load", Severity::High),
             Self::AddsHooks => ("adds-hooks", Severity::High),
             Self::OutsideFolder => ("outside-folder", Severity::High),
+            Self::GitFolder => ("git-folder", Severity::High),
             Self::BroadTools => ("broad-tools", Severity::Medium),
             Self::OddLink => ("odd-link", Severity::Medium),
             Self::EncodedBlock => ("encoded-block", Severity::Medium),
@@ -64,6 +69,7 @@ impl Rule {
             Self::KnownSuspicious => ("known-suspicious", Severity::Medium),
             Self::SecretPath => ("secret-path", Severity::Info),
             Self::OutsideLink => ("outside-link", Severity::Info),
+            Self::BrokenLink => ("broken-link", Severity::Info),
             Self::InvisibleCharacters => ("invisible-characters", Severity::Info),
             Self::KnownSafe => ("known-safe", Severity::Info),
         }

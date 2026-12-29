@@ -5,7 +5,9 @@ import type { NameOf } from './apps';
 import { isUnchecked, readable, splitTool } from './describe';
 import { skillReasonText } from './rules';
 import { toolUse } from './targets';
+import { visible } from './skills';
 import type { Entry } from './targets';
+import { onlyWarns } from './stage';
 
 const sites = new Map([
   ['aws-access-key', 'AWS'],
@@ -22,21 +24,31 @@ const sites = new Map([
   ['onepassword-token', '1Password'],
 ]);
 
-const NEW_CONVERSATION =
-  'If it’s real, start a new conversation, so that it isn’t sent again.';
-
-// What to do about a value that the AI has seen.
-export function stepsFor(findings: Finding[]) {
+// What to do about a value that the AI has seen. With `app`, the user has said that it is real.
+export function stepsFor(findings: Finding[], app?: string) {
   const steps = new Set<string>();
+  const add = (real: string, unsure: string) => steps.add(app === undefined ? unsure : real);
   for (const finding of findings) {
     const site = sites.get(finding.kind);
     const word = nounOf(finding).endsWith('token') ? 'token' : 'key';
-    if (!isCredential(finding)) steps.add(NEW_CONVERSATION);
-    else if (finding.kind === 'slack-webhook') {
-      steps.add('If it’s a real webhook, create a new one on Slack and delete this one.');
+    if (!isCredential(finding)) {
+      add(
+        `Start a new conversation in ${app}. The old one is sent to the AI again with each message.`,
+        'If it’s real, start a new conversation, so that it isn’t sent again.',
+      );
+    } else if (finding.kind === 'slack-webhook') {
+      add(
+        'Create a new webhook on Slack and delete this one.',
+        'If it’s a real webhook, create a new one on Slack and delete this one.',
+      );
     } else if (site) {
-      steps.add(`If it’s a real ${word}, create a new one on ${site} and delete this one.`);
-    } else steps.add('If it’s real, replace it where it is used.');
+      add(
+        `Create a new ${word} on ${site} and delete this one.`,
+        `If it’s a real ${word}, create a new one on ${site} and delete this one.`,
+      );
+    } else {
+      add(`Replace ${nounOf(finding).replace(/^an? /, 'the ')} where it is used.`, 'If it’s real, replace it where it is used.');
+    }
   }
   return [...steps];
 }
@@ -50,6 +62,15 @@ export function tokenLinks(findings: Finding[], pages: string[]) {
   }
   return [...links].map(([site, kind]) => ({ site, kind }));
 }
+
+// Kimi Code and opencode can use another one.
+const providers: Partial<Record<AppId, string>> = {
+  claude: 'Anthropic',
+  codex: 'OpenAI',
+  gemini: 'Google',
+  copilot: 'GitHub',
+};
+export const providerOf = (app: AppId) => providers[app] ?? 'its AI provider';
 
 // The others can only say it in Ares AI.
 const showsWarnings = (app: AppId) => app !== 'opencode' && app !== 'copilot';
@@ -67,14 +88,17 @@ export function explain(alert: Alert, nameOf: NameOf) {
           ? 'in the result of an action'
           : 'in your prompt';
   if (isUnchecked(alert)) {
-    return `It was too large or not readable, so nothing in it was hidden from ${app}.`;
+    return `It was too large or not readable, so Ares AI doesn’t know what ${app} got.`;
   }
   switch (action) {
     case 'exposed': {
       const text = isOne
-        ? `It was ${place} and was not hidden. It is now part of your conversation with ${app}.`
-        : `They were ${place} and were not hidden. They are now part of your conversation with ${app}.`;
-      return done ? `${text} You marked this as done.` : text;
+        ? `It was ${place}. ${app} has read it and sends it to ${providerOf(alert.app)}.`
+        : `They were ${place}. ${app} has read them and sends them to ${providerOf(alert.app)}.`;
+      const reason = onlyWarns || findings.some(isCredential)
+        ? ''
+        : ' Ares AI only reports personal data. It doesn’t hide it.';
+      return `${text}${reason}${done ? ' You marked this as done.' : ''}`;
     }
     case 'masked':
       return isOne
@@ -85,7 +109,7 @@ export function explain(alert: Alert, nameOf: NameOf) {
         alert.app === 'copilot' ? 'Copilot got a note instead of it' : 'it was not sent to the AI'
       }.`;
     case 'warned':
-      return `The prompt contained ${whatWasFound(findings)}. It was sent to the AI. ${
+      return `The prompt contained ${whatWasFound(findings)}. It was sent to ${providerOf(alert.app)}. ${
         showsWarnings(alert.app) ? `${app} showed you a warning.` : `${app} can’t show warnings, so you see this only here.`
       }`;
     case 'denied':
@@ -96,6 +120,10 @@ export function explain(alert: Alert, nameOf: NameOf) {
           : source.kind === 'skill'
             ? 'Your rule doesn’t allow this skill, so it did not start.'
             : `Your rule doesn’t allow this action, so ${app} could not use it.`;
+    case 'asked': {
+      const why = skillReason ? skillReasonText(skillReason) : 'Your rules say to ask you first.';
+      return `${why} ${app} waited for your answer. Ares AI doesn’t know what you chose.`;
+    }
     case 'skill-blocked':
     case 'skill-warned':
       return skillReason ? skillReasonText(skillReason) : 'Look at the skill before you use it.';
@@ -113,8 +141,9 @@ const isFolder = (path: string) => !/[^/]\.[^./]+$/.test(path);
 const fileTools = new Set(['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Glob', 'Grep']);
 
 function usesOf(subject: Subject) {
-  const { kind, name } = subject.target;
-  const object = sourceName({ kind: kind === 'tool' ? 'tool' : 'command', name });
+  const { kind, name: raw } = subject.target;
+  const name = visible(raw);
+  const object = sourceName({ kind: kind === 'tool' ? 'tool' : 'command', name: raw });
   switch (kind) {
     case 'command':
       return `runs ${object}`;
@@ -130,7 +159,7 @@ function usesOf(subject: Subject) {
     case 'server':
       return `uses ${readable(name)}`;
     case 'tool':
-      return toolUse(name) ?? `uses ${object}`;
+      return toolUse(raw) ?? `uses ${object}`;
   }
 }
 export const whenUsed = (subject: Subject) => `When an AI tool ${usesOf(subject)}`;
