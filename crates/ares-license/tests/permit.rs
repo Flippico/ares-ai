@@ -49,7 +49,7 @@ fn the_device_id_is_kept_until_this_mac_is_forgotten() {
 }
 
 #[test]
-fn a_build_without_settings_runs_unchecked() {
+fn only_a_test_build_without_settings_runs_unchecked() {
     let dir = tempdir().unwrap();
     let settings = [service_url(), link_host()];
     if is_checked() {

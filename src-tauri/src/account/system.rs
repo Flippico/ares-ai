@@ -1,7 +1,9 @@
+use std::io;
 use std::process::Command;
 
 use ares_account::MacInfo;
 use serde_json::Value;
+use tauri::Url;
 
 /// What the service gets to know about this Mac. The computer's own name stays here, because it
 /// often holds the name of a person.
@@ -11,6 +13,17 @@ pub fn mac() -> MacInfo {
         name: model().unwrap_or_else(|| "Mac".to_owned()),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         os_version: version.unwrap_or_else(|| "unknown".to_owned()),
+    }
+}
+
+/// Shows an address in the user's browser or mail app.
+pub fn open(address: &Url) -> io::Result<()> {
+    let status = Command::new("/usr/bin/open")
+        .arg(address.as_str())
+        .status()?;
+    match status.success() {
+        true => Ok(()),
+        false => Err(io::Error::other("open failed")),
     }
 }
 

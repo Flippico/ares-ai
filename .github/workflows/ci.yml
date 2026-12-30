@@ -27,12 +27,8 @@ jobs:
   check:
     runs-on: macos-latest
     timeout-minutes: 45
-    # Only a release is built with the license settings, and it can't be built without them.
     env:
       ARES_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
-      ARES_API_URL: ${{ startsWith(github.ref, 'refs/tags/v') && vars.ARES_API_URL || '' }}
-      ARES_LICENSE_PUBLIC_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && vars.ARES_LICENSE_PUBLIC_KEY || '' }}
-      ARES_LINK_HOST: ${{ startsWith(github.ref, 'refs/tags/v') && vars.ARES_LINK_HOST || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,24 +47,20 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets -- -D warnings
       - if: ${{ !cancelled() }}
+        env:
+          ARES_TEST_BUILD: '1'
+          ARES_RELEASE: ''
         run: cargo test --workspace
       - if: ${{ !cancelled() }}
         name: Rates on the independent messages between agents
+        env:
+          ARES_TEST_BUILD: '1'
+          ARES_RELEASE: ''
         run: cargo test -p ares-ai did_not_know -- --nocapture
       - name: The key of a Mac survives in a real keychain
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo test -p ares-account --test keychain -- --ignored
-      - name: A release without the license settings is refused
-        if: ${{ !cancelled() }}
-        env:
-          ARES_RELEASE: '1'
-          ARES_API_URL: ''
-          ARES_LICENSE_PUBLIC_KEY: ''
-          ARES_LINK_HOST: ''
-        run: |
-          cargo check -p ares-license 2>&1 | tee refused.txt
-          grep "A release needs ARES_API_URL, ARES_LICENSE_PUBLIC_KEY and ARES_LINK_HOST" refused.txt
       - name: The hook follows real license files
         if: ${{ !cancelled() }}
         env:
@@ -83,17 +75,6 @@ jobs:
           grep "ARES_LICENSE_PUBLIC_KEY is the key of the example" refused.txt
           cargo check --release -p ares-license 2>&1 | tee refused.txt
           grep "ARES_LICENSE_PUBLIC_KEY is the key of the example" refused.txt
-      # Remove this step when a sign-in is built in.
-      - name: A release without a way to sign in is refused
-        if: ${{ !cancelled() }}
-        env:
-          ARES_RELEASE: '1'
-          ARES_API_URL: 'https://example.test'
-          ARES_LICENSE_PUBLIC_KEY: '11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo='
-          ARES_LINK_HOST: 'example.test'
-        run: |
-          cargo check -p ares-ai 2>&1 | tee refused.txt
-          grep "A release needs a way to sign in" refused.txt
       - if: ${{ !cancelled() }}
         run: cargo test --release -p ares-detect -p ares-skills --test speed -- --ignored --nocapture
       - if: ${{ !cancelled() }}

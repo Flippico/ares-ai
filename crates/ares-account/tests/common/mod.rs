@@ -1,6 +1,6 @@
 #![allow(dead_code, unused_imports)]
 
-mod http;
+pub mod http;
 mod service;
 
 use std::path::Path;

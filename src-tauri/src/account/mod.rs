@@ -11,30 +11,17 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 use std::{io, thread};
 
-use ares_account::{Account, Client, Failure, Keychain, Phase, Session, SignIn};
+use ares_account::{Account, BrowserSignIn, Client, Failure, Keychain, Phase, Session, SignIn};
 use ares_license::{Decision, link_host, now, service_key, service_url};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Url};
 
 use crate::{menu_bar, skills};
-
-/// Change this together with [`sign_in`].
-const CAN_SIGN_IN: bool = false;
-/// Set for a build that users get.
-const IS_RELEASE: bool = match option_env!("ARES_RELEASE") {
-    Some(setting) => !setting.is_empty(),
-    None => false,
-};
-
-const _: () = assert!(
-    CAN_SIGN_IN || !IS_RELEASE,
-    "A release needs a way to sign in. Without it, nobody gets a license and Ares AI stops."
-);
 
 const CHANGED_EVENT: &str = "account-changed";
 /// How often the dates of the license are compared with the clock.
 const TICK: Duration = Duration::from_secs(30);
 
-/// Stays empty in a build without the license service.
+/// Stays empty in a test build without the service.
 #[derive(Default)]
 pub struct Accounts {
     service: OnceLock<Service>,
@@ -63,9 +50,15 @@ fn set(problem: &Mutex<Option<&'static str>>, failure: Option<&Failure>) {
     *problem.lock().unwrap_or_else(PoisonError::into_inner) = name;
 }
 
-/// A sign-in in the browser goes here as soon as the service supports it for apps.
-fn sign_in() -> Option<Box<dyn SignIn>> {
-    None
+/// The page of the service where the user signs in for this Mac.
+fn sign_in_page(host: &str) -> Option<Url> {
+    Url::parse(&format!("https://{host}/connect")).ok()
+}
+
+fn sign_in(url: &str, host: &str) -> Option<Box<dyn SignIn>> {
+    let page = sign_in_page(host)?;
+    let client = Client::new(url);
+    Some(Box::new(BrowserSignIn::new(client, page, system::open)))
 }
 
 /// Keeps the license fresh from now on, unless this build has no service.
@@ -76,7 +69,11 @@ pub fn start(app: &AppHandle, dir: Option<&Path>) -> io::Result<()> {
     let session = Session::new(Client::new(url), Keychain::default(), dir, key);
     let data = dir.to_owned();
     let session = session.with_approvals(move || skills::to_share(&data));
-    let account = Arc::new(Account::new(session, sign_in(), system::mac));
+    let account = Arc::new(Account::new(
+        session,
+        link_host().and_then(|host| sign_in(url, host)),
+        system::mac,
+    ));
     let (wake, woken) = channel();
     let problem = Arc::default();
     keep(app.clone(), &account, &problem, woken)?;
@@ -178,7 +175,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_release_is_possible_only_with_a_sign_in() {
-        assert_eq!(sign_in().is_some(), CAN_SIGN_IN);
+    fn signs_in_on_the_page_of_the_service() {
+        let sign_in = sign_in("https://ares.example/api", "ares.example");
+        assert!(sign_in.is_some());
+        let page = sign_in_page("ares.example").unwrap();
+        assert_eq!(page.as_str(), "https://ares.example/connect");
     }
 }
