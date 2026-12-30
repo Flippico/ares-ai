@@ -8,6 +8,7 @@
 
 mod account;
 mod approvals;
+mod browser;
 mod client;
 mod events;
 mod failure;
@@ -19,6 +20,7 @@ mod settings;
 
 pub use account::{Account, KeyOutcome, OtherMac, Phase, SignIn, SignOutOutcome};
 pub use approvals::skill_approvals;
+pub use browser::BrowserSignIn;
 pub use client::{Client, MacInfo, UserToken};
 pub use failure::Failure;
 pub use keeper::{run, wait_after};

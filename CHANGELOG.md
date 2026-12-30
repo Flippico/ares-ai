@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.6.0 (2026-12-30)
+
+- You sign in to Ares AI in your browser. Every build now works with our service and needs an account, also one that you make yourself. Until you sign in, Ares AI checks nothing.
+- The help for **Count my approvals** says who sees what: other users see a number from five users on, and we see it from the first, but not who approved.
+
+## 0.5.0 (2026-12-29)
 
 - The code is licensed under Apache 2.0. CI checks the licenses of the Rust packages that Ares AI uses.
 - Works only with a valid license, in a build with the license service. Without one, Ares AI checks nothing, never blocks anything, and says so once per session. A week before it would stop because the Mac was offline, it warns once a day.

@@ -27,7 +27,7 @@ The open app shows a notification and adds an alert for each finding. The same v
 
 **Ares AI never sends your prompts, files or findings anywhere.** There are two kinds of network requests:
 
-- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. This is not connected yet: today nothing is sent there.
+- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Other users see a number from five users on, and we see it from the first. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. To sign in, it opens a page of ours in your browser. You type your password there, so Ares AI never sees it.
 - **Address lookups (DNS)** for 13 names of AI providers, such as `api.anthropic.com`, at most once a minute while the window or the menu shows live traffic. Ares AI needs the addresses to tell which connection of your AI tools goes to which provider. It doesn't connect to them.
 
 **What it reads.** Besides what the hooks pass on, the app reads the conversations that your AI tools save on this Mac, to show your sessions and what was sent in them. **Show values** finds a reported value there again. The app copies none of it to a file.
@@ -254,7 +254,7 @@ If you set `CLAUDE_CONFIG_DIR` only in your shell, the app can't see it when ope
 
 ## Accounts and licenses
 
-This is about the official builds. A build that you make yourself has no license check.
+Every build of Ares AI works only with an account, also one that you make yourself: it connects to our service, unless you build in the address and key of another one.
 
 The service decides whether Ares AI works. It signs a license for each Mac, and the app checks the signature on the Mac. Without an active license Ares AI stops completely. It keeps working for 30 days without contact to the service, and warns you in the last seven of them.
 
@@ -277,17 +277,17 @@ A license can also leave out single parts: checking prompts and messages between
 - A changed app, or a hook that was removed from Claude Code
 - A license that was suspended while the Mac has no contact, for up to 30 days
 
-**Nobody can sign in yet.** Our sign-in service first has to support a safe browser sign-in for apps. A build with the license service says so.
+To sign in, Ares AI opens `/connect` on our website and listens on `127.0.0.1` for the answer. The page passes back a code that works once, for two minutes. Only the Ares AI that opened the page can trade it for a sign-in (PKCE), and it ignores every answer without the random `state` of its own sign-in. That sign-in is used to add this Mac to your license, stays in memory and is not saved.
 
 Ares AI can start at login, so that the license is renewed also when you don't open it. It is off until you agree. Without it, the license is renewed only while Ares AI is open.
 
 This Mac signs in with its own key, which is in the login keychain. Ares AI never sends it anywhere, and it isn't synchronised with iCloud. Moving to a new Mac or restoring a backup can still copy it. The stricter keychain that prevents this needs an app that is signed with a developer account; Ares AI will use it from then on. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
 
-Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. A build without them runs without a license check and says so in Settings. A build with `ARES_RELEASE=1` fails without them, and as long as nobody can sign in. `ARES_TEST_BUILD=1` allows the public test key from `crates/ares-license/tests`, for a test that runs the hook with real license files. An optimized build and a release refuse that key. CI sets it for tags that start with `v` and takes the values from the variables of the repository.
+Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. Without them, a build uses our service; set all three to use another. `ARES_RELEASE=1` marks a release, and CI sets it for tags that start with `v`. `ARES_TEST_BUILD=1` is only for tests: such a build runs without a service and a license check, or accepts the public test key from `crates/ares-license/tests`. An optimized build and a release ignore it, and refuse that key.
 
 ## Development
 
-Needs Node 24, Rust 1.92 or newer and the Xcode command line tools. No account or license is needed.
+Needs Node 24, Rust 1.92 or newer and the Xcode command line tools. The app you build needs an account, like every other.
 
 ```sh
 npm install

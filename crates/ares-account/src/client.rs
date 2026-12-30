@@ -94,6 +94,13 @@ impl Client {
         }
     }
 
+    /// Trades the code of a sign-in in the browser for the user's token.
+    pub(crate) fn redeem(&self, code: &str, verifier: &str) -> Result<UserToken, Failure> {
+        let body = json!({ "code": code, "verifier": verifier });
+        let token: Token = parse(&self.post("/v1/app-sign-in/token", &body)?)?;
+        Ok(UserToken::new(token.access_token))
+    }
+
     pub(crate) fn create_license(&self, user: &UserToken) -> Result<(), Failure> {
         self.post_as_user("/v1/license", user, &json!({}))?;
         Ok(())

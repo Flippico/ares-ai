@@ -11,7 +11,7 @@ npm install
 npm run tauri dev
 ```
 
-Your own build runs without an account and without a license check.
+Your own build uses our service, so you sign in to it like to every other. Only a test build (`ARES_TEST_BUILD=1`) runs without.
 
 **Turning protection on in a development build changes the real settings of your AI tools.** They then run the program in `target/debug`, and a new build takes effect at once. Turn protection off before you delete the folder.
 
@@ -20,7 +20,7 @@ Your own build runs without an account and without a license check.
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+ARES_TEST_BUILD=1 cargo test --workspace
 npm run build
 node --test src-tauri/src/apps/opencode/plugin.test.js scripts/hook-frame.test.mjs
 ```

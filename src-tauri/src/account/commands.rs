@@ -7,7 +7,7 @@ use ares_license::link_host;
 use tauri::{AppHandle, Manager, State, Url};
 
 use super::view::{AccountView, KeyResult, SignOutResult, view};
-use super::{Accounts, Service, emit};
+use super::{Accounts, Service, emit, system};
 use crate::menu_bar;
 
 const NO_SERVICE: &str = "This version of Ares AI has no license service.";
@@ -141,11 +141,7 @@ pub fn open_support_page(accounts: State<'_, Accounts>) -> Result<(), String> {
 /// Only for addresses that `AppSettings` has checked.
 fn open(address: Option<Url>) -> Result<(), String> {
     let address = address.ok_or("There is no page to open.")?;
-    let opened = Command::new("/usr/bin/open").arg(address.as_str()).status();
-    match opened {
-        Ok(status) if status.success() => Ok(()),
-        _ => Err(format!("Ares AI could not open {address}.")),
-    }
+    system::open(&address).map_err(|_| format!("Ares AI could not open {address}."))
 }
 
 /// A failure shows as `refreshProblem`. The keeper tries again later.

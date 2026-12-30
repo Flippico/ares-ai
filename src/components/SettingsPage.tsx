@@ -228,7 +228,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
           {hasAccount(account.value) && (
             <SettingRow
               title="Count my approvals"
-              help="Others then see how many users approved a skill. Ares AI sends only the checksums of the skills you approved, also earlier ones. It never sends names or text. Turning this off takes them back."
+              help="Others see how many users approved a skill, once there are five. We see the number from the first one, but not who it was. Ares AI sends only the checksums of the skills you approved, also earlier ones. It never sends names or text. Turning this off takes them back."
               checked={value.shares === true}
               onChange={ares.setShareApprovals}
             />

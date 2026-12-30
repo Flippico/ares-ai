@@ -7,11 +7,10 @@ use crate::client::Mac;
 use crate::{Failure, KeyStore, MacInfo, Session, UserToken};
 
 /// The token is dropped when the user takes longer than this.
-const LONGEST_SIGN_IN: Duration = Duration::from_secs(10 * 60);
+pub(crate) const LONGEST_SIGN_IN: Duration = Duration::from_secs(10 * 60);
 const LONGEST_NAME: usize = 80;
 
-/// Gets the user's token. A sign-in in the browser will be one of these, once the service supports
-/// it for apps: a return address on this Mac, `state`, PKCE and a code that works once.
+/// Gets the user's token, as [`crate::BrowserSignIn`] does.
 pub trait SignIn: Send + Sync {
     /// Waits for the user. `is_cancelled` turns true when nobody wants the answer any more.
     fn token(&self, is_cancelled: &dyn Fn() -> bool) -> Result<UserToken, Failure>;

@@ -4,7 +4,7 @@ const URL: Option<&str> = option_env!("ARES_BUILT_IN_URL");
 const KEY: Option<&str> = option_env!("ARES_BUILT_IN_KEY");
 const LINK_HOST: Option<&str> = option_env!("ARES_BUILT_IN_LINK_HOST");
 
-/// Whether this build has the settings of the service. A build without them runs unchecked.
+/// Whether this build has the settings of the service. Only a test build has none, and runs unchecked.
 pub fn is_checked() -> bool {
     KEY.is_some()
 }
