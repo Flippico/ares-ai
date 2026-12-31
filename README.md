@@ -2,7 +2,7 @@
 
 A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), and warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers (the Polish personal ID) in prompts, files and command output.
 
-**Status:** in development. There is no release yet, and the current version has not been tested by hand in every tool below. You can [build it yourself](#development).
+**Status:** in development. The first release is 0.7.0, and it has not been tested by hand in every tool below. The app is not signed by Apple yet, so macOS stops it at the first start until you allow it in System Settings, under Privacy & Security. You can also [build it yourself](#development).
 
 Ares AI helps against mistakes and simple attacks. It is not a sandbox, and this page lists what it can't stop.
 
@@ -27,7 +27,7 @@ The open app shows a notification and adds an alert for each finding. The same v
 
 **Ares AI never sends your prompts, files or findings anywhere.** There are two kinds of network requests:
 
-- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Other users see a number from five users on, and we see it from the first. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. To sign in, it opens a page of ours in your browser. You type your password there, so Ares AI never sees it.
+- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Other users see a number from five users on, and we see it from the first. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. To sign in, it opens a page of ours in your browser. You type your password there, so Ares AI never sees it. While you are signed in, Ares AI also answers a short ping every 30 seconds with its version, so we see whether the app is running on this Mac.
 - **Address lookups (DNS)** for 13 names of AI providers, such as `api.anthropic.com`, at most once a minute while the window or the menu shows live traffic. Ares AI needs the addresses to tell which connection of your AI tools goes to which provider. It doesn't connect to them.
 
 **What it reads.** Besides what the hooks pass on, the app reads the conversations that your AI tools save on this Mac, to show your sessions and what was sent in them. **Show values** finds a reported value there again. The app copies none of it to a file.

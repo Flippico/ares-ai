@@ -9,6 +9,8 @@ pub(crate) enum Event {
     Changed,
     /// Only the list of known skills changed.
     Ratings,
+    /// The service asks whether this app is still there.
+    Ping,
     Removed,
 }
 
@@ -39,6 +41,7 @@ impl Iterator for Events {
             match line.trim_ascii() {
                 b"event: changed" | b"event:changed" => return Some(Event::Changed),
                 b"event: ratings" | b"event:ratings" => return Some(Event::Ratings),
+                b"event: ping" | b"event:ping" => return Some(Event::Ping),
                 b"event: removed" | b"event:removed" => return Some(Event::Removed),
                 _ => {}
             }

@@ -2,6 +2,7 @@
 //! of known skills, and about nothing else. Prompts, files and findings never come here. The list
 //! is read as a whole, so the service doesn't learn which skills are on this Mac. Only when the
 //! user agrees to have approvals counted, it gets the checksums of the approved skills.
+//! While the app is connected, it answers pings with its version.
 //!
 //! This Mac signs in with its own Ed25519 key. The user's token is needed only to add the Mac to
 //! the license. It is kept in memory and wiped afterwards.

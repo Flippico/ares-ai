@@ -158,6 +158,11 @@ impl<K: KeyStore> Session<K> {
             match event {
                 Event::Changed => self.refresh_with(&id, &token)?,
                 Event::Ratings => self.refresh_ratings(&id, &token),
+                // Nothing has changed here. A lost answer is made up for by the next one.
+                Event::Ping => {
+                    let _ = self.client.pong(&token);
+                    continue;
+                }
                 Event::Removed => self.forget_this_mac()?,
             }
             changed();

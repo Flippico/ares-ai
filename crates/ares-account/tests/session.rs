@@ -150,6 +150,29 @@ fn hears_about_changes() {
 }
 
 #[test]
+fn answers_each_ping_and_goes_on_when_that_fails() {
+    let (service, dir) = (Service::start(), tempdir().unwrap());
+    let (session, _) = session(&service, dir.path());
+    session.register(&user(), &mac()).unwrap();
+    let count = Cell::new(0);
+    let changed = || count.set(count.get() + 1);
+    let ping = "event: ping\ndata: {}\n\n";
+    let events = format!("{ping}{ping}event: changed\ndata: {{}}\n\n");
+    service.change(|answers| answers.events = events);
+    let pongs = || {
+        let requests = service.requests();
+        let pong = |line: &&String| *line == "POST /v1/device/pong";
+        requests.iter().filter(pong).count()
+    };
+    session.keep(&changed).unwrap();
+    assert_eq!(pongs(), 2);
+    assert_eq!(count.get(), 2, "a ping changes nothing");
+    service.change(|answers| answers.refuses_pongs = true);
+    session.keep(&changed).unwrap();
+    assert_eq!((pongs(), count.get()), (2, 4));
+}
+
+#[test]
 fn an_ended_license_is_seen_when_it_is_read() {
     let (service, dir) = (Service::start(), tempdir().unwrap());
     let (session, _) = session(&service, dir.path());

@@ -30,6 +30,7 @@ pub struct Answers {
     pub others: Vec<(String, u64)>,
     pub approved: Vec<String>,
     pub events: String,
+    pub refuses_pongs: bool,
     pub public_key: Option<[u8; 32]>,
     pub requests: Vec<String>,
 }
@@ -72,6 +73,7 @@ impl Service {
             others: Vec::new(),
             approved: Vec::new(),
             events: String::new(),
+            refuses_pongs: false,
             public_key: None,
             requests: Vec::new(),
         }));
@@ -183,6 +185,10 @@ impl Answers {
             }
             "POST /v1/device/state" if is_mac => {
                 self.name = body["name"].as_str().unwrap().to_owned();
+                (204, Vec::new())
+            }
+            "POST /v1/device/pong" if self.refuses_pongs => refusal(503, "service_unavailable"),
+            "POST /v1/device/pong" if is_mac && body["appVersion"] == env!("CARGO_PKG_VERSION") => {
                 (204, Vec::new())
             }
             "DELETE /v1/device" if is_mac => (204, Vec::new()),
