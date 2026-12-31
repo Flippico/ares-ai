@@ -25,6 +25,7 @@ mod skills;
 mod tail;
 mod tokens;
 mod traffic;
+mod update;
 mod usage;
 mod watcher;
 
@@ -45,6 +46,7 @@ fn main() {
         (Some(mode), Some(folder)) if mode == "scan" => {
             let _ = skills::developer::run(Path::new(&folder));
         }
+        (Some(mode), None) if mode == update::TAKE_KEY => update::take_key(),
         _ => app::run(),
     }
 }

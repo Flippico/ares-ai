@@ -27,7 +27,7 @@ The open app shows a notification and adds an alert for each finding. The same v
 
 **Ares AI never sends your prompts, files or findings anywhere.** There are two kinds of network requests:
 
-- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Other users see a number from five users on, and we see it from the first. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. To sign in, it opens a page of ours in your browser. You type your password there, so Ares AI never sees it. While you are signed in, Ares AI also answers a short ping every 30 seconds with its version, so we see whether the app is running on this Mac.
+- **Our own server**, only for your account, your license, the settings of the app and the list of known skills. Ares AI reads that list as a whole, so the server doesn't learn which skills you have. If you turn on **Count my approvals**, which is off, it also sends the checksums of the skills that you approved, but no names and no text. The server stores them with a keyed hash instead of your account. Other users see a number from five users on, and we see it from the first. Turning it off takes back what this Mac sent, but signing out doesn't. Ares AI sends it the model of your Mac, such as "MacBook Pro", or the name that you give it, the versions of macOS and Ares AI, and a public key. It never sends the computer's own name. To sign in, it opens a page of ours in your browser. You type your password there, so Ares AI never sees it. While you are signed in, Ares AI also answers a short ping every 30 seconds with its version, so we see whether the app is running on this Mac. It also asks whether we started an [update](#updates) for this Mac.
 - **Address lookups (DNS)** for 13 names of AI providers, such as `api.anthropic.com`, at most once a minute while the window or the menu shows live traffic. Ares AI needs the addresses to tell which connection of your AI tools goes to which provider. It doesn't connect to them.
 
 **What it reads.** Besides what the hooks pass on, the app reads the conversations that your AI tools save on this Mac, to show your sessions and what was sent in them. **Show values** finds a reported value there again. The app copies none of it to a file.
@@ -283,7 +283,18 @@ Ares AI can start at login, so that the license is renewed also when you don't o
 
 This Mac signs in with its own key, which is in the login keychain. Ares AI never sends it anywhere, and it isn't synchronised with iCloud. Moving to a new Mac or restoring a backup can still copy it. The stricter keychain that prevents this needs an app that is signed with a developer account; Ares AI will use it from then on. The license is read again when the app starts, when the service reports a change, at least once a day, and when a date of the license passes. After a failure the app waits a minute, then twice as long each time, up to six hours. A failure never deletes a saved license. Only when the service says that this Mac was removed, or you sign out, are the license and the key deleted. If you sign out without a connection, this Mac still counts for your license until it is removed there.
 
-Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. Without them, a build uses our service; set all three to use another. `ARES_RELEASE=1` marks a release, and CI sets it for tags that start with `v`. `ARES_TEST_BUILD=1` is only for tests: such a build runs without a service and a license check, or accepts the public test key from `crates/ares-license/tests`. An optimized build and a release ignore it, and refuse that key.
+Three settings belong to a build: `ARES_API_URL`, `ARES_LICENSE_PUBLIC_KEY` (32 bytes in base64) and `ARES_LINK_HOST`, the domain whose pages the app may open. Without them, a build uses our service; set all three to use another. `ARES_UPDATE_PUBLIC_KEY` replaces the key that [updates](#updates) are checked with. `ARES_RELEASE=1` marks a release, and CI sets it for tags that start with `v`. `ARES_TEST_BUILD=1` is only for tests: such a build runs without a service and a license check, or accepts the public test key from `crates/ares-license/tests`. An optimized build and a release ignore it, and refuse that key.
+
+## Updates
+
+We can start an update of Ares AI on your Mac. You don't have to click anything: the app downloads the new version, installs it, starts again and shows a notification. If its window was closed, it stays closed. From version 0.8.0 on.
+
+- **Only our releases.** The app checks that the version is newer and signed with our release key. That key isn't on our server, so somebody who gets into the server can't install another program on your Mac.
+- **At every moment there is one whole app.** The new version replaces the old one in one step, so your coding tools stay protected during the update. If something fails, the old version stays.
+- **You stay signed in.** Because the app isn't signed by Apple yet, macOS lets only the exact version that saved the key of this Mac read it. So the old version deletes its entry in the keychain and passes the key to the new one, which saves it again.
+- Ares AI must be in a folder that it may change, such as Applications.
+
+A release is a tag that starts with `v`. CI builds and signs it with the secret `ARES_UPDATE_KEY`, and `scripts/publish-release.mjs` sends it to the service.
 
 ## Development
 
@@ -307,6 +318,7 @@ open "target/debug/bundle/macos/Ares AI.app"
 | `crates/ares-detect` | The detectors: text in, masked findings and their places out. No I/O. |
 | `crates/ares-license` | Checks the signed license and decides whether Ares AI may run. No network. |
 | `crates/ares-policy` | The rules for tools and skills, and the command reader. No I/O. |
+| `crates/ares-update` | Checks the signature of a new version and puts it in the place of the old one. |
 | `crates/ares-skills` | Checksum and findings of one skill, and the same rules for messages between agents. Reads the folder of the skill, nothing else. |
 | `src-tauri` | The app and the hook, one binary. |
 | `src` | The interface: React with the components of `@flippico/design-system`. |

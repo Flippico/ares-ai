@@ -3,6 +3,7 @@ mod common;
 use std::cell::Cell;
 use std::fs;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use ares_account::{Failure, KeyPrompt};
 use ares_license::{Decision, device_id};
@@ -170,6 +171,42 @@ fn answers_each_ping_and_goes_on_when_that_fails() {
     service.change(|answers| answers.refuses_pongs = true);
     session.keep(&changed).unwrap();
     assert_eq!((pongs(), count.get()), (2, 4));
+}
+
+#[test]
+fn hears_about_an_update_when_it_connects_and_after_each_change() {
+    let (service, dir) = (Service::start(), tempdir().unwrap());
+    let (session, _) = session(&service, dir.path());
+    let offers = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&offers);
+    let session = session.with_updates(move |offer| heard.lock().unwrap().push(offer));
+    session.register(&user(), &mac()).unwrap();
+    let ping = "event: ping\ndata: {}\n\n";
+    service.change(|answers| {
+        answers.events = format!("{ping}event: changed\ndata: {{}}\n\n{ping}");
+    });
+    session.keep(&|| {}).unwrap();
+    assert!(offers.lock().unwrap().is_empty());
+
+    service.change(|answers| {
+        answers.update =
+            json!({ "version": "0.9.0", "sha256": "ab", "size": 3, "signature": "cd" });
+        answers.archive = b"app".to_vec();
+    });
+    session.keep(&|| {}).unwrap();
+    let heard = std::mem::take(&mut *offers.lock().unwrap());
+    assert_eq!(heard.len(), 2);
+    assert_eq!((heard[0].version.as_str(), heard[0].size), ("0.9.0", 3));
+    assert_eq!(session.download_update(3).unwrap(), b"app");
+    assert!(session.download_update(2).is_err(), "more than was signed");
+
+    session.report_update_failure("not_writable").unwrap();
+    service.change(|answers| {
+        assert_eq!(answers.update_failure.as_deref(), Some("not_writable"));
+        answers.update = json!("damaged");
+    });
+    session.keep(&|| {}).unwrap();
+    assert!(offers.lock().unwrap().is_empty());
 }
 
 #[test]

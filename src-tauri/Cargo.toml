@@ -18,6 +18,7 @@ ares-detect.workspace = true
 ares-license.workspace = true
 ares-policy.workspace = true
 ares-skills.workspace = true
+ares-update.workspace = true
 hmac.workspace = true
 serde.workspace = true
 serde_json.workspace = true

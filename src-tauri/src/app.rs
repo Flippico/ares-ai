@@ -5,7 +5,7 @@ use crate::conversations::Cache;
 use crate::policy::Places;
 use crate::skills::{self, Library};
 use crate::traffic::Traffic;
-use crate::{account, commands, menu_bar, paths, sessions, watcher};
+use crate::{account, commands, menu_bar, paths, sessions, update, watcher};
 
 const MAIN_WINDOW: &str = "main";
 
@@ -72,6 +72,7 @@ pub fn run() {
         .setup(|app| {
             menu_bar::create(app.handle())?;
             account::startup::repair(app.handle());
+            let was_hidden = update::finish(app.handle());
             let dir = paths::data_dir();
             account::start(app.handle(), dir.as_deref())?;
             if let Some(dir) = dir {
@@ -84,7 +85,7 @@ pub fn run() {
                 }
                 watcher::spawn(app.handle().clone(), dir)?;
             }
-            match account::startup::was_started_at_login() {
+            match was_hidden.unwrap_or_else(account::startup::was_started_at_login) {
                 true => show_in_dock(app.handle(), false),
                 false => show_main_window(app.handle()),
             }
@@ -98,6 +99,11 @@ pub fn run() {
                 show_main_window(app);
             }
         });
+}
+
+pub fn is_main_window_open(app: &AppHandle) -> bool {
+    let window = app.get_webview_window(MAIN_WINDOW);
+    window.is_some_and(|window| window.is_visible().unwrap_or_default())
 }
 
 pub fn show_main_window(app: &AppHandle) {

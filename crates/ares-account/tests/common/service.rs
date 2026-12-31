@@ -31,6 +31,10 @@ pub struct Answers {
     pub approved: Vec<String>,
     pub events: String,
     pub refuses_pongs: bool,
+    /// The update that an admin asked for, and its archive.
+    pub update: Value,
+    pub archive: Vec<u8>,
+    pub update_failure: Option<String>,
     pub public_key: Option<[u8; 32]>,
     pub requests: Vec<String>,
 }
@@ -74,6 +78,9 @@ impl Service {
             approved: Vec::new(),
             events: String::new(),
             refuses_pongs: false,
+            update: Value::Null,
+            archive: Vec::new(),
+            update_failure: None,
             public_key: None,
             requests: Vec::new(),
         }));
@@ -189,6 +196,16 @@ impl Answers {
             }
             "POST /v1/device/pong" if self.refuses_pongs => refusal(503, "service_unavailable"),
             "POST /v1/device/pong" if is_mac && body["appVersion"] == env!("CARGO_PKG_VERSION") => {
+                (204, Vec::new())
+            }
+            "GET /v1/device/update" if is_mac => {
+                let offer = json!({ "update": self.update });
+                (200, offer.to_string().into_bytes())
+            }
+            "GET /v1/device/update/archive" if is_mac => (200, self.archive.clone()),
+            "POST /v1/device/update/failure" if is_mac => {
+                self.update_failure = body["reason"].as_str().map(str::to_owned);
+                self.update = Value::Null;
                 (204, Vec::new())
             }
             "DELETE /v1/device" if is_mac => (204, Vec::new()),
