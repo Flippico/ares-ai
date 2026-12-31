@@ -38,7 +38,7 @@ jobs:
       - run: rustup default stable
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test src-tauri/src/apps/opencode/plugin.test.js scripts/hook-frame.test.mjs scripts/publish-release.test.mjs
+      - run: node --test src-tauri/src/apps/opencode/plugin.test.js scripts/*.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: ares-ai-interface
@@ -80,11 +80,13 @@ jobs:
       - if: ${{ !cancelled() }}
         run: npm run tauri build -- --bundles app
       - run: tar -czf ares-ai-macos.tar.gz -C target/release/bundle/macos "Ares AI.app"
+      - run: scripts/make-dmg.sh "target/release/bundle/macos/Ares AI.app" ares-ai-macos.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: ares-ai-macos
           path: |
             ares-ai-macos.tar.gz
+            ares-ai-macos.dmg
             package-lock.json
             Cargo.lock
 
@@ -106,3 +108,30 @@ jobs:
       - run: node scripts/publish-release.mjs release/ares-ai-macos.tar.gz "${GITHUB_REF_NAME#v}"
         env:
           ARES_UPDATE_KEY: ${{ secrets.ARES_UPDATE_KEY }}
+
+  # The page with the downloads. It runs last, so it never offers a version that Macs can't get.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ares-ai-macos
+          path: release
+      - run: |
+          version="${GITHUB_REF_NAME#v}"
+          node scripts/release-notes.mjs "$version" > notes.md
+          cd release
+          for type in dmg tar.gz; do
+            file="Ares-AI-$version-macos-arm64.$type"
+            mv "ares-ai-macos.$type" "$file"
+            sha256sum "$file" > "$file.sha256"
+          done
+          gh release create "$GITHUB_REF_NAME" Ares-AI-* --verify-tag --title "Ares AI $version" --notes-file ../notes.md

@@ -22,7 +22,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 ARES_TEST_BUILD=1 cargo test --workspace
 npm run build
-node --test src-tauri/src/apps/opencode/plugin.test.js scripts/hook-frame.test.mjs
+node --test src-tauri/src/apps/opencode/plugin.test.js scripts/*.test.mjs
 ```
 
 - Add a test for what you change, and a line in `CHANGELOG.md`.
