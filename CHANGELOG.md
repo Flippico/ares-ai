@@ -3,6 +3,7 @@
 ## 0.7.0 (2026-12-31)
 
 - While you are signed in, Ares AI answers a short ping of our service every 30 seconds with its version. We see from it whether the app is running on this Mac, and nothing about what you do.
+- The first version with a release to download. Apple hasn’t signed it yet, so macOS stops it at the first start until you allow it in System Settings, under Privacy & Security.
 
 ## 0.6.0 (2026-12-30)
 

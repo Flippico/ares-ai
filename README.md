@@ -2,7 +2,7 @@
 
 A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), and warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers (the Polish personal ID) in prompts, files and command output.
 
-**Status:** in development. There is no release yet, and the current version has not been tested by hand in every tool below. You can [build it yourself](#development).
+**Status:** in development. The first release is 0.7.0, and it has not been tested by hand in every tool below. The app is not signed by Apple yet, so macOS stops it at the first start until you allow it in System Settings, under Privacy & Security. You can also [build it yourself](#development).
 
 Ares AI helps against mistakes and simple attacks. It is not a sandbox, and this page lists what it can't stop.
 
