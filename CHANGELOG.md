@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Ares AI comes as a disk image (DMG). Open it and drag the app to Applications.
+
 ## 0.8.0 (2026-12-31)
 
 - We can start an update of Ares AI on your Mac from our service. The app downloads the new version, checks that it is newer and signed with our release key, replaces itself, starts again and tells you with a notification. You stay signed in. If something fails, the old version stays.

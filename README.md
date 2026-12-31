@@ -2,7 +2,7 @@
 
 A desktop antivirus for developers, macOS first. It checks what you send to Claude Code and [other coding tools](#other-coding-tools), and warns you about sensitive data such as API keys, passwords, card numbers or PESEL numbers (the Polish personal ID) in prompts, files and command output.
 
-**Status:** in development. The first release is 0.7.0, and it has not been tested by hand in every tool below. The app is not signed by Apple yet, so macOS stops it at the first start until you allow it in System Settings, under Privacy & Security. You can also [build it yourself](#development).
+**Status:** in development, and not tested by hand in every tool below. [Download the newest version](https://github.com/Flippico/ares-ai/releases/latest) as a disk image, for Macs with Apple silicon. The app is not signed by Apple yet, so macOS stops it at the first start until you allow it in System Settings, under Privacy & Security. You can also [build it yourself](#development).
 
 Ares AI helps against mistakes and simple attacks. It is not a sandbox, and this page lists what it can't stop.
 
@@ -294,7 +294,7 @@ We can start an update of Ares AI on your Mac. You don't have to click anything:
 - **You stay signed in.** Because the app isn't signed by Apple yet, macOS lets only the exact version that saved the key of this Mac read it. So the old version deletes its entry in the keychain and passes the key to the new one, which saves it again.
 - Ares AI must be in a folder that it may change, such as Applications.
 
-A release is a tag that starts with `v`. CI builds and signs it with the secret `ARES_UPDATE_KEY`, and `scripts/publish-release.mjs` sends it to the service.
+A release is a tag that starts with `v`. CI builds and signs it with the secret `ARES_UPDATE_KEY`, and `scripts/publish-release.mjs` sends it to the service. Then it creates the release on GitHub with the disk image, the archive, their checksums and the text from the changelog.
 
 ## Development
 

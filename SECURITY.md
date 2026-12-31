@@ -19,4 +19,4 @@ Tell us the version of Ares AI, the coding tool and its version, and the steps. 
 
 ## Versions
 
-There is no release yet: report what you find on `main`. After the first one, only the newest release gets fixes.
+Only the newest release gets fixes. You can also report what you find on `main`.
