@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 (2026-12-31)
+
+- While you are signed in, Ares AI answers a short ping of our service every 30 seconds with its version. We see from it whether the app is running on this Mac, and nothing about what you do.
+
 ## 0.6.0 (2026-12-30)
 
 - You sign in to Ares AI in your browser. Every build now works with our service and needs an account, also one that you make yourself. Until you sign in, Ares AI checks nothing.

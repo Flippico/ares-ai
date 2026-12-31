@@ -229,6 +229,15 @@ impl Client {
         Ok(())
     }
 
+    /// Answers a ping of the service, so that it knows that this app is running.
+    pub(crate) fn pong(&self, token: &DeviceToken) -> Result<(), Failure> {
+        let body = json!({ "appVersion": env!("CARGO_PKG_VERSION") });
+        let request = self.agent.post(self.url("/v1/device/pong"));
+        let request = request.header("Authorization", bearer(&token.0));
+        read(request.send_json(body))?;
+        Ok(())
+    }
+
     pub(crate) fn leave(&self, token: &DeviceToken) -> Result<(), Failure> {
         let request = self.agent.delete(self.url("/v1/device"));
         read(request.header("Authorization", bearer(&token.0)).call())?;
