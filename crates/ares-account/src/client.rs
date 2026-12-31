@@ -18,6 +18,8 @@ const MAX_BYTES: u64 = 256 * 1024;
 const MAX_RATINGS_BYTES: u64 = 4 * 1024 * 1024;
 const CONNECT: Duration = Duration::from_secs(10);
 const WHOLE_CALL: Duration = Duration::from_secs(30);
+/// For a whole app on a slow connection.
+const DOWNLOAD: Duration = Duration::from_secs(10 * 60);
 /// The service sends a comment every 20 seconds.
 const SILENCE: Duration = Duration::from_secs(60);
 
@@ -44,6 +46,20 @@ pub struct MacInfo {
 pub struct Client {
     agent: Agent,
     base: String,
+}
+
+/// A version of the app that an admin asked this Mac to install. Nothing in it is checked yet.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct OfferedUpdate {
+    pub version: String,
+    pub sha256: String,
+    pub size: u64,
+    pub signature: String,
+}
+
+#[derive(Deserialize)]
+struct Offer {
+    update: Option<OfferedUpdate>,
 }
 
 #[derive(Deserialize)]
@@ -235,6 +251,36 @@ impl Client {
         let request = self.agent.post(self.url("/v1/device/pong"));
         let request = request.header("Authorization", bearer(&token.0));
         read(request.send_json(body))?;
+        Ok(())
+    }
+
+    pub(crate) fn offered_update(
+        &self,
+        token: &DeviceToken,
+    ) -> Result<Option<OfferedUpdate>, Failure> {
+        parse::<Offer>(&self.get("/v1/device/update", Some(token))?).map(|offer| offer.update)
+    }
+
+    /// At most `size` bytes.
+    pub(crate) fn download_update(
+        &self,
+        token: &DeviceToken,
+        size: u64,
+    ) -> Result<Vec<u8>, Failure> {
+        let request = self.agent.get(self.url("/v1/device/update/archive"));
+        let request = request.header("Authorization", bearer(&token.0));
+        let request = request.config().timeout_global(Some(DOWNLOAD)).build();
+        read_up_to(size, request.call())
+    }
+
+    pub(crate) fn report_update_failure(
+        &self,
+        token: &DeviceToken,
+        reason: &str,
+    ) -> Result<(), Failure> {
+        let request = self.agent.post(self.url("/v1/device/update/failure"));
+        let request = request.header("Authorization", bearer(&token.0));
+        read(request.send_json(json!({ "reason": reason })))?;
         Ok(())
     }
 

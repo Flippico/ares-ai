@@ -15,7 +15,7 @@ use ares_account::{Account, BrowserSignIn, Client, Failure, Keychain, Phase, Ses
 use ares_license::{Decision, link_host, now, service_key, service_url};
 use tauri::{AppHandle, Emitter, Manager, Url};
 
-use crate::{menu_bar, skills};
+use crate::{menu_bar, skills, update};
 
 const CHANGED_EVENT: &str = "account-changed";
 /// How often the dates of the license are compared with the clock.
@@ -69,6 +69,8 @@ pub fn start(app: &AppHandle, dir: Option<&Path>) -> io::Result<()> {
     let session = Session::new(Client::new(url), Keychain::default(), dir, key);
     let data = dir.to_owned();
     let session = session.with_approvals(move || skills::to_share(&data));
+    let updater = app.clone();
+    let session = session.with_updates(move |offered| update::start(&updater, offered));
     let account = Arc::new(Account::new(
         session,
         link_host().and_then(|host| sign_in(url, host)),
@@ -124,6 +126,15 @@ fn watch_dates(app: AppHandle, account: &Arc<Account<Keychain>>) -> io::Result<(
 fn standing(account: &Account<Keychain>) -> (Decision, Option<i64>) {
     let permit = account.session().permit_at(now());
     (permit.decision, permit.connect_before())
+}
+
+/// The account, unless this build has no service.
+pub fn current(app: &AppHandle) -> Option<Arc<Account<Keychain>>> {
+    let accounts = app.state::<Accounts>();
+    accounts
+        .service
+        .get()
+        .map(|service| Arc::clone(&service.account))
 }
 
 /// Sends new approvals of skills soon, or takes them back, as the user has chosen. After a

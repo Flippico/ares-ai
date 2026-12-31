@@ -9,7 +9,7 @@ use ares_license::{
 };
 
 use crate::approvals;
-use crate::client::{DeviceToken, Mac};
+use crate::client::{DeviceToken, Mac, OfferedUpdate};
 use crate::events::Event;
 use crate::ratings::{self, Ratings};
 use crate::settings::SettingsStore;
@@ -41,6 +41,7 @@ pub struct Session<K> {
     /// Held during the whole exchange about approvals, so that two don't mix.
     counting: Mutex<()>,
     approvals: Box<dyn Fn() -> Approvals + Send + Sync>,
+    offered: Box<dyn Fn(OfferedUpdate) + Send + Sync>,
 }
 
 impl<K: KeyStore> Session<K> {
@@ -53,6 +54,7 @@ impl<K: KeyStore> Session<K> {
             files: Mutex::new(()),
             counting: Mutex::new(()),
             approvals: Box::new(|| Approvals::TakeBack),
+            offered: Box::new(|_| {}),
         }
     }
 
@@ -64,6 +66,25 @@ impl<K: KeyStore> Session<K> {
     ) -> Self {
         self.approvals = Box::new(approvals);
         self
+    }
+
+    /// Gives this every update that an admin asked for, also the same one again.
+    #[must_use]
+    pub fn with_updates(mut self, offered: impl Fn(OfferedUpdate) + Send + Sync + 'static) -> Self {
+        self.offered = Box::new(offered);
+        self
+    }
+
+    /// The archive of the update that was offered, of at most `size` bytes.
+    pub fn download_update(&self, size: u64) -> Result<Vec<u8>, Failure> {
+        let (_, token) = self.sign_in()?;
+        self.client.download_update(&token, size)
+    }
+
+    /// Then the service offers the update only after an admin has asked again.
+    pub fn report_update_failure(&self, reason: &str) -> Result<(), Failure> {
+        let (_, token) = self.sign_in()?;
+        self.client.report_update_failure(&token, reason)
     }
 
     pub fn is_signed_in(&self) -> bool {
@@ -153,6 +174,7 @@ impl<K: KeyStore> Session<K> {
         };
         self.refresh_with(&id, &token)?;
         changed();
+        self.look_for_update(&token);
         let events = self.client.events(&token, self.longest(&id))?;
         for event in events {
             match event {
@@ -166,11 +188,20 @@ impl<K: KeyStore> Session<K> {
                 Event::Removed => self.forget_this_mac()?,
             }
             changed();
-            if event == Event::Removed {
-                return Err(Failure::Removed);
+            match event {
+                Event::Removed => return Err(Failure::Removed),
+                Event::Changed => self.look_for_update(&token),
+                Event::Ratings | Event::Ping => {}
             }
         }
         Ok(())
+    }
+
+    /// A failure must not end the connection. The next one asks again.
+    fn look_for_update(&self, token: &DeviceToken) {
+        if let Ok(Some(update)) = self.client.offered_update(token) {
+            (self.offered)(update);
+        }
     }
 
     /// Gives up the place in the license, then deletes everything about it on this Mac. With

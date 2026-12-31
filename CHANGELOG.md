@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (2026-12-31)
+
+- We can start an update of Ares AI on your Mac from our service. The app downloads the new version, checks that it is newer and signed with our release key, replaces itself, starts again and tells you with a notification. You stay signed in. If something fails, the old version stays.
+- This works from this version on, so install 0.8.0 by hand once.
+
 ## 0.7.0 (2026-12-31)
 
 - While you are signed in, Ares AI answers a short ping of our service every 30 seconds with its version. We see from it whether the app is running on this Mac, and nothing about what you do.

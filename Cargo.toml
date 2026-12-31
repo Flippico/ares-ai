@@ -6,11 +6,12 @@ members = [
     "crates/ares-license",
     "crates/ares-policy",
     "crates/ares-skills",
+    "crates/ares-update",
     "src-tauri",
 ]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
@@ -23,6 +24,7 @@ ares-account = { path = "crates/ares-account" }
 ares-detect = { path = "crates/ares-detect" }
 ares-license = { path = "crates/ares-license" }
 ares-policy = { path = "crates/ares-policy" }
+ares-update = { path = "crates/ares-update" }
 ares-skills = { path = "crates/ares-skills" }
 base64 = "0.23"
 ed25519-dalek = "3"
@@ -30,6 +32,7 @@ getrandom = "0.4"
 hmac = "0.13"
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 regex = "1.13"
+rustix = { version = "1.1", features = ["fs"] }
 security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision", "float_roundtrip", "preserve_order"] }

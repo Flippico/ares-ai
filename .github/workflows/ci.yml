@@ -38,7 +38,7 @@ jobs:
       - run: rustup default stable
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test src-tauri/src/apps/opencode/plugin.test.js scripts/hook-frame.test.mjs
+      - run: node --test src-tauri/src/apps/opencode/plugin.test.js scripts/hook-frame.test.mjs scripts/publish-release.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: ares-ai-interface
@@ -87,3 +87,22 @@ jobs:
             ares-ai-macos.tar.gz
             package-lock.json
             Cargo.lock
+
+  # Admins can then have the Macs install this version. The key is only in this job.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [licenses, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: ares-ai-macos
+          path: release
+      - run: node scripts/publish-release.mjs release/ares-ai-macos.tar.gz "${GITHUB_REF_NAME#v}"
+        env:
+          ARES_UPDATE_KEY: ${{ secrets.ARES_UPDATE_KEY }}
