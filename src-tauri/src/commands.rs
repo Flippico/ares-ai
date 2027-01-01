@@ -7,14 +7,16 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::account;
-use crate::alerts::{self, Alert};
+use crate::alerts::{self, Action, Alert};
 use crate::apps::{self, App, AppId, Protection};
 use crate::config;
 use crate::conversations::{self, Cache, Items, Sessions, Text};
+use crate::counter::{self, Replaced};
 use crate::files;
 use crate::menu_bar;
 use crate::paths;
 use crate::policy::{self, Places, Policy};
+use crate::real::{self, Real};
 use crate::reveal::{self, Revealed};
 use crate::skills::{self, Content, Detail, Item, Library, Mode, Skills};
 use crate::tokens;
@@ -29,6 +31,9 @@ pub struct Status {
     protection: Protection,
     blocking: bool,
     masking: bool,
+    replaces: bool,
+    /// How many public numbers are replaced because the user called them real.
+    real_values: usize,
     messages: bool,
     claude_found: bool,
     hooks_disabled: bool,
@@ -36,7 +41,8 @@ pub struct Status {
 
 #[tauri::command(async)]
 pub fn get_status() -> Result<Status, String> {
-    let config = config::load(&data_dir()?).map_err(storage_error)?;
+    let dir = data_dir()?;
+    let config = config::load(&dir).map_err(storage_error)?;
     let places = places()?;
     let state = apps::inspect(AppId::Claude, &places, &current_exe()?);
     let state = state.map_err(|e| e.to_string())?;
@@ -44,6 +50,8 @@ pub fn get_status() -> Result<Status, String> {
         protection: state.protection,
         blocking: config.blocking,
         masking: config.masking,
+        replaces: config.replaces,
+        real_values: Real::load(&dir).len(),
         messages: config.messages,
         claude_found: places.claude.is_dir(),
         hooks_disabled: state.hooks_disabled,
@@ -89,6 +97,12 @@ pub fn set_blocking(on: bool) -> Result<Status, String> {
 #[tauri::command(async)]
 pub fn set_masking(on: bool) -> Result<Status, String> {
     config::update(&data_dir()?, |config| config.masking = on).map_err(storage_error)?;
+    get_status()
+}
+
+#[tauri::command(async)]
+pub fn set_replaces(on: bool) -> Result<Status, String> {
+    config::set_replaces(&data_dir()?, on).map_err(storage_error)?;
     get_status()
 }
 
@@ -259,8 +273,40 @@ pub fn reveal_values(id: String) -> Result<Vec<Revealed>, String> {
     let alerts = alerts::list(&data_dir()?, MAX_LISTED).map_err(storage_error)?;
     let alert = alerts.iter().find(|alert| alert.id == id);
     let alert = alert.ok_or("This alert is no longer there.")?;
+    if alert.action == Action::Masked {
+        return reveal::replaced(&data_dir()?, alert)
+            .map_err(|error| format!("Ares AI could not read the file: {error}"));
+    }
     let claude = paths::claude_dir().ok_or(NO_HOME)?;
     reveal::values(&claude, alert).map_err(conversation_error)
+}
+
+/// The user says that the values of an alert are real, or takes that back. Returns false when some
+/// of its public numbers can't be replaced from now on.
+#[tauri::command(async)]
+pub fn set_real(id: String, on: bool) -> Result<bool, String> {
+    let dir = data_dir()?;
+    if !on {
+        return real::forget(&dir, &id)
+            .map(|()| true)
+            .map_err(storage_error);
+    }
+    let alerts = alerts::list(&dir, MAX_LISTED).map_err(storage_error)?;
+    let alert = alerts.iter().find(|alert| alert.id == id);
+    let alert = alert.ok_or("This alert is no longer there.")?;
+    let claude = paths::claude_dir().ok_or(NO_HOME)?;
+    real::remember(&dir, alert, || reveal::public_values(&claude, alert)).map_err(storage_error)
+}
+
+#[tauri::command(async)]
+pub fn forget_real_values() -> Result<Status, String> {
+    real::forget_all(&data_dir()?).map_err(storage_error)?;
+    get_status()
+}
+
+#[tauri::command(async)]
+pub fn count_replaced() -> Result<Replaced, String> {
+    counter::replaced(&data_dir()?).map_err(storage_error)
 }
 
 #[tauri::command(async)]

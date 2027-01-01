@@ -6,6 +6,7 @@ import type { Alert } from '../api';
 import { namesOf } from '../apps';
 import type { Ares } from '../useAres';
 import { FoundValues } from './FoundValues';
+import { NextTime } from './NextTime';
 
 interface Props {
   alert: Alert;
@@ -18,6 +19,7 @@ interface Props {
 export function RealOrNot({ alert, ares, onDone }: Props) {
   const { id, app, findings } = alert;
   const [isReal, setIsReal] = useState(false);
+  const [isKnown, setIsKnown] = useState<boolean>();
   const heading = useRef<HTMLHeadingElement>(null);
   const hasAnswered = useRef(false);
   useEffect(() => {
@@ -30,6 +32,8 @@ export function RealOrNot({ alert, ares, onDone }: Props) {
   const answer = (real: boolean) => {
     hasAnswered.current = true;
     setIsReal(real);
+    setIsKnown(undefined);
+    void ares.setReal(id, real).then(setIsKnown);
   };
   const finish = () => void ares.markDone([id]).then((saved) => saved && onDone());
 
@@ -64,6 +68,7 @@ export function RealOrNot({ alert, ares, onDone }: Props) {
           <li key={step}>{step}</li>
         ))}
       </ol>
+      <NextTime alert={alert} ares={ares} isKnown={isKnown} />
       <div className="ask-actions">
         {tokenLinks(findings, ares.tokenPages).map(({ site, kind }) => (
           <FlpButton key={kind} onClick={() => void ares.openTokenPage(kind)}>

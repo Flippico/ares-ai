@@ -20,6 +20,7 @@ import type { Ares } from '../useAres';
 import { longTimeInText } from '../when';
 import { AppProblem } from './AppProblem';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { CoverageRing } from './CoverageRing';
 import { PagePane } from './Pane';
 import { LoadProblem } from './PolicyProblem';
@@ -341,19 +342,15 @@ export function AppsPage({ ares, nav, isNarrow, backLabel }: Props) {
               </p>
             )}
           </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Check again"
-            title="Check again"
+          <IconButton
+            label="Check again"
+            icon="refresh"
             data-key="check-apps"
             onClick={({ currentTarget }) => {
               turn(currentTarget.querySelector('.icon'));
               void ares.retryApps().then((loaded) => loaded && ares.announce('AI tools checked.'));
             }}
-          >
-            <Icon name="refresh" />
-          </button>
+          />
         </header>
         {app ? (
           <>

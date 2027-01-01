@@ -12,9 +12,9 @@ import type { Loaded } from './loaded';
 import { describeProtection, isOnlyRepair } from './protection';
 import { count } from './skills';
 import { useAccount } from './useAccount';
+import { useReplaced } from './useReplaced';
 import { useSkills } from './useSkills';
 import { useStore } from './useStore';
-import { onlyWarns } from './stage';
 
 // Everything the app knows, and everything it can change.
 export function useAres() {
@@ -106,6 +106,8 @@ export function useAres() {
       window.removeEventListener('focus', update);
     };
   }, [announce, refresh, refreshAccount, refreshApps, refreshPolicy, refreshSkills, refreshStartup]);
+
+  const replaced = useReplaced();
 
   const attempt = async (action: () => Promise<void>) => {
     setFailure('');
@@ -231,7 +233,9 @@ export function useAres() {
     news,
     announce,
     dismissFailure: () => setFailure(''),
-    blocks: !onlyWarns && status.value?.blocking === true && !isLeftOut(account.value, 'prompt_blocking'),
+    replaces: status.value?.replaces === true && status.value.masking && !isLeftOut(account.value, 'masking'),
+    blocks: status.value?.replaces === true && status.value.blocking === true && !isLeftOut(account.value, 'prompt_blocking'),
+    replaced,
     success,
     dismissSuccess: () => setSuccess(''),
     account,
@@ -258,6 +262,14 @@ export function useAres() {
     showAppSettings: (id: AppId) => run(async () => void (await api.showAppSettings(id))),
     setBlocking: (on: boolean) => run(async () => setStatus({ value: await api.setBlocking(on) })),
     setMasking: (on: boolean) => run(async () => setStatus({ value: await api.setMasking(on) })),
+    // Resolves to whether every value will be replaced, or to nothing when it wasn't saved.
+    setReal: async (id: string, on: boolean) => {
+      let isKnown: boolean | undefined;
+      await run(async () => void (isKnown = await api.setReal(id, on)));
+      return isKnown;
+    },
+    forgetRealValues: () => run(async () => setStatus({ value: await api.forgetRealValues() })),
+    setReplaces: (on: boolean) => run(async () => setStatus({ value: await api.setReplaces(on) })),
     setMessages: (on: boolean) => run(async () => setStatus({ value: await api.setMessages(on) })),
     // `leave` runs once the alerts are cleared, before they go from the list.
     clearHistory: (leave: () => Promise<void>) =>

@@ -1,32 +1,25 @@
+import { FlpButton } from '@flippico/design-system/button';
+import { FlpEmpty } from '@flippico/design-system/empty';
 import { FlpInput } from '@flippico/design-system/input';
 import { useEffect, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import type { Nav } from '../nav';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 
 export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className="back" aria-label={`Back to ${label}`} onClick={onClick}>
-      <Icon name="back" size={12} />
+    <FlpButton variant="ghost" size="s" aria-label={`Back to ${label}`} onClick={onClick}>
+      <Icon slot="prefix" name="back" size={12} />
       {label}
-    </button>
+    </FlpButton>
   );
 }
 
 export function SearchButton({ isOpen, onClick }: { isOpen: boolean; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      className="icon-button"
-      aria-label="Search"
-      title="Search"
-      aria-expanded={isOpen}
-      data-key="search"
-      onClick={onClick}
-    >
-      <Icon name="search" />
-    </button>
+    <IconButton label="Search" icon="search" aria-expanded={isOpen} data-key="search" onClick={onClick} />
   );
 }
 
@@ -71,10 +64,7 @@ function SearchField({ nav: { search, setSearch }, label }: { nav: Nav; label: s
 
 export function NoMatches() {
   return (
-    <div className="list-note no-matches">
-      <strong>No matches</strong>
-      <p className="muted small">Try another name.</p>
-    </div>
+    <FlpEmpty size="s" heading="No matches" description="Try another name." />
   );
 }
 

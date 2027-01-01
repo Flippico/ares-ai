@@ -1,3 +1,4 @@
+import { FlpAlert } from '@flippico/design-system/alert';
 import type { ReactNode } from 'react';
 
 import { Icon } from './Icon';
@@ -14,13 +15,10 @@ interface Props {
 
 export function Notice({ title, text, isOff = false, isInfo = false, children }: Props) {
   return (
-    <div className="notice-card">
-      <Icon name={isInfo ? 'info' : isOff ? 'off' : 'warning'} />
-      <div className="grow">
-        <strong>{title}</strong>
-        {text && <p className="muted small">{text}</p>}
-        {children && <div className="notice-action">{children}</div>}
-      </div>
-    </div>
+    <FlpAlert open live="polite" size="s" variant={isInfo ? 'neutral' : 'warning'} heading={title} className="notice">
+      <Icon slot="icon" name={isInfo ? 'info' : isOff ? 'off' : 'warning'} />
+      {text && <p className="muted small">{text}</p>}
+      {children && <div className="notice-action">{children}</div>}
+    </FlpAlert>
   );
 }

@@ -45,10 +45,9 @@ impl Session {
         let folder = dir.join(DIR);
         files::ensure_private_dir(dir)?;
         files::ensure_private_dir(&folder)?;
-        let name = format!("{}.jsonl", digest(NAME_KEY, &[id]));
         let mut options = OpenOptions::new();
         options.read(true).append(true).create(true).mode(0o600);
-        let mut file = options.open(folder.join(name))?;
+        let mut file = options.open(folder.join(file_name(id)))?;
         files::lock(&file)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
@@ -68,6 +67,20 @@ impl Session {
             session.pending.push(b'\n');
         }
         Ok(session)
+    }
+
+    /// `None` for a session that Ares AI has forgotten.
+    pub fn existing(dir: &Path, id: &str) -> io::Result<Option<Self>> {
+        match dir.join(DIR).join(file_name(id)).try_exists()? {
+            true => Self::open(dir, id).map(Some),
+            false => Ok(None),
+        }
+    }
+
+    /// The kind and number of a value that has been replaced before.
+    pub fn known_mask(&self, value: &str) -> Option<(Kind, u32)> {
+        let value = digest(self.key.as_bytes(), &["mask", value]);
+        self.masks.get(&value).copied()
     }
 
     /// The same value always gets the same kind and number.
@@ -156,6 +169,10 @@ impl Session {
     }
 }
 
+fn file_name(id: &str) -> String {
+    format!("{}.jsonl", digest(NAME_KEY, &[id]))
+}
+
 /// Removes the sessions that have not been used for a month.
 pub fn clean(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir.join(DIR)) else {
@@ -174,13 +191,13 @@ fn is_old(entry: &DirEntry) -> bool {
     age.is_some_and(|age| age > MAX_AGE)
 }
 
-fn random_key() -> io::Result<String> {
+pub fn random_key() -> io::Result<String> {
     let mut bytes = [0; 32];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(hex(&bytes))
 }
 
-fn digest(key: &[u8], parts: &[&str]) -> String {
+pub fn digest(key: &[u8], parts: &[&str]) -> String {
     let mac = Hmac::<Sha256>::new_from_slice(key);
     let mut mac = mac.expect("HMAC takes a key of any length");
     for part in parts {

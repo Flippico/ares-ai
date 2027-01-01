@@ -1,8 +1,11 @@
+import { FlpButton } from '@flippico/design-system/button';
+
 import type { Nav, Page } from '../nav';
 import { pageTitles } from '../nav';
 import type { Ares } from '../useAres';
 import { BackButton, SearchButton } from './Pane';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { Menu } from './Menu';
 
 const pages: Page[] = ['activity', 'sessions', 'apps', 'skills', 'commands', 'files', 'services', 'tools', 'check', 'settings'];
@@ -44,6 +47,7 @@ export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews =
       ) : (
         <Menu
           className="view-menu"
+          variant="ghost"
           items={pages.map((page) => ({
             value: page,
             label: pageTitles[page],
@@ -54,34 +58,31 @@ export function Toolbar({ ares, nav, backLabel, isOverview, needs = 0, reviews =
           onSelect={(page) => nav.go(page as Page)}
         >
           {pageTitles[place.page]}
-          <Icon name="down" size={12} />
         </Menu>
       )}
       <span className="grow" data-tauri-drag-region />
-      <button
-        type="button"
-        className="pill"
+      <FlpButton
+        size="s"
+        className="state-button"
         data-state={state}
         data-key="protection"
         onClick={() => (state === 'attention' ? home() : open({ page: 'settings' }))}
       >
-        {state !== 'loading' && <Icon name={state === 'protected' ? 'check' : state === 'off' ? 'off' : 'warning'} />}
+        {state !== 'loading' && (
+          <Icon slot="prefix" name={state === 'protected' ? 'check' : state === 'off' ? 'off' : 'warning'} />
+        )}
         {text}
-      </button>
+      </FlpButton>
       {!withoutSearch.has(place.page) && (
         <SearchButton isOpen={search !== undefined} onClick={toggleSearch} />
       )}
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Settings"
-        title="Settings"
+      <IconButton
+        label="Settings"
+        icon="settings"
         data-key="settings"
         aria-current={place.page === 'settings' ? 'page' : undefined}
         onClick={() => place.page !== 'settings' && open({ page: 'settings' })}
-      >
-        <Icon name="settings" />
-      </button>
+      />
     </header>
   );
 }

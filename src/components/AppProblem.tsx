@@ -1,4 +1,3 @@
-import { FlpBadge } from '@flippico/design-system/badge';
 import { FlpButton } from '@flippico/design-system/button';
 
 import type { App } from '../api';
@@ -6,7 +5,7 @@ import { isAboutFile, problemText } from '../apps';
 import type { Problem } from '../apps';
 import { thenFocusHeading } from '../nav';
 import type { Ares } from '../useAres';
-import { Icon } from './Icon';
+import { Badge } from './Badge';
 
 // Why an AI tool isn't protected, and what to do about it.
 export function AppProblem({ app, problem, ares }: { app: App; problem: Problem; ares: Ares }) {
@@ -16,12 +15,9 @@ export function AppProblem({ app, problem, ares }: { app: App; problem: Problem;
 
   return (
     <article>
-      <FlpBadge className="needs-badge" variant="warning">
-        <span className="badge-content">
-          <Icon name="warning" />
-          {badge}
-        </span>
-      </FlpBadge>
+      <Badge icon="warning" variant="warning" isAlone>
+        {badge}
+      </Badge>
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         {title}
       </h2>

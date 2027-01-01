@@ -12,7 +12,6 @@ import type { Ares } from '../useAres';
 import { ActivitySummary, kindOf, kindTitles } from './ActivitySummary';
 import type { Kind } from './ActivitySummary';
 import { ConfirmDialog } from './Confirm';
-import { Icon } from './Icon';
 import { ItemDetail } from './ItemDetail';
 import { Menu } from './Menu';
 import { Notices } from './Notices';
@@ -69,6 +68,13 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
   const chosen = all.find(({ id }) => id === place.item);
   const first = shownNeeds[0] ?? shownHistory[0];
   const toPick = !isNarrow && !isLoading && !chosen ? first?.id : undefined;
+  // An item that was opened from elsewhere, such as the list of replaced values, must be in the list.
+  useEffect(() => {
+    if (!place.item || place.isPicked) return;
+    if ([...shownNeeds, ...shownHistory].some(({ id }) => id === place.item)) return;
+    setFilter(undefined);
+    setPicked(undefined);
+  }, [place.item, place.isPicked]);
   // Keeps the item in view, also when newer ones arrive.
   useEffect(() => {
     if (toPick !== undefined) select(toPick, true);
@@ -110,6 +116,8 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
       groups={groups}
       needs={inFilter(needs).length}
       isLoading={isLoading}
+      ares={ares}
+      nav={nav}
       current={kind}
       selected={isNarrow ? undefined : item?.id}
       onPick={pick}
@@ -129,13 +137,11 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
           action={
             <Menu
               label="More"
-              className="icon-button"
+              icon="more"
               placement="bottom-end"
               items={[{ value: 'clear', label: 'Clear history', disabled: history.length === 0 }]}
               onSelect={() => setAsking(true)}
-            >
-              <Icon name="more" />
-            </Menu>
+            />
           }
         >
           {isNarrow && summary}
@@ -151,7 +157,6 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
                 onSelect={(value) => setFilter(apps.find((app) => app === value))}
               >
                 {only ? nameOf(only) : 'All tools'}
-                <Icon name="down" size={12} />
               </Menu>
             </div>
           )}

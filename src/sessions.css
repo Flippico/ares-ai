@@ -20,21 +20,6 @@
   font-weight: var(--flp-font-weight-normal);
 }
 
-.session-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--flp-color-text-secondary);
-}
-
-.session-state[data-state='working'] > .session-dot {
-  background: var(--flp-color-status-success-fg);
-}
-
-.session-state[data-state='waiting'] > .session-dot {
-  background: var(--flp-color-status-warning-fg);
-}
-
 /* The state, on the corner of the logo */
 .row-sign:is([data-state='working'], [data-state='waiting'])::after {
   content: '';
@@ -172,21 +157,6 @@
   border-top: 1px solid var(--flp-color-border-default);
 }
 
-.session-alerts {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  margin-top: 0.75rem;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--flp-color-status-warning-fg);
-  border-radius: 0.75rem;
-}
-
-.session-alerts > .icon {
-  flex: none;
-  color: var(--flp-color-status-warning-fg);
-}
-
 .session-heading {
   margin: 1.5rem 0 0.25rem;
 }
@@ -310,10 +280,7 @@
   color: var(--flp-color-status-warning-fg);
 }
 
-.sent-flag[data-kind='hidden'] > .icon {
-  color: var(--flp-color-text-accent);
-}
-
+/* Something reached the AI with placeholders instead of the real values. */
 .sent-text {
   display: grid;
   gap: 0.5rem;
@@ -341,6 +308,44 @@
   color: var(--flp-color-bg-raised);
 }
 
+/* A value in short, and what the AI got instead */
+.pair,
+.pair-to {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+code.placeholder {
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--flp-color-accent-subtle);
+  color: var(--flp-color-text-accent);
+  font-weight: var(--flp-font-weight-semibold);
+}
+
+.replaced h4 {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.replaced li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--flp-color-border-default);
+  font-size: 0.8125rem;
+}
+
+.sent-text mark.placeholder {
+  background: var(--flp-color-accent-subtle);
+  color: var(--flp-color-text-accent);
+  font-weight: var(--flp-font-weight-semibold);
+}
+
 @media (hover: hover) {
   .amount:not([aria-pressed='true']):hover,
   .sent > summary:hover {
@@ -361,4 +366,102 @@
   .sent > summary > .icon:last-child {
     transition: none;
   }
+}
+
+/* What happens to a real value from now on */
+.next-time {
+  display: flex;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--flp-color-bg-muted);
+}
+
+.next-time > .icon {
+  flex: none;
+  margin-top: 0.1875rem;
+  color: var(--flp-color-status-warning-fg);
+}
+
+.next-time p {
+  margin: 0.125rem 0 0;
+  color: var(--flp-color-text-secondary);
+}
+
+.next-time flp-button {
+  margin-top: 0.5rem;
+}
+
+.next-time[data-on='true'] {
+  background: var(--flp-color-accent-subtle);
+}
+
+.next-time[data-on='true'] > .icon {
+  color: var(--flp-color-text-accent);
+}
+
+.replaced-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.replaced-count > .icon {
+  color: var(--flp-color-text-accent);
+}
+
+/* The values behind the counter */
+.replaced-dialog {
+  --flp-modal-width: 44rem;
+}
+
+.replaced-note {
+  margin: 0 0 0.5rem;
+}
+
+.replaced-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replaced-list > li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--flp-color-border-default);
+}
+
+.replaced-list ~ p {
+  margin: 0.75rem 0 0;
+}
+
+.replaced-list .pair {
+  display: flex;
+  margin-bottom: 0.25rem;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.session-alert {
+  margin-top: 1rem;
+}
+
+.session-alert::part(message) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sent-title .badge {
+  margin-left: 0.5rem;
+  vertical-align: middle;
 }

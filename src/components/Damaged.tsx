@@ -1,11 +1,10 @@
-import { FlpBadge } from '@flippico/design-system/badge';
 import { FlpButton } from '@flippico/design-system/button';
 
 import { describeDamage } from '../damage';
 import { shortPath } from '../describe';
 import { thenFocusHeading } from '../nav';
 import type { Ares } from '../useAres';
-import { Icon } from './Icon';
+import { Badge } from './Badge';
 
 interface Props {
   ares: Ares;
@@ -21,12 +20,9 @@ export function Damaged({ ares, error, what, isPage = false }: Props) {
 
   return (
     <article className="damaged">
-      <FlpBadge className="needs-badge" variant="warning">
-        <span className="badge-content">
-          <Icon name="warning" />
-          Needs you
-        </span>
-      </FlpBadge>
+      <Badge icon="warning" variant="warning" isAlone>
+        Needs you
+      </Badge>
       <Heading className="detail-title" data-heading={isPage ? 'page' : 'item'} tabIndex={-1}>
         {title}
       </Heading>

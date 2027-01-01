@@ -12,7 +12,7 @@ import { entriesOf, keyOf, toolsOf } from '../targets';
 import type { Ares } from '../useAres';
 import { AddRule, addFields } from './AddRule';
 import { choiceLabel } from './ChoiceControl';
-import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { Notice } from './Notice';
 import { DetailPane, EmptyPage, ListPane, NoMatches } from './Pane';
 import { PolicyProblem } from './PolicyProblem';
@@ -133,17 +133,7 @@ function Rules({ ares, nav, group, isNarrow, backLabel, onAdd }: Props & { onAdd
         action={
           kind &&
           policy && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Add a rule"
-              title="Add a rule"
-              aria-haspopup="dialog"
-              data-key="add"
-              onClick={onAdd}
-            >
-              <Icon name="plus" />
-            </button>
+            <IconButton label="Add a rule" icon="plus" aria-haspopup="dialog" data-key="add" onClick={onAdd} />
           )
         }
       >

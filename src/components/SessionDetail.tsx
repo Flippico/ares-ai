@@ -1,5 +1,7 @@
+import { FlpAlert } from '@flippico/design-system/alert';
 import { FlpButton } from '@flippico/design-system/button';
 import { FlpSkeleton } from '@flippico/design-system/skeleton';
+import { FlpStatusDot } from '@flippico/design-system/status-dot';
 import { useState } from 'react';
 
 import { alertKey } from '../activity';
@@ -17,6 +19,7 @@ import { AppLogo } from './AppLogo';
 import { Icon, Mark } from './Icon';
 import { SentList } from './SentList';
 
+const dots: Partial<Record<Session['state'], 'success' | 'warning'>> = { working: 'success', waiting: 'warning' };
 const groups: Group[] = ['prompts', 'files', 'commands', 'tools', 'added'];
 
 // From this Mac to the provider. The dots move only while something is sent.
@@ -123,22 +126,26 @@ interface Props {
 export function SessionDetail({ session, app, ares, nav }: Props) {
   const { data, retry } = useSent(session);
   const [picked, setPicked] = useState<Group>();
+  const [onlyReplaced, setOnlyReplaced] = useState(false);
   const { value: sent, error } = data;
   const alerts = ares.alerts.value?.filter(
     (alert) => alert.app === session.app && alert.sessionId === session.sessionId,
   );
   const seen = alerts?.filter(({ action, findings }) => action === 'exposed' && findings.length > 0) ?? [];
   const latest = seen[0];
-  const shown = sent?.items.filter((item) => picked === undefined || groupOf(item) === picked) ?? [];
+  const replaced = sent?.items.filter(({ hidden }) => hidden > 0) ?? [];
+  const values = replaced.reduce((sum, { hidden }) => sum + hidden, 0);
+  const isFiltered = onlyReplaced && replaced.length > 0;
+  const shown =
+    (isFiltered ? replaced : sent?.items)?.filter((item) => picked === undefined || groupOf(item) === picked) ?? [];
 
   return (
     <article className="session">
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         {titleOf(session, app)}
       </h2>
-      <p className="session-state" data-state={session.state}>
-        <span className="session-dot" aria-hidden="true" />
-        {stateTexts[session.state]}
+      <p className="session-state">
+        <FlpStatusDot tone={dots[session.state] ?? 'idle'} label={stateTexts[session.state]} />
         <span className="muted">
           {session.folder && `${visible(shortPath(session.folder))} · `}
           last change {longTimeInText(session.last)}
@@ -146,15 +153,34 @@ export function SessionDetail({ session, app, ares, nav }: Props) {
       </p>
       <Flow session={session} app={app} />
       {latest && (
-        <p className="session-alerts">
-          <Icon name="warning" />
+        <FlpAlert open live="polite" size="s" variant="warning" className="notice session-alert">
+          <Icon slot="icon" name="warning" />
           <span className="grow">
             The AI saw sensitive data {count(seen.length, 'time', 'times')} in this session.
           </span>
           <FlpButton size="s" onClick={() => nav.open({ page: 'activity', item: alertKey(latest.id) })}>
             Show
           </FlpButton>
-        </p>
+        </FlpAlert>
+      )}
+      {replaced.length > 0 && (
+        <FlpAlert open live="polite" size="s" className="notice session-alert">
+          <Icon slot="icon" name="lock" />
+          <span className="grow">
+            {count(values, 'value was', 'values were')} replaced in {count(replaced.length, 'message', 'messages')}{' '}
+            below.
+          </span>
+          <FlpButton
+            size="s"
+            onClick={() => {
+              // A kind without replaced values would leave the list empty.
+              setPicked(undefined);
+              setOnlyReplaced(!isFiltered);
+            }}
+          >
+            {isFiltered ? 'Show all' : 'Show only these'}
+          </FlpButton>
+        </FlpAlert>
       )}
       <h3 className="session-heading">What was sent</h3>
       {error !== undefined ? (
@@ -175,8 +201,12 @@ export function SessionDetail({ session, app, ares, nav }: Props) {
               This is a long conversation, so you see only the newest {formatNumber(sent.items.length)} entries.
             </p>
           )}
-          <Amounts items={sent.items} app={app} picked={picked} onPick={setPicked} />
-          <SentList key={picked} items={shown} session={session} />
+          <Amounts items={isFiltered ? replaced : sent.items} app={app} picked={picked} onPick={setPicked} />
+          <SentList key={`${picked} ${isFiltered}`} items={shown}
+            session={session}
+            alerts={alerts ?? []}
+            onOpen={(alert) => nav.open({ page: 'activity', item: alertKey(alert.id) })}
+          />
           <p className="muted small session-source">
             Read from the conversation that {app} stores on this Mac. Ares AI doesn’t copy it or send it anywhere.
           </p>

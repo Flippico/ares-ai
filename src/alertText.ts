@@ -4,7 +4,6 @@ import { isMessage, messageText } from './messages';
 import { isUnchecked, readable, splitPath, splitTool } from './describe';
 import { shortTime } from './when';
 import { visible } from './skills';
-import { onlyWarns } from './stage';
 
 export type IconName =
   | 'warning'
@@ -61,7 +60,7 @@ export function sourceName({ kind, name }: Alert['source']) {
   return visible(connected ? readable(connected.tool) : name);
 }
 
-function originOf(source: Alert['source']) {
+export function originOf(source: Alert['source']) {
   const name = sourceName(source);
   if (source.kind === 'command') return name ? `Output of ${name}` : 'Output of a command';
   if (source.kind === 'tool') return name ? `Result of ${name}` : 'Result of an action';
@@ -106,7 +105,7 @@ export function alertText(alert: Alert, nameOf: NameOf): Text {
     case 'exposed':
       return text(
         alert.done ? 'warning-outline' : 'warning',
-        onlyWarns ? `${app} sent ${what}` : `${app} saw ${what}`,
+        `${app} sent ${what}`,
         inside(origin),
         undefined,
         [alert.done && 'Marked as done', project && `in ${project}`].filter(Boolean).join(', ') || origin,
@@ -114,11 +113,11 @@ export function alertText(alert: Alert, nameOf: NameOf): Text {
     case 'masked': {
       if (findings.length === 1) {
         const where = source.kind === 'file' ? `in ${name}` : `from ${name}`;
-        return text('lock', `Hid ${what}`, `${origin}, ${by}`, name ? `Hid ${what} ${where}` : undefined);
+        return text('lock', `Replaced ${what}`, `${origin}, ${by}`, name ? `Replaced ${what} ${where}` : undefined);
       }
       const kind = source.kind === 'tool' ? 'action' : source.kind;
       const where = source.kind === 'file' ? name : origin.replace(/^\w/, (first) => `the ${first.toLowerCase()}`);
-      return text('lock', `Hid ${what} in ${where}`, inside(`${app}, ${kind}`));
+      return text('lock', `Replaced ${what} in ${where}`, inside(`${app}, ${kind}`));
     }
     case 'blocked': {
       const labels = [...new Set(findings.map(({ label }) => label))].join(', ');

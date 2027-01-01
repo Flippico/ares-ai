@@ -125,9 +125,10 @@ const shapes: Record<Name, ReactNode> = {
   ),
 };
 
-export function Icon({ name, size = 14 }: { name: Name; size?: number }) {
+export function Icon({ name, size = 14, slot }: { name: Name; size?: number; slot?: string }) {
   return (
     <svg
+      slot={slot}
       className="icon"
       data-icon={name}
       viewBox="0 0 16 16"

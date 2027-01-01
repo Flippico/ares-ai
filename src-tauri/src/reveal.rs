@@ -2,7 +2,7 @@
 //! conversation that Claude Code stores on this Mac, and only when the user asks.
 
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -13,11 +13,13 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::alerts::{Action, Alert};
+use crate::alerts::{Action, Alert, SourceKind};
 use crate::apps::AppId;
 use crate::claude::store;
 use crate::files::entries;
+use crate::hook;
 use crate::json::{millis, strings};
+use crate::sessions::Session;
 
 /// An entry is stored right after its alert. A hook of another tool can delay it.
 const BEFORE_MS: i128 = 3_000;
@@ -26,6 +28,7 @@ const MINUTE_MS: i128 = 60_000;
 const MINUTE_LEN: usize = "2026-01-01T00:00".len();
 const MAX_VALUES: usize = 20;
 const AROUND: usize = 60;
+const MAX_FILE: u64 = 16 * 1024 * 1024;
 
 /// Has no `Debug`, so that it can't end up in a log.
 #[derive(Serialize)]
@@ -35,6 +38,56 @@ pub struct Revealed {
     pub before: String,
     pub value: String,
     pub after: String,
+    /// What the AI got instead of the value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+}
+
+/// The values that were replaced in a file, from the file as it is now. The keyed hashes of the
+/// session say which value a placeholder stands for. Empty when the file no longer has them all.
+pub fn replaced(data: &Path, alert: &Alert) -> io::Result<Vec<Revealed>> {
+    let is_file = alert.source.kind == SourceKind::File;
+    if alert.action != Action::Masked || !is_file || alert.placeholders.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Some(session) = Session::existing(data, &alert.session_id)? else {
+        return Ok(Vec::new());
+    };
+    let Some(text) = file_text(Path::new(&alert.source.name))? else {
+        return Ok(Vec::new());
+    };
+    let mut found: Vec<Option<Revealed>> = alert.placeholders.iter().map(|_| None).collect();
+    for location in ares_detect::locate(&text) {
+        let value = location.value(&text);
+        let Some((kind, number)) = session.known_mask(value) else {
+            continue;
+        };
+        let placeholder = hook::format_mask(kind, number);
+        let place = alert.placeholders.iter().position(|p| *p == placeholder);
+        if let Some(place) = place.filter(|place| found[*place].is_none()) {
+            found[place] = Some(Revealed {
+                label: location.finding(&text).label,
+                before: line_end(&text[..location.span.start]),
+                value: value.to_owned(),
+                after: line_start(&text[location.span.end..]),
+                placeholder: Some(placeholder),
+            });
+        }
+    }
+    let found: Option<Vec<Revealed>> = found.into_iter().take(MAX_VALUES).collect();
+    Ok(found.unwrap_or_default())
+}
+
+/// `None` when the file is gone, too large or no text.
+fn file_text(path: &Path) -> io::Result<Option<String>> {
+    // A pipe would never end.
+    let is_readable = |data: fs::Metadata| data.is_file() && data.len() <= MAX_FILE;
+    if !path.is_absolute() || !fs::metadata(path).is_ok_and(is_readable) {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(MAX_FILE).read_to_end(&mut bytes)?;
+    Ok(String::from_utf8(bytes).ok())
 }
 
 /// Only for what Claude has seen itself. Empty when the conversation no longer has it.
@@ -62,6 +115,14 @@ pub fn values(claude: &Path, alert: &Alert) -> io::Result<Vec<Revealed>> {
         }
     }
     Ok(Vec::new())
+}
+
+/// The numbers of an alert that are public, such as a NIP.
+pub fn public_values(claude: &Path, alert: &Alert) -> Vec<String> {
+    let mut alert = alert.clone();
+    alert.findings.retain(|finding| finding.kind.is_public());
+    let values = values(claude, &alert).unwrap_or_default().into_iter();
+    values.map(|found| found.value).collect()
 }
 
 /// The file of the session, then those of its helper agents.
@@ -135,6 +196,7 @@ fn find(entry: &Value, wanted: &[Finding]) -> Option<Vec<Revealed>> {
                     before: line_end(&text[..location.span.start]),
                     value: value.to_owned(),
                     after: line_start(&text[location.span.end..]),
+                    placeholder: None,
                 };
                 found.push((finding, line));
             }

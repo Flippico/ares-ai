@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2027-01-01)
 
+- A new switch, **Replace sensitive data**, in the side menu and in the settings. AI then gets placeholders instead of the keys, passwords, card numbers, IBANs and PESEL numbers that it reads in files and command output. It is off until you turn it on.
+- Messages with replaced values are marked in Live traffic. In the text, you see each placeholder that the AI got and which value it stands for, in short. A session can show only these messages. For a file, you can also look at the full value: it is read from the file again and never stored.
+- When you say that a value is real, Ares AI tells you what happens to it from now on. A NIP number that you call real is replaced too. Other NIP numbers stay visible, because they are public.
+- A counter shows how many values were replaced, in the side menu and above Activity. Click it to see which values these were and what AI got instead.
+- When you approve a skill and your approvals aren't counted, the Skills page says so and lets you turn counting on.
+- With this switch on, you can also have prompts with sensitive data blocked. Ares AI can't change the text of a prompt.
+- Labels, notices, buttons and menus look the same on every page.
 - Ares AI comes as a disk image (DMG). Open it and drag the app to Applications.
 
 ## 0.8.0 (2026-12-31)

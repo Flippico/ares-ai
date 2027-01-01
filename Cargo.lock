@@ -49,7 +49,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "ares-account"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "ares-license",
  "base64 0.23.1",
@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "ares-ai"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "aho-corasick",
  "ares-account",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "ares-detect"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "regex",
  "serde",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "ares-license"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "ares-policy"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "icu_normalizer",
  "serde",
@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "ares-skills"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "regex",
  "serde",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "ares-update"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",

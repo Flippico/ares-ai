@@ -10,7 +10,8 @@ import type { Nav } from '../nav';
 import { count, groupSkills, needsLook, visible, worstFirst } from '../skills';
 import { entriesOf, inOrder } from '../targets';
 import type { Ares } from '../useAres';
-import { Icon } from './Icon';
+import { CountApprovals } from './CountApprovals';
+import { IconButton } from './IconButton';
 import { Menu } from './Menu';
 import { Notice } from './Notice';
 import { Paywall } from './Paywall';
@@ -170,26 +171,21 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
         searchLabel="Search skills"
         action={
           <>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Check again"
-              title="Check again"
-              aria-disabled={scanning || value?.licensed === false}
+            <IconButton
+              label="Check again"
+              icon="refresh"
+              loading={scanning}
+              disabled={value?.licensed === false}
               data-key="scan"
               onClick={scan}
-            >
-              <Icon name="refresh" />
-            </button>
+            />
             <Menu
               label="More"
-              className="icon-button"
+              icon="more"
               placement="bottom-end"
               items={[{ value: 'settings', label: 'Skill settings' }]}
               onSelect={() => open({ page: 'settings', item: 'skills' })}
-            >
-              <Icon name="more" />
-            </Menu>
+            />
           </>
         }
       >
@@ -222,6 +218,7 @@ export function SkillsPage({ ares, nav, isNarrow, backLabel }: Props) {
                 </FlpButton>
               </Notice>
             )}
+            <CountApprovals ares={ares} />
             {value?.enabled && ares.apps.value && !isActive(apps) && (
               <Notice
                 isOff={protection.state === 'off'}

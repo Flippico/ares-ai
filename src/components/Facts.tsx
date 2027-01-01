@@ -1,16 +1,8 @@
+import { FlpDescriptions } from '@flippico/design-system/descriptions';
 import type { ReactNode } from 'react';
 
 export type Fact = [string, ReactNode];
 
-export function Facts({ facts }: { facts: Fact[] }) {
-  return (
-    <dl className="facts">
-      {facts.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+export const Facts = ({ facts }: { facts: Fact[] }) => (
+  <FlpDescriptions className="facts" size="s" items={facts.map(([label, value]) => ({ label, value }))} />
+);

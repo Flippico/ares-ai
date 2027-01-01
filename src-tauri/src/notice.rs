@@ -79,7 +79,8 @@ pub fn exposure(findings: &[Finding], app: AppId) -> String {
 }
 
 pub const DAMAGED_CONFIG: &str = "Ares AI cannot read its settings, so the default settings \
-    apply. Prompts with sensitive data are not blocked. Open Ares AI to reset them.";
+    apply. Sensitive data is not replaced, and prompts with it are not blocked. Open Ares AI to \
+    reset them.";
 
 pub const DAMAGED_RULES: &str = "Ares AI cannot read your rules for skills and tools, so only the \
     starting rules apply. What you blocked is not blocked now. Open Ares AI to reset them.";

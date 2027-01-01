@@ -1,3 +1,4 @@
+import { FlpButton } from '@flippico/design-system/button';
 import type { ReactNode } from 'react';
 
 import { hasAccount, isLeftOut, leftOutTexts } from '../account';
@@ -6,7 +7,7 @@ import type { Account, App, Status } from '../api';
 import { coverage, hidingNote, isActive, promptDifferences } from '../apps';
 import type { Loaded } from '../loaded';
 import type { Nav } from '../nav';
-import { onlyWarns } from '../stage';
+import { count } from '../skills';
 import type { Ares } from '../useAres';
 import { AccountSettings } from './AccountSettings';
 import { Icon } from './Icon';
@@ -14,6 +15,7 @@ import { DetailPane, ListPane } from './Pane';
 import { LoadProblem, PolicyProblem } from './PolicyProblem';
 import { ProtectionCard } from './ProtectionCard';
 import { DetailLoading } from './RulesLoading';
+import { ReplaceSwitch } from './ReplaceSwitch';
 import { SettingRow } from './SettingRow';
 import { SkillMode } from './SkillMode';
 import { SkillsProblem } from './SkillsProblem';
@@ -52,12 +54,10 @@ const Box = ({ title, children }: { title: string; children: ReactNode }) => (
   </div>
 );
 
-const checks = [
+const checksOf = (replaces: boolean) => [
   {
     title: 'Blocked when found',
-    text: onlyWarns
-      ? 'Hidden text, messages that pretend to come from you, and orders to send secrets away.'
-      : 'Keys and passwords, hidden text, messages that pretend to come from you, and orders to send secrets away.',
+    text: `${replaces ? 'Keys and passwords, hidden' : 'Hidden'} text, messages that pretend to come from you, and orders to send secrets away.`,
   },
   {
     title: 'Asks you first',
@@ -65,15 +65,15 @@ const checks = [
   },
   {
     title: 'Let through',
-    text: 'Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data. '.concat(
-      onlyWarns
-        ? 'Keys and passwords go through too, and you get a warning.'
-        : 'Keys and passwords in a message that arrives go through too, unless you block prompts with sensitive data.',
-    ),
+    text: `Messages that say you approved something. The agent is told that only you can approve. Also answers with an order, because the agent already has them, and personal data. ${
+      replaces
+        ? 'Keys and passwords in a message that arrives go through too, unless you block prompts with sensitive data.'
+        : 'Keys and passwords go through too, and you get a warning.'
+    }`,
   },
 ];
 
-const MessageChecks = ({ apps }: { apps?: App[] }) => {
+const MessageChecks = ({ apps, replaces }: { apps?: App[]; replaces: boolean }) => {
   const codex = apps?.some(({ id, found }) => id === 'codex' && found)
     ? ', and messages in Codex with most models'
     : '';
@@ -87,7 +87,7 @@ const MessageChecks = ({ apps }: { apps?: App[] }) => {
         It finds known patterns only. Your rules for commands, folders and connected services limit what a
         tricked agent can do.
       </Box>
-      {[...checks, last].map(({ title, text }) => (
+      {[...checksOf(replaces), last].map(({ title, text }) => (
         <div className="setting-text" key={title}>
           <strong>{title}</strong>
           <p className="muted">{text}</p>
@@ -142,12 +142,12 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
         ),
       );
     case 'prompts':
-      return shown(status, statusProblem, ({ blocking }) => (
+      return shown(status, statusProblem, ({ blocking, replaces }) => (
         <>
-          {onlyWarns ? (
+          {!replaces ? (
             !isMissing('prompt_check') && (
               <Box title="You get a warning">
-                A prompt with keys, passwords or personal data is still sent. Ares AI tells you what was in it.
+                A prompt with keys, passwords or personal data is still sent. Ares AI tells you what was in it. To block such prompts, first turn on “Replace sensitive data” under Files and command output.
               </Box>
             )
           ) : (
@@ -156,7 +156,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
               help={
                 isMissing('prompt_check') || isMissing('prompt_blocking')
                   ? 'Such a prompt is not sent.'
-                  : 'When this is off, Ares AI warns you, but the prompt is still sent.'
+                  : 'Ares AI can’t change the text of a prompt, only stop it. When this is off, you get a warning, and the prompt is sent.'
               }
               checked={blocking}
               isLeftOut={isMissing('prompt_check') || isMissing('prompt_blocking')}
@@ -166,7 +166,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
           {!isMissing('prompt_check') && (
             <>
               <Box title="Not checked">Images, and files you attach with @.</Box>
-              {promptDifferences(ares.apps.value).map(({ name, text }) => (
+              {promptDifferences(ares.apps.value, ares.blocks).map(({ name, text }) => (
                 <Box key={name} title={`Different in ${name}`}>
                   {text}
                 </Box>
@@ -176,26 +176,44 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
         </>
       ));
     case 'files':
-      return shown(status, statusProblem, ({ masking }) => (
+      return shown(status, statusProblem, ({ masking, realValues }) => (
         <>
           <SettingRow
-            title={onlyWarns ? 'Warn about sensitive data' : 'Hide keys and passwords'}
-            help={
-              onlyWarns
-                ? 'You hear about it when AI sends keys, passwords or personal data to its provider. Nothing is hidden or stopped.'
-                : 'AI sees a placeholder and not the value.'
-            }
+            title="Check files and command output"
+            help="You hear about keys, passwords and personal data that AI reads. When this is off, nothing is checked or replaced."
             checked={masking}
             isLeftOut={isMissing('masking')}
             onChange={ares.setMasking}
           />
+          {masking && <ReplaceSwitch ares={ares} />}
           {!isMissing('masking') && (
-            <Box title={onlyWarns ? 'Not checked' : 'Not hidden'}>
-              {onlyWarns
-                ? 'Output that is too large, and instruction files such as CLAUDE.md.'
-                : 'Personal data, output that is too large to check, the output of failed commands, and instruction files such as CLAUDE.md.'}{' '}
-              {hidingNote(ares.apps.value)}
-            </Box>
+            <>
+              {ares.replaces && (
+                <>
+                  <Box title="What AI gets">
+                    A note in square brackets that starts with “ares” and says what was there, such as a GitHub token.
+                    The same value keeps its number in a conversation. AI can’t write a line with a placeholder into
+                    your files, so your real value stays.
+                  </Box>
+                  {realValues > 0 && (
+                    <Box title="NIP numbers that you called real">
+                      {count(realValues, 'number is', 'numbers are')} replaced too. Ares AI keeps only a fingerprint of
+                      each.{' '}
+                      <FlpButton size="s" onClick={() => void ares.forgetRealValues()}>
+                        Stop replacing them
+                      </FlpButton>
+                    </Box>
+                  )}
+                  <Box title="Not replaced">
+                    What you type in a prompt, company tax numbers (NIP) unless you said that one is real, and in most
+                    tools the output of failed commands. You still see them in Activity.
+                  </Box>
+                </>
+              )}
+              <Box title="Not checked">
+                Output that is too large, and instruction files such as CLAUDE.md. {hidingNote(ares.apps.value)}
+              </Box>
+            </>
           )}
         </>
       ));
@@ -209,7 +227,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
             isLeftOut={isMissing('prompt_check')}
             onChange={ares.setMessages}
           />
-          {!isMissing('prompt_check') && <MessageChecks apps={ares.apps.value} />}
+          {!isMissing('prompt_check') && <MessageChecks apps={ares.apps.value} replaces={ares.replaces} />}
         </>
       ));
     case 'skills':
@@ -253,7 +271,7 @@ function Content({ id, ares }: { id: SectionId; ares: Ares }) {
 }
 
 const featuresOf: Partial<Record<(typeof sections)[number]['id'], Feature[]>> = {
-  prompts: onlyWarns ? ['prompt_check'] : ['prompt_check', 'prompt_blocking'],
+  prompts: ['prompt_check'],
   files: ['masking'],
   messages: ['prompt_check'],
   skills: ['skill_scanner'],

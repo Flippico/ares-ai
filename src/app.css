@@ -155,11 +155,6 @@ flp-dropdown {
   .side-tool,
   .graph-button,
   .row,
-  .back,
-  .pill,
-  .icon-button,
-  .view-menu,
-  .filter-button,
   .line-rule,
   button.line-event,
   .group-toggle
@@ -179,11 +174,11 @@ flp-dropdown {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(flp-button, .icon-button, .pill) {
+  :is(flp-button, flp-icon-button) {
     transition: scale var(--press) var(--ease-out);
   }
 
-  :is(flp-button:not([disabled]), .icon-button, .pill):active {
+  :is(flp-button, flp-icon-button):not([disabled]):active {
     scale: 0.97;
   }
 }
@@ -216,7 +211,7 @@ time,
 .list-count,
 .row-detail,
 .lead,
-.facts dd {
+.facts {
   font-variant-numeric: tabular-nums;
 }
 
