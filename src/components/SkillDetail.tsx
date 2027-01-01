@@ -1,7 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { useMemo, useRef, useState } from 'react';
 
-import { isLeftOut } from '../account';
+import { hasAccount, isLeftOut } from '../account';
 import { whenUsed } from '../advice';
 import type { SkillDetail as Skill, SkillSummary, Skills } from '../api';
 import { canStop, inWords, isWorking, namesOf, ofSkill } from '../apps';
@@ -16,6 +16,8 @@ import { useSkill } from '../useSkill';
 import { dateAndTime } from '../when';
 import { ChoiceControl } from './ChoiceControl';
 import { Confirm } from './Confirm';
+import { Facts } from './Facts';
+import type { Fact } from './Facts';
 import { DetailLoading } from './RulesLoading';
 import { SeverityBadge } from './SeverityBadge';
 import { ShowMore } from './ShowMore';
@@ -155,14 +157,32 @@ function Details({ skill, ares, onReview }: Omit<ActionsProps, 'seen'>) {
   const policy = ares.policy.value;
   const entry = policy && entryFor(policy, { kind: 'skill', name });
 
+  const facts: Fact[] = [
+    ['AI tools', inWords(source.apps.map(namesOf(ares.apps.value)))],
+    ['Source', <bdi>{sourceTitle(source)}</bdi>],
+    ['Folder', <code dir="ltr">{visible(shortPath(folder))}</code>],
+  ];
+  if (domains.length > 0) {
+    facts.push([
+      'Mentions',
+      <ShowMore items={domains} label="Addresses that the skill mentions">
+        {(domain) => (
+          <li key={domain}>
+            <code dir="ltr">{visible(domain)}</code>
+          </li>
+        )}
+      </ShowMore>,
+    ]);
+  }
+
   return (
     <>
-      <SkillStatus skill={skill} />
+      <SkillStatus skill={skill} shares={hasAccount(ares.account.value) ? ares.skills.value?.shares : undefined} />
       <SkillFindings skill={skill} onReview={onReview} />
       {skill.changes.length > 0 && (
         <section className="detail-section">
           <h3>Files that changed</h3>
-          <ShowMore items={skill.changes} className="facts" label="Files that changed">
+          <ShowMore items={skill.changes} className="changed-files" label="Files that changed">
             {({ path, change }) => (
               <li key={path}>
                 <span className="fact-name">{changes[change]}</span>
@@ -172,38 +192,7 @@ function Details({ skill, ares, onReview }: Omit<ActionsProps, 'seen'>) {
           </ShowMore>
         </section>
       )}
-      <dl className="facts">
-        <div>
-          <dt>AI tools</dt>
-          <dd>{inWords(source.apps.map(namesOf(ares.apps.value)))}</dd>
-        </div>
-        <div>
-          <dt>Source</dt>
-          <dd>
-            <bdi>{sourceTitle(source)}</bdi>
-          </dd>
-        </div>
-        <div>
-          <dt>Folder</dt>
-          <dd>
-            <code dir="ltr">{visible(shortPath(folder))}</code>
-          </dd>
-        </div>
-        {domains.length > 0 && (
-          <div>
-            <dt>Mentions</dt>
-            <dd>
-              <ShowMore items={domains} label="Addresses that the skill mentions">
-                {(domain) => (
-                  <li key={domain}>
-                    <code dir="ltr">{visible(domain)}</code>
-                  </li>
-                )}
-              </ShowMore>
-            </dd>
-          </div>
-        )}
-      </dl>
+      <Facts facts={facts} />
       {entry && (
         <ChoiceControl
           title={visible(whenUsed(entry))}

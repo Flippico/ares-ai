@@ -1,3 +1,5 @@
+import { FlpButton } from '@flippico/design-system/button';
+
 import type { SkillDetail, SkillFinding } from '../api';
 import { ruleText } from '../rules';
 import { visible } from '../skills';
@@ -26,8 +28,9 @@ function Finding({ finding: { rule, severity, file, line, excerpt }, onReview }:
       {file && (
         <p className="muted small">
           {onReview && line !== null ? (
-            <button
-              type="button"
+            <FlpButton
+              variant="text"
+              size="s"
               className="text-link"
               aria-haspopup="dialog"
               onClick={(event) => {
@@ -37,7 +40,7 @@ function Finding({ finding: { rule, severity, file, line, excerpt }, onReview }:
               }}
             >
               <code dir="ltr">{visible(file)}</code>, line {line}
-            </button>
+            </FlpButton>
           ) : (
             <>
               <code dir="ltr">{visible(file)}</code>

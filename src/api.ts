@@ -79,6 +79,8 @@ export interface Alert {
   source: Source;
   // Empty on a denied or skill alert, and on an exposed one when the output was too large to check.
   findings: Finding[];
+  // What the AI got instead, one for each finding. Only when values were replaced.
+  placeholders?: string[];
   // 'new', 'changed', 'new-finding', 'unchecked' or the name of a rule.
   skillReason?: string | null;
   // Only when the source is a message between agents.
@@ -93,6 +95,8 @@ export interface Revealed {
   before: string;
   value: string;
   after: string;
+  // What the AI got instead of the value.
+  placeholder?: string;
 }
 
 // A conversation of an AI tool, as the tool stores it on this Mac.
@@ -186,6 +190,10 @@ export interface Source {
 export interface Status {
   blocking: boolean;
   masking: boolean;
+  // Whether an AI gets placeholders instead of sensitive data. Otherwise Ares AI only warns.
+  replaces: boolean;
+  // How many public numbers, such as a NIP, are replaced because the user called them real.
+  realValues: number;
   // Whether messages between agents are checked.
   messages: boolean;
 }
@@ -409,6 +417,17 @@ export const setAppProtection = (ids: AppId[], on: boolean) =>
 export const showAppSettings = (id: AppId) => invoke<null>('show_app_settings', { id });
 export const setBlocking = (on: boolean) => invoke<Status>('set_blocking', { on });
 export const setMasking = (on: boolean) => invoke<Status>('set_masking', { on });
+// How many values an AI got placeholders for, in all and in the last 24 hours.
+export interface Replaced {
+  total: number;
+  day: number;
+}
+
+export const countReplaced = () => invoke<Replaced>('count_replaced');
+// Resolves to false when a public number of the alert can't be replaced from now on.
+export const setReal = (id: string, on: boolean) => invoke<boolean>('set_real', { id, on });
+export const forgetRealValues = () => invoke<Status>('forget_real_values');
+export const setReplaces = (on: boolean) => invoke<Status>('set_replaces', { on });
 export const setMessages = (on: boolean) => invoke<Status>('set_messages', { on });
 export const getPolicy = () => invoke<Policy>('get_policy');
 export const setPolicyEnabled = (on: boolean) => invoke<Policy>('set_policy_enabled', { on });

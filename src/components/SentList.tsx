@@ -1,14 +1,17 @@
+import { FlpButton } from '@flippico/design-system/button';
 import { useRef, useState } from 'react';
 
 import { readSent } from '../api';
-import type { SentItem, SentText, Session } from '../api';
+import type { Alert, SentItem, SentText, Session } from '../api';
 import { shortPath, splitPath } from '../describe';
 import { settle } from '../loaded';
 import type { Loaded } from '../loaded';
-import { groupOf, sentTitle, sizeText } from '../sessions';
+import { groupOf, sentTitle, sizeText, splitPlaceholders } from '../sessions';
 import { count, visible } from '../skills';
 import { shortTime } from '../when';
 import { Icon } from './Icon';
+import { Pair, Placeholder } from './Pair';
+import { ReplacedTag } from './ReplacedTag';
 import { ShowMore } from './ShowMore';
 
 const icons = {
@@ -19,7 +22,49 @@ const icons = {
   added: 'plus',
 } as const;
 
-function Text({ text }: { text: Loaded<SentText | null> }) {
+// What each placeholder in a text stands for, as far as the alerts of the session still say it.
+function Replaced({ text, alerts, onOpen }: { text: SentText; alerts: Alert[]; onOpen: (alert: Alert) => void }) {
+  const found = text.pieces.flatMap((piece) =>
+    piece.label === undefined ? splitPlaceholders(piece.text).filter((_, at) => at % 2 === 1) : [],
+  );
+  if (found.length === 0) return null;
+  return (
+    <section className="replaced" aria-label="What was replaced">
+      <h4>What was replaced</h4>
+      <ul role="list">
+        {[...new Set(found)].map((placeholder) => {
+          const alert = alerts.find(({ placeholders }) => placeholders?.includes(placeholder));
+          const finding = alert?.findings[alert.placeholders?.indexOf(placeholder) ?? -1];
+          return (
+            <li key={placeholder}>
+              {alert && finding ? (
+                <>
+                  <Pair finding={finding} placeholder={placeholder} />
+                  <FlpButton size="s" onClick={() => onOpen(alert)}>
+                    Details
+                  </FlpButton>
+                </>
+              ) : (
+                <span className="pair">
+                  <span className="muted">Not in Activity any more</span>
+                  <Placeholder text={placeholder} />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+interface TextProps {
+  text: Loaded<SentText | null>;
+  alerts: Alert[];
+  onOpen: (alert: Alert) => void;
+}
+
+function Text({ text, alerts, onOpen }: TextProps) {
   if (text.error !== undefined) return <p className="muted small">{text.error}</p>;
   if (text.value === undefined) return <p className="muted small">Loading…</p>;
   if (text.value === null) return <p className="muted small">This is no longer in the conversation.</p>;
@@ -30,7 +75,15 @@ function Text({ text }: { text: Loaded<SentText | null> }) {
         <pre dir="ltr" tabIndex={0} aria-label="Text that was sent">
           {pieces.map((piece, index) =>
             piece.label === undefined ? (
-              visible(piece.text)
+              splitPlaceholders(piece.text).map((part, at) =>
+                at % 2 === 1 ? (
+                  <mark key={at} className="placeholder" title="Ares AI replaced a value here">
+                    {part}
+                  </mark>
+                ) : (
+                  visible(part)
+                ),
+              )
             ) : (
               <mark key={index} title={piece.label}>
                 {piece.text}
@@ -41,15 +94,23 @@ function Text({ text }: { text: Loaded<SentText | null> }) {
       )}
       {pieces.some(({ label }) => label !== undefined) && (
         <p className="muted small">
-          Ares AI hides sensitive values on this page. The provider has received them in full.
+          Values with dots in this text are hidden only here. The provider has received them in full.
         </p>
       )}
+      <Replaced text={text.value} alerts={alerts} onOpen={onOpen} />
       {isCut && <p className="muted small">This is only the start of the text.</p>}
     </>
   );
 }
 
-function SentRow({ item, session }: { item: SentItem; session: Session }) {
+interface RowProps {
+  item: SentItem;
+  session: Session;
+  alerts: Alert[];
+  onOpen: (alert: Alert) => void;
+}
+
+function SentRow({ item, session, alerts, onOpen }: RowProps) {
   const [text, setText] = useState<Loaded<SentText | null>>();
   const latest = useRef(0);
   const { id, at, kind, name, helper, bytes, images, found, hidden, isChecked } = item;
@@ -66,6 +127,7 @@ function SentRow({ item, session }: { item: SentItem; session: Session }) {
     <li>
       <details
         className="sent"
+        data-replaced={hidden > 0}
         onToggle={(event) => {
           // Read only when it is opened, and gone when it is closed.
           const current = ++latest.current;
@@ -80,18 +142,15 @@ function SentRow({ item, session }: { item: SentItem; session: Session }) {
         <summary>
           <Icon name={icons[groupOf(item)]} />
           <span className="grow">
-            <span className="sent-title">{sentTitle(item)}</span>
+            <span className="sent-title">
+              {sentTitle(item)}
+              {hidden > 0 && <ReplacedTag number={hidden} />}
+            </span>
             <span className="row-detail">{about.join(' · ')}</span>
             {found.length > 0 && (
               <span className="sent-flag" data-kind="found">
                 <Icon name="warning" size={12} />
                 Looks sensitive: {found.join(', ')}
-              </span>
-            )}
-            {hidden > 0 && (
-              <span className="sent-flag" data-kind="hidden">
-                <Icon name="lock" size={12} />
-                Ares AI hid {count(hidden, 'value', 'values')}
               </span>
             )}
           </span>
@@ -100,7 +159,7 @@ function SentRow({ item, session }: { item: SentItem; session: Session }) {
         </summary>
         {text && (
           <div className="sent-text">
-            <Text text={text} />
+            <Text text={text} alerts={alerts} onOpen={onOpen} />
           </div>
         )}
       </details>
@@ -108,10 +167,10 @@ function SentRow({ item, session }: { item: SentItem; session: Session }) {
   );
 }
 
-export function SentList({ items, session }: { items: SentItem[]; session: Session }) {
+export function SentList({ items, ...rest }: Omit<RowProps, 'item'> & { items: SentItem[] }) {
   return (
     <ShowMore items={items} className="sent-list" label="What was sent, newest first">
-      {(item) => <SentRow key={item.id} item={item} session={session} />}
+      {(item) => <SentRow key={item.id} item={item} {...rest} />}
     </ShowMore>
   );
 }

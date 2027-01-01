@@ -7,7 +7,6 @@ import { skillReasonText } from './rules';
 import { toolUse } from './targets';
 import { visible } from './skills';
 import type { Entry } from './targets';
-import { onlyWarns } from './stage';
 
 const sites = new Map([
   ['aws-access-key', 'AWS'],
@@ -95,10 +94,7 @@ export function explain(alert: Alert, nameOf: NameOf) {
       const text = isOne
         ? `It was ${place}. ${app} has read it and sends it to ${providerOf(alert.app)}.`
         : `They were ${place}. ${app} has read them and sends them to ${providerOf(alert.app)}.`;
-      const reason = onlyWarns || findings.some(isCredential)
-        ? ''
-        : ' Ares AI only reports personal data. It doesn’t hide it.';
-      return `${text}${reason}${done ? ' You marked this as done.' : ''}`;
+      return `${text}${done ? ' You marked this as done.' : ''}`;
     }
     case 'masked':
       return isOne

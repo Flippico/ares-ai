@@ -1,4 +1,3 @@
-import { onlyWarns } from './stage';
 
 const PREFIX = 'damaged: ';
 
@@ -19,8 +18,8 @@ const COPY = 'Ares AI keeps a copy of';
 const kinds = {
   settings: {
     title: 'Your settings are damaged',
-    text: 'Ares AI can’t read its saved settings. If protection is on, it still checks with its default settings. It warns about prompts with sensitive data, but doesn’t block them.',
-    reset: `${onlyWarns ? 'Ares AI warns you about sensitive data' : 'Prompts with sensitive data are blocked, keys and passwords are hidden'}, and rules and skill checks are on. If your own rules are damaged too, they will be gone. ${COPY} each damaged file.`,
+    text: 'Ares AI can’t read its saved settings. If protection is on, it still checks with its default settings. It warns about sensitive data, but doesn’t replace or block it.',
+    reset: `Ares AI warns you about sensitive data, but doesn’t replace it until you turn that on again, and rules and skill checks are on. If your own rules are damaged too, they will be gone. ${COPY} each damaged file.`,
   },
   choices: {
     title: 'Your rules are damaged',

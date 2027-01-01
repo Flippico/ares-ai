@@ -106,6 +106,13 @@ pub struct Alert {
     pub source: Source,
     /// Empty when the input was too large to check, and for a call that a rule blocked.
     pub findings: Vec<Finding>,
+    /// What the AI got instead, one for each finding. Only for [`Action::Masked`], and missing in
+    /// alerts from before version 0.9.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub placeholders: Vec<String>,
+    /// Fingerprints of the public numbers that the AI saw, see [`crate::real`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prints: Vec<String>,
     /// Why a skill was blocked or needs a look: `new`, `changed`, `new-finding`, `unchecked` or a
     /// rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -132,6 +139,8 @@ impl Alert {
             app: AppId::default(),
             source,
             findings,
+            placeholders: Vec::new(),
+            prints: Vec::new(),
             skill_reason: None,
             message: None,
             done: false,
@@ -315,6 +324,8 @@ pub fn sample(id: &str) -> Alert {
         app: AppId::Claude,
         source: Source::default(),
         findings: ares_detect::scan("PESEL 90021463827"),
+        placeholders: Vec::new(),
+        prints: Vec::new(),
         skill_reason: None,
         message: None,
         done: false,

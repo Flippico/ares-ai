@@ -1,4 +1,5 @@
 import { FlpButton } from '@flippico/design-system/button';
+import { FlpCollapse } from '@flippico/design-system/collapse';
 import { useState } from 'react';
 
 import type { Item } from '../activity';
@@ -15,11 +16,9 @@ import type { Ares } from '../useAres';
 import { dateAndTime, longTime, mediumDate } from '../when';
 import { AppProblem } from './AppProblem';
 import { ChoiceControl } from './ChoiceControl';
-import { onlyWarns } from '../stage';
 import { Facts } from './Facts';
 import type { Fact } from './Facts';
 import { FoundValues } from './FoundValues';
-import { Icon } from './Icon';
 import { IncidentPath } from './IncidentPath';
 import { ConnectButton } from './LicenseActions';
 import { MessageBody } from './MessageBody';
@@ -31,7 +30,7 @@ function factsOf(alert: Alert, app: string, isShown: boolean) {
   const facts: Fact[] = [];
   if (findings.length > 0 && !isShown) {
     facts.push([
-      'Found',
+      alert.action === 'masked' ? 'Replaced' : 'Found',
       <FoundValues alert={alert} app={app} />,
     ]);
   }
@@ -91,7 +90,7 @@ function AlertBody({ item, alert, needsUser, ares, nav, onDone }: Props & { aler
             </div>
           </section>
         )}
-        {!onlyWarns && source.kind === 'prompt' && (action === 'blocked' || action === 'warned') && (
+        {ares.replaces && source.kind === 'prompt' && (action === 'blocked' || action === 'warned') && (
           <section className="detail-section">
             <h3>Next time a prompt contains sensitive data</h3>
             <p className="muted">
@@ -121,13 +120,13 @@ function AlertBody({ item, alert, needsUser, ares, nav, onDone }: Props & { aler
         {hasRuleSection &&
           (action === 'exposed' ? (
             // Not a part of what to do, so it stays closed.
-            <details className="more-options">
-              <summary>
-                <Icon name="chevron" size={11} />
-                Choose if AI tools may {source.kind === 'command' ? 'run' : 'use'} {sourceName(source)}
-              </summary>
+            <FlpCollapse
+              className="more-options"
+              size="s"
+              summary={`Choose if AI tools may ${source.kind === 'command' ? 'run' : 'use'} ${sourceName(source)}`}
+            >
               {rule}
-            </details>
+            </FlpCollapse>
           ) : (
             <div className="detail-divided">{rule}</div>
           ))}

@@ -29,7 +29,7 @@ export function splitTool(name: string, services: string[] = []) {
 const outcomes = {
   warned: 'Prompt sent with a warning',
   blocked: 'Blocked',
-  masked: 'Hidden from the AI',
+  masked: 'Replaced with a placeholder',
   exposed: 'Sensitive data was sent to the AI',
   denied: 'Blocked by your choice',
   'skill-blocked': 'Skill blocked',

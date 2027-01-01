@@ -292,17 +292,109 @@ fn a_masked_private_key_keeps_the_line_count() {
 }
 
 #[test]
-fn reports_personal_data_without_masking_it() {
+fn replaces_personal_data_but_not_a_public_number() {
     let dir = tempdir().unwrap();
-    assert!(evaluate(&after_read(PESEL), dir.path()).is_none());
-    assert_eq!(logged(dir.path())[0].action, Action::Exposed);
-    assert_nothing_stored(dir.path(), PESEL);
+    let mask = |kind| marker::format(kind, 1);
+    let cases = [
+        (PESEL, ares_detect::Kind::Pesel),
+        ("4539739182736459", ares_detect::Kind::PaymentCard),
+        ("PL60109024020000000647158392", ares_detect::Kind::Iban),
+    ];
+    for (value, kind) in cases {
+        let output = evaluate(&after_read(&format!("a {value} b")), dir.path()).unwrap();
+        let content = &updated(&output)["file"]["content"];
+        assert_eq!(*content, format!("a {} b", mask(kind)));
+        assert_nothing_stored(dir.path(), value);
+        let write = before("Write", json!({ "content": mask(kind) }));
+        assert!(evaluate(&write, dir.path()).is_some(), "it can't be saved");
+    }
+    let is_masked = |alert: &Alert| alert.action == Action::Masked;
+    assert!(logged(dir.path())[..3].iter().all(is_masked));
 
-    let mixed = format!("{PESEL} {}", reversed_token());
+    let nip = "NIP 7482003910";
+    let mixed = format!("{nip} {PESEL}");
     let output = evaluate(&after_read(&mixed), dir.path()).unwrap();
     let content = &updated(&output)["file"]["content"];
-    assert_eq!(*content, format!("{PESEL} {MASK}"));
-    assert_eq!(logged(dir.path()).len(), 2);
+    let expected = format!("{nip} {}", mask(ares_detect::Kind::Pesel));
+    assert_eq!(*content, expected);
+}
+
+#[test]
+fn an_alert_pairs_each_value_with_its_placeholder() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("settings.env");
+    let (one, two) = (github_token(), reversed_token());
+    let text = format!("ONE={one}\nTWO={two}\nPESEL={PESEL}\n");
+    fs::write(&file, &text).unwrap();
+    let data = dir.path().join("data");
+    let input = json!({ "file_path": file });
+    let read = event(
+        "PostToolUse",
+        json!({ "tool_name": "Read", "tool_input": input, "tool_response": text }),
+    );
+    let output = evaluate(&read, &data).unwrap();
+    let seen = updated(&output).as_str().unwrap().to_owned();
+    let alert = logged(&data).remove(0);
+    assert_eq!(alert.placeholders.len(), 3);
+
+    let pairs = crate::reveal::replaced(&data, &alert).unwrap();
+    let mut shown = text.clone();
+    for pair in &pairs {
+        shown = shown.replace(&pair.value, pair.placeholder.as_deref().unwrap());
+    }
+    assert_eq!((pairs.len(), shown), (3, seen));
+    for value in [one.as_str(), two.as_str(), PESEL] {
+        assert_nothing_stored(&data, value);
+    }
+
+    // A value that has changed since is not shown as the one that was replaced.
+    fs::write(
+        &file,
+        text.replace(&two, &format!("ghp_{}", "Zx9Qw3Er7Ty1".repeat(3))),
+    )
+    .unwrap();
+    assert!(crate::reveal::replaced(&data, &alert).unwrap().is_empty());
+    fs::remove_file(&file).unwrap();
+    assert!(crate::reveal::replaced(&data, &alert).unwrap().is_empty());
+}
+
+#[test]
+fn a_public_number_is_replaced_once_the_user_calls_it_real() {
+    let dir = tempdir().unwrap();
+    let (nip, other) = ("7482003910", "5260001246");
+    let text = format!("NIP {nip}, NIP {other}");
+    assert!(evaluate(&after_read(&format!("NIP {nip}")), dir.path()).is_none());
+    let alert = logged(dir.path()).remove(0);
+    assert_eq!(alert.prints.len(), 1);
+
+    let nothing = || panic!("the alert knows the number");
+    assert!(crate::real::remember(dir.path(), &alert, nothing).unwrap());
+    let mask = marker::format(ares_detect::Kind::Nip, 1);
+    let content = |text: &str| {
+        let output = evaluate(&after_read(text), dir.path()).unwrap();
+        updated(&output)["file"]["content"].clone()
+    };
+    assert_eq!(content(&text), format!("NIP {mask}, NIP {other}"));
+    let dashed = content("NIP 748-200-39-10");
+    assert!(
+        marker::is_in(&dashed),
+        "also when it is written with dashes"
+    );
+    let counted = serde_json::to_value(counter::replaced(dir.path()).unwrap()).unwrap();
+    assert_eq!(counted, json!({ "total": 2, "day": 2 }));
+    assert_nothing_stored(dir.path(), nip);
+
+    crate::real::forget(dir.path(), &alert.id).unwrap();
+    assert!(evaluate(&after_read(&text), dir.path()).is_none());
+
+    // An alert from before there were fingerprints.
+    let old = Alert {
+        prints: Vec::new(),
+        ..alert
+    };
+    assert!(!crate::real::remember(dir.path(), &old, Vec::new).unwrap());
+    assert!(crate::real::remember(dir.path(), &old, || vec![nip.to_owned()]).unwrap());
+    assert_eq!(content(&text), format!("NIP {mask}, NIP {other}"));
 }
 
 #[test]

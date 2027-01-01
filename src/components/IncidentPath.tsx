@@ -6,7 +6,6 @@ import type { Alert } from '../api';
 import { namesOf } from '../apps';
 import { isUnchecked } from '../describe';
 import { visible } from '../skills';
-import { onlyWarns } from '../stage';
 import type { Ares } from '../useAres';
 import { AppLogo } from './AppLogo';
 import { Icon, Mark } from './Icon';
@@ -35,8 +34,8 @@ const outcomes: Record<Alert['action'], Outcome> = {
 };
 
 const verdicts: Record<Outcome, string> = {
-  passed: onlyWarns ? 'Warned you' : 'Let through',
-  hidden: 'Hidden',
+  passed: 'Warned you',
+  hidden: 'Replaced',
   stopped: 'Stopped',
   waits: 'Not approved',
 };

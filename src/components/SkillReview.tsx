@@ -9,6 +9,7 @@ import type { Loaded } from '../loaded';
 import { ruleText } from '../rules';
 import { count, formatNumber, visible } from '../skills';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { SeverityBadge } from './SeverityBadge';
 
 // Where the review opens. Without a line, at the top of the file.
@@ -143,6 +144,7 @@ export function SkillReview({ skill, start, onClosed }: Props) {
     >
       <div className="review">
         <div className="review-bar">
+          {/* FlpSelect of Desy 0.44.0 closes at once in a dialog. */}
           <label className="review-file">
             <span className="sr-only">File</span>
             <select value={file} onChange={(event) => setSpot({ file: event.target.value })}>
@@ -162,12 +164,8 @@ export function SkillReview({ skill, start, onClosed }: Props) {
           </span>
           {spots.length > 0 && (
             <div className="review-steps">
-              <button type="button" className="icon-button" aria-label="Previous highlighted line" title="Previous" onClick={() => step(-1)}>
-                <Icon name="back" />
-              </button>
-              <button type="button" className="icon-button" aria-label="Next highlighted line" title="Next" onClick={() => step(1)}>
-                <Icon name="chevron" />
-              </button>
+              <IconButton label="Previous highlighted line" icon="back" onClick={() => step(-1)} />
+              <IconButton label="Next highlighted line" icon="chevron" onClick={() => step(1)} />
             </div>
           )}
         </div>

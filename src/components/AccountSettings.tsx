@@ -11,7 +11,7 @@ import { longTime, mediumDate } from '../when';
 import { Confirm, ConfirmDialog } from './Confirm';
 import { Facts } from './Facts';
 import type { Fact } from './Facts';
-import { Icon } from './Icon';
+import { Badge } from './Badge';
 import { LicenseActions } from './LicenseActions';
 import { RenameMac } from './RenameMac';
 
@@ -109,10 +109,9 @@ export function AccountSettings({ ares, nav }: { ares: Ares; nav: Nav }) {
   return (
     <>
       {!mayRun && (
-        <span className="pill account-state" data-state="off">
-          <Icon name="off" />
+        <Badge icon="off" variant="warning" isAlone>
           {license.label}
-        </span>
+        </Badge>
       )}
       <h2 className="detail-title" data-heading="item" tabIndex={-1}>
         Account

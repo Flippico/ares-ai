@@ -193,7 +193,7 @@ export function App() {
       data-first={isEnteringKey || gate !== undefined || step !== undefined || isDeciding}
       onClickCapture={({ target }) => {
         // WebKit doesn't focus a button that is clicked, so there would be no place to return to.
-        const button = target instanceof Element && target.closest<HTMLElement>('button[data-key]');
+        const button = target instanceof Element && target.closest<HTMLElement>(':is(button, flp-button, flp-icon-button)[data-key]');
         if (button) button.focus({ preventScroll: true });
       }}
     >

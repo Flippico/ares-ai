@@ -6,15 +6,15 @@ A desktop antivirus for developers, macOS first. It checks what you send to Clau
 
 Ares AI helps against mistakes and simple attacks. It is not a sandbox, and this page lists what it can't stop.
 
-> **For now, Ares AI only warns.** Sensitive data in prompts, files, command output and messages between agents still goes to the AI provider, and you get a warning and a notification. Hiding it behind placeholders and blocking prompts, as described below, is the next step: it is built, but off (`replaces` in `config.rs` and `onlyWarns` in `src/stage.ts`). Your rules, and the checks of skills and of dangerous orders, work as described.
+> **At first, Ares AI only warns.** Sensitive data in files and command output still goes to the AI provider, and you get a warning and a notification. Turn on **Replace sensitive data** in the side menu, and AI gets placeholders instead. Prompts can't be changed, but with that switch on you can have them blocked in the settings. Your rules, and the checks of skills and of dangerous orders, always work as described.
 
 ## How it works
 
 1. **Turn on** adds five hooks to `~/.claude/settings.json`: `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure`. Other hooks are left alone. **Turn off** removes only the hooks of Ares AI. The original is backed up to `settings.json.ares-backup`. That copy stays after you turn protection off, and contains any keys that were in your settings, so delete it when you don't need it.
 2. Claude Code runs `ares-ai hook` with each prompt and each tool call. The hook checks the data on your Mac and exits, so protection works even when the app is closed.
-3. **Prompts.** If a prompt contains sensitive data, Claude Code shows a warning. With **Block prompts with sensitive data** on, the prompt is not sent.
-4. **Files and command output.** Credentials in a tool's result are replaced before Claude sees them: `GITHUB_TOKEN=ghp_…` becomes `GITHUB_TOKEN=[ares:github-token:1]`. The same value keeps its number within a session. Personal data (cards, IBAN, PESEL, NIP) is only reported. With masking off, files and command output are not checked at all.
-5. **Your files.** A tool call that contains such a placeholder is stopped, so Claude can't write it over a real secret. This also works with masking off, and creates no alert. A message to another agent may contain one.
+3. **Prompts.** If a prompt contains sensitive data, Claude Code shows a warning. With **Block prompts with sensitive data** on, the prompt is not sent. That needs **Replace sensitive data** too.
+4. **Files and command output.** With **Replace sensitive data** on, keys, passwords, card numbers, IBANs and PESEL numbers in a tool's result are replaced before Claude sees them: `GITHUB_TOKEN=ghp_…` becomes `GITHUB_TOKEN=[ares:github-token:1]`. The same value keeps its number within a session. It's never a value that looks real: AI could write that over yours, and nobody would notice. With **Check files and command output** off, they are not checked at all.
+5. **Your files.** A tool call that contains such a placeholder is stopped, so Claude can't write it over a real secret. This also works with the switch off, and creates no alert. A message to another agent may contain one.
 6. **Messages between agents** are checked when they are sent and, where possible, when they arrive. See [below](#messages-between-agents).
 
 **Test data.** Ares AI doesn't warn about made-up values such as `Test1234!`, the test cards of payment providers or a token with `1234567890abcdef` in it. They are listed in [dummy-values.txt](crates/ares-detect/dummy-values.txt). Only the value counts, not the file it is in, so a real password in a test file is reported. A real password that looks made up, such as `Password123!`, is not.
@@ -43,7 +43,7 @@ Everything it saves is in `~/Library/Application Support/ai.flippico.ares/`:
 - **Protection** keeps whether protection was on and when a notification last asked to connect.
 - **Settings, account and license** keep your choices, an ID and a name for this Mac, the license and its dates, a list of skill checksums with their status and number of approvals, and which of your approvals were sent.
 
-If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: masking on, the starting rules on, and prompts with sensitive data **blocked**. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
+If the settings, the rules or the skill approvals are damaged, the app offers a reset. It keeps a copy of the damaged file, such as `config.json.damaged`, and starts again with safe values: files and output are checked, and the starting rules are on. Sensitive data only causes a warning until you turn on **Replace sensitive data** again. Skills are checked in **Warn** mode, because Block would stop every skill that you have not approved. After a reset of the approvals, no skill is approved. A file that is not damaged stays as it is.
 
 Prompts, file contents, command arguments and secrets are never saved by Ares AI. Claude Code may still keep a blocked prompt, or the original output of a tool, in its own local files.
 
@@ -54,7 +54,7 @@ Ares AI can also protect the tools below. You turn protection on for each one, a
 | | Claude Code | Codex | Kimi Code | Gemini CLI | opencode | GitHub Copilot |
 | --- | --- | --- | --- | --- | --- | --- |
 | Prompts | Warning, or blocked | Warning, or blocked | Warning, or blocked | Warning, or blocked | A notification from Ares AI only, or replaced before it is sent | As in opencode |
-| Credentials in output | Hidden | Hidden, except from a web search and while a command still runs | Hidden **in the first 2,000 characters** | Hidden | Hidden | Hidden in text. Not when a call ran out of time |
+| Sensitive data in output, with **Replace sensitive data** on | Hidden | Hidden, except from a web search and while a command still runs | Hidden **in the first 2,000 characters** | Hidden | Hidden | Hidden in text. Not when a call ran out of time |
 | Output of a failed call | Reported only | Hidden for commands. Other failed calls are not checked | Reported only | Hidden, unless the tool itself crashes | Hidden | Reported only |
 | **Ask** in your rules | Asks you | **Blocked**, with a message that you can allow it in Ares AI | **Blocked**, as in Codex | **Blocked**, as in Codex | Asks you | Asks you. **Blocked** when Copilot works without you, as in autopilot |
 | Subagents | Covered | Covered | Covered | Covered | Covered | Covered |
@@ -233,7 +233,7 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 | Data | What happens |
 | --- | --- |
 | Prompts you type | Warning, or blocked |
-| Files Claude reads, command output, search results, MCP tools | Credentials are hidden, personal data is reported |
+| Files Claude reads, command output, search results, MCP tools | You get a warning. With **Replace sensitive data** on, AI gets placeholders. A NIP is only listed, until you say that it's real |
 | Output of a **failed** command or tool | Reported only. Claude Code doesn't let a hook change it |
 | Files attached with `@` | Not checked |
 | Skills | Checked when they start. See above |
@@ -243,7 +243,7 @@ This applies to Claude Code in the terminal, in VS Code and in the desktop app's
 
 ### Limits
 
-- Masking changes only what Claude sees. The command has already run, and a command can send data itself.
+- Replacing changes only what Claude sees. The command has already run, and a command can send data itself.
 - Detection is based on patterns and checksums, so it can miss things. A secret that is encoded, split into parts or of an unknown type gets through, and so does a private key that is read from the middle.
 - Well-known default passwords, such as `postgres:postgres@`, are ignored on purpose.
 - Data above 16 MB is not checked. You get an alert that says so, except for the placeholder check in step 5.

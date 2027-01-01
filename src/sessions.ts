@@ -54,6 +54,12 @@ const added: Record<string, string> = {
   hook_additional_context: 'Note from a hook',
 };
 
+// What Ares AI puts in the place of a value.
+const placeholder = /(\[ares:[a-z0-9-]+:\d+\])/;
+
+// Every second part is a placeholder.
+export const splitPlaceholders = (text: string) => text.split(placeholder);
+
 export function sentTitle({ kind, name, tool, helper }: SentItem) {
   const shown = visible(name);
   switch (kind) {

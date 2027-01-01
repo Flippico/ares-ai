@@ -14,8 +14,8 @@ static CHANGING: Mutex<()> = Mutex::new(());
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// Whether sensitive data may be replaced or stopped. For now, Ares AI only warns about it,
-    /// and `blocking` has no effect. The window has no switch for this yet.
+    /// Whether an AI gets placeholders instead of sensitive data. Without it, Ares AI only warns,
+    /// and `blocking` has no effect.
     pub replaces: bool,
     pub blocking: bool,
     /// Whether files and output are checked.
@@ -71,6 +71,18 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Config)) -> io::Result<()> {
     save(dir, config)
 }
 
+/// Turning it on also turns on the check that finds the values. Prompts can't be changed, only
+/// stopped, and the user decides about that separately.
+pub fn set_replaces(dir: &Path, on: bool) -> io::Result<()> {
+    update(dir, |config| {
+        if on && !config.replaces {
+            config.masking = true;
+            config.blocking = false;
+        }
+        config.replaces = on;
+    })
+}
+
 /// Keeps a copy of a damaged file, and leaves any other file as it is.
 pub fn reset_damaged(dir: &Path) -> io::Result<()> {
     match load(dir) {
@@ -124,6 +136,24 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(load(dir.path()).unwrap(), expected);
+    }
+
+    #[test]
+    fn replacing_needs_the_check_and_stops_no_prompt_by_itself() {
+        let dir = tempdir().unwrap();
+        update(dir.path(), |config| {
+            config.masking = false;
+            config.blocking = true;
+        })
+        .unwrap();
+        set_replaces(dir.path(), true).unwrap();
+        let config = load(dir.path()).unwrap();
+        assert!(config.replaces && config.masking && !config.blocking);
+        update(dir.path(), |config| config.blocking = true).unwrap();
+        set_replaces(dir.path(), true).unwrap();
+        assert!(load(dir.path()).unwrap().blocking, "a later choice stays");
+        set_replaces(dir.path(), false).unwrap();
+        assert!(!load(dir.path()).unwrap().replaces);
     }
 
     #[test]

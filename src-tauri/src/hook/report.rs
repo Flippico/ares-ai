@@ -8,6 +8,7 @@ use super::marker;
 use super::masking::Secret;
 use crate::alerts::{self, Action, Message, SECRET, Source, SourceKind};
 use crate::notice;
+use crate::real;
 use crate::sessions::Session;
 
 /// Names masks and records alerts for one hook call. It works without a session file too: the
@@ -40,13 +41,23 @@ impl<'c> Reporter<'c> {
     /// Records one alert, and returns the findings that this session has not reported yet.
     pub fn report(&mut self, action: Action, secrets: &[&Secret]) -> Vec<Finding> {
         let mut fresh = Vec::new();
+        let mut placeholders = Vec::new();
+        let mut prints = Vec::new();
         for secret in secrets {
             if self.is_new(action, &secret.value) {
                 fresh.push(secret.finding.clone());
+                if action == Action::Masked {
+                    placeholders.push(self.mask(secret));
+                } else if secret.finding.kind.is_public() && prints.len() < real::MAX_PRINTS {
+                    prints.extend(real::print(&secret.value));
+                }
             }
         }
         if !fresh.is_empty() {
-            self.record(action, fresh.clone());
+            let mut alert = self.call.alert(self.source.clone(), action, fresh.clone());
+            alert.placeholders = placeholders;
+            alert.prints = prints;
+            let _ = alerts::append(self.dir, &alert);
         }
         fresh
     }

@@ -10,6 +10,7 @@ import { wireOf } from './AppsPage';
 import { Icon, Mark } from './Icon';
 import { TrafficBadge } from './LiveTraffic';
 import { ProtectionCard } from './ProtectionCard';
+import { SideReplaceSwitch } from './ReplaceSwitch';
 import { stateWords } from './ToolMap';
 import { Version } from './Version';
 
@@ -97,6 +98,7 @@ export function Sidebar({ ares, nav, needs = 0, reviews = 0, troubled = 0 }: Pro
       </p>
       <div className="side-card">
         <ProtectionCard ares={ares} onDetails={nav.home} />
+        <SideReplaceSwitch ares={ares} nav={nav} />
         {tools.length > 0 && (
           <div className="side-tools" role="group" aria-label="AI tools on this Mac">
             {tools.map((app) => {

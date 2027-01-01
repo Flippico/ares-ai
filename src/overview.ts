@@ -7,7 +7,6 @@ import { coverage, isActive, namesOf } from './apps';
 import { splitTool } from './describe';
 import type { Place } from './nav';
 import { isOnlyRepair } from './protection';
-import { onlyWarns } from './stage';
 import { count, lookSummary } from './skills';
 import { entriesOf } from './targets';
 import type { Entry, GroupId } from './targets';
@@ -39,11 +38,11 @@ const PARTLY: [string, string] = ['Checked, with some limits', 'Checked, with li
 
 const WARNING: [string, string] = ['Sent with a warning if they contain sensitive data', 'You get a warning'];
 
-function promptRule({ blocking }: Status, apps: App[]): [string, string] {
+function promptRule({ blocking, replaces }: Status, apps: App[]): [string, string] {
   const where = coverage(apps, 'checkPrompts');
   if (where === 'none') return ['Not checked', 'Not checked'];
   if (where === 'some') return PARTLY;
-  return blocking && !onlyWarns
+  return blocking && replaces
     ? ['Blocked if they contain sensitive data', 'Sensitive data is blocked']
     : WARNING;
 }
@@ -54,14 +53,14 @@ function messageRule({ messages }: Status, apps: App[]): [string, string] {
   return where === 'some' ? PARTLY : ['Keys, passwords and known tricks', 'Secrets and known tricks'];
 }
 
-function maskRule({ masking }: Status, apps: App[]): [string, string] {
+function maskRule({ masking, replaces }: Status, apps: App[]): [string, string] {
   if (!masking) return ['Not checked', 'Not checked'];
   const where = coverage(apps, 'hideOutput');
-  if (onlyWarns) return where === 'none' ? ['Not checked', 'Not checked'] : where === 'some' ? PARTLY : WARNING;
-  if (where === 'none') return ['Keys and passwords are not hidden', 'Secrets are not hidden'];
+  if (where === 'none') return ['Not checked', 'Not checked'];
+  if (!replaces) return where === 'some' ? PARTLY : WARNING;
   return where === 'some'
-    ? ['Hidden, with some limits', 'Hidden, with limits']
-    : ['Keys and passwords are hidden', 'Secrets are hidden'];
+    ? ['Sensitive data is replaced, with some limits', 'Replaced, with limits']
+    : ['Sensitive data is replaced', 'Sensitive data is replaced'];
 }
 
 function skillRule({ enabled, licensed, mode, quiet }: Skills, apps: App[]): [string, string] {

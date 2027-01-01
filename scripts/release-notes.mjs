@@ -17,7 +17,7 @@ export function notes(version, changelog) {
 3. Open it from Applications. Apple hasn’t signed this version, so macOS stops it the first time. Allow it in System Settings, under Privacy & Security, and open it again.
 4. If macOS asks for your password so that Ares AI can read its key, choose **Always Allow**. If Ares AI asks you to sign in, sign in again.
 
-For now, Ares AI only warns about sensitive data that goes to an AI provider. It hides and blocks nothing there.
+At first, Ares AI only warns about sensitive data that goes to an AI provider. Turn on **Replace sensitive data** in the side menu, and AI gets placeholders instead.
 
 ## New in ${version}
 
