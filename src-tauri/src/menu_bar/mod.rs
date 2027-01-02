@@ -117,8 +117,6 @@ fn facts(app: &AppHandle, places: &Places, exe: &Path, permit: &Permit) -> Facts
     let library = app.state::<Library>();
     let skills = library.list(places, permit).map(|listed| listed.skills);
     let skills = skills.unwrap_or_default();
-    // With no room for history, only what needs the user is left.
-    let alerts = alerts::list(&places.data, 0);
     let license = permit.license.as_ref();
     let waiting = license.filter(|_| permit.decision == Decision::NotStarted);
     Facts {
@@ -132,7 +130,7 @@ fn facts(app: &AppHandle, places: &Places, exe: &Path, permit: &Permit) -> Facts
         tools: tools
             .filter_map(|app| Some((app.name(), app.standing()?)))
             .collect(),
-        alerts: alerts.map_or(0, |alerts| alerts.len()),
+        alerts: alerts::count_open(&places.data),
         skills: skills.iter().filter(|skill| skill.needs_look()).count(),
     }
 }

@@ -23,7 +23,7 @@ use crate::alerts::{self, Action};
 use crate::apps::AppId;
 use crate::policy::Places;
 use crate::real::Real;
-use crate::{config, counter, events, notice, paths};
+use crate::{config, events, notice, paths};
 pub use call::Call;
 pub use marker::count as count_masks;
 pub use marker::format as format_mask;
@@ -356,10 +356,6 @@ fn mask(call: &Call, mut response: Value, dir: &Path) -> Option<Value> {
         true => Action::Masked,
         false => Action::Exposed,
     };
-    // Before the alert, because the counter starts with the alerts that are there.
-    if action == Action::Masked && !masks.is_empty() {
-        let _ = counter::add(dir, masks.len());
-    }
     reporter.report(action, &hidden);
     reporter.report(Action::Exposed, &shown);
     reporter.finish();

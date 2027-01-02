@@ -24,6 +24,8 @@ pub enum Rule {
     RunsOnLoad,
     AddsHooks,
     OutsideFolder,
+    /// Too large to search, or a program that isn't text. The checksum covers it.
+    NotSearched,
     /// Names a file in `.git`, which the checksum does not cover.
     GitFolder,
     BroadTools,
@@ -61,6 +63,7 @@ impl Rule {
             Self::RunsOnLoad => ("runs-on-load", Severity::High),
             Self::AddsHooks => ("adds-hooks", Severity::High),
             Self::OutsideFolder => ("outside-folder", Severity::High),
+            Self::NotSearched => ("not-searched", Severity::High),
             Self::GitFolder => ("git-folder", Severity::High),
             Self::BroadTools => ("broad-tools", Severity::Medium),
             Self::OddLink => ("odd-link", Severity::Medium),

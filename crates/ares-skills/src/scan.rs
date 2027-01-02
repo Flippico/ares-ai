@@ -70,7 +70,7 @@ pub struct Report {
 pub fn scan(listing: &Listing) -> Report {
     let mut report = Report::default();
     let mut domains = BTreeSet::new();
-    for path in &listing.outside_links {
+    for path in listing.outside_links.iter().chain(&listing.followed_links) {
         let finding = Finding::about_file(Rule::OutsideFolder, path);
         report.findings.push(finding);
     }
@@ -91,13 +91,21 @@ pub fn scan(listing: &Listing) -> Report {
             continue;
         }
         if file.size > MAX_TEXT_BYTES {
-            report.unsearched = Some(Unchecked::TooLarge);
+            // The checksum covers it, so the user can accept it. The instructions are another matter.
+            match is_main {
+                true => report.unsearched = Some(Unchecked::TooLarge),
+                false => {
+                    let finding = Finding::about_file(Rule::NotSearched, &file.path);
+                    report.findings.push(finding);
+                }
+            }
             continue;
         }
         match listing.read_text(&file.path) {
             Ok(text) if text.contains('\0') && !is_main => {
                 if can_run {
-                    report.unsearched.get_or_insert(Unchecked::NotSearched);
+                    let finding = Finding::about_file(Rule::NotSearched, &file.path);
+                    report.findings.push(finding);
                 }
             }
             Ok(text) => {

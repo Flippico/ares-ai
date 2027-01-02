@@ -15,6 +15,7 @@ use crate::files;
 
 const LOG_FILE: &str = "alerts.jsonl";
 const LOCK_FILE: &str = "alerts.lock";
+const CLEARED_FILE: &str = "alerts-cleared.json";
 const LOCK_ATTEMPTS: u32 = 20;
 const LOCK_PAUSE: Duration = Duration::from_millis(50);
 
@@ -216,7 +217,8 @@ pub fn append(dir: &Path, alert: &Alert) -> io::Result<()> {
     log.write_all(&line)
 }
 
-/// The newest alerts, and all older ones that still need the user.
+/// The newest alerts, and all older ones that still need the user or tell what was replaced: the app
+/// counts those.
 pub fn list(dir: &Path, limit: usize) -> io::Result<Vec<Alert>> {
     let done = done::load(dir);
     let mut alerts = parse(&read_log(dir)?);
@@ -225,9 +227,15 @@ pub fn list(dir: &Path, limit: usize) -> io::Result<Vec<Alert>> {
     alerts.retain_mut(|alert| {
         alert.done = done.contains(&alert.id);
         count += 1;
-        count <= limit || alert.needs_user()
+        count <= limit || alert.needs_user() || alert.action == Action::Masked
     });
     Ok(alerts)
+}
+
+/// How many alerts still need the user.
+pub fn count_open(dir: &Path) -> usize {
+    let alerts = list(dir, 0).unwrap_or_default();
+    alerts.iter().filter(|alert| alert.needs_user()).count()
 }
 
 /// True when the user still has to deal with the same finding, so that an agent that tries again
@@ -252,11 +260,18 @@ pub fn clear(dir: &Path) -> io::Result<()> {
     files::ensure_private_dir(dir)?;
     done::update(dir, |done| {
         let _lock = lock_exclusive(dir)?;
+        // First, so that a hook that waits for the lock already knows.
+        files::replace(&dir.join(CLEARED_FILE), &serde_json::to_vec(&now())?)?;
         let kept = without_history(&read_log(dir)?, 0, done);
         files::replace(&log_path(dir), &kept)?;
         keep_known(done, &kept);
         Ok(())
     })
+}
+
+/// When the user last cleared the history.
+pub fn cleared_at(dir: &Path) -> Option<u64> {
+    files::read_json(&dir.join(CLEARED_FILE)).ok().flatten()
 }
 
 /// Keeps the newest lines, and older ones that still need the user.
@@ -464,6 +479,23 @@ mod tests {
         mark(dir.path(), &["done"]);
         let alerts = list(dir.path(), 2).unwrap();
         assert_eq!(ids(&alerts), ["z", "y", "open"]);
+    }
+
+    #[test]
+    fn replaced_values_are_listed_beyond_the_limit() {
+        let dir = tempdir().unwrap();
+        let mut replaced = sample("replaced");
+        replaced.action = Action::Masked;
+        for alert in [replaced, sample("old"), sample("new")] {
+            append(dir.path(), &alert).unwrap();
+        }
+        assert_eq!(ids(&list(dir.path(), 1).unwrap()), ["new", "replaced"]);
+        assert_eq!(count_open(dir.path()), 0);
+        append(dir.path(), &exposed("open")).unwrap();
+        assert_eq!(count_open(dir.path()), 1);
+        mark(dir.path(), &["open"]);
+        clear(dir.path()).unwrap();
+        assert!(list(dir.path(), 1).unwrap().is_empty());
     }
 
     #[test]

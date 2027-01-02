@@ -32,7 +32,6 @@ pub fn run() {
             commands::set_replaces,
             commands::set_real,
             commands::forget_real_values,
-            commands::count_replaced,
             commands::set_messages,
             commands::get_policy,
             commands::set_policy_enabled,

@@ -7,6 +7,7 @@ import { originOf } from '../alertText';
 import type { Alert } from '../api';
 import { namesOf } from '../apps';
 import type { Nav } from '../nav';
+import { replacedIn } from '../replaced';
 import { count } from '../skills';
 import type { Ares } from '../useAres';
 import { shortTime } from '../when';
@@ -28,8 +29,7 @@ export function ReplacedValues({ ares, nav, id }: Props) {
   const chosen = useRef<Alert>(undefined);
   const nameOf = namesOf(ares.apps.value);
   const total = ares.replaced?.total ?? 0;
-  const alerts = ares.alerts.value?.filter(({ action }) => action === 'masked') ?? [];
-  const missing = total - alerts.reduce((sum, { findings }) => sum + findings.length, 0);
+  const alerts = replacedIn(ares.alerts.value ?? []);
 
   return (
     <>
@@ -91,12 +91,6 @@ export function ReplacedValues({ ares, nav, id }: Props) {
                   </li>
                 )}
               </ShowMore>
-            )}
-            {missing > 0 && (
-              <p className="muted small">
-                {count(missing, 'more replacement isn’t', 'more replacements aren’t')} listed. A value that was replaced
-                again in the same place is listed once, and old or cleared history isn’t listed.
-              </p>
             )}
           </>
         )}

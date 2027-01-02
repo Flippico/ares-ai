@@ -43,8 +43,17 @@ impl<'c> Reporter<'c> {
         let mut fresh = Vec::new();
         let mut placeholders = Vec::new();
         let mut prints = Vec::new();
+        // After the history was cleared, a value that is replaced again is recorded again.
+        let cleared = match action {
+            Action::Masked => alerts::cleared_at(self.dir),
+            _ => None,
+        };
         for secret in secrets {
-            if self.is_new(action, &secret.value) {
+            let is_new = match cleared {
+                Some(at) => self.is_new(action, &format!("{at} {}", secret.value)),
+                None => self.is_new(action, &secret.value),
+            };
+            if is_new {
                 fresh.push(secret.finding.clone());
                 if action == Action::Masked {
                     placeholders.push(self.mask(secret));

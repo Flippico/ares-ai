@@ -32,7 +32,7 @@
 }
 
 .search {
-  padding: 0.25rem 0.5rem;
+  padding: 0.375rem 0.5rem 0.625rem;
 }
 
 .search flp-input {
@@ -82,7 +82,7 @@
 }
 
 :is(.loading-rows, .loading-detail) flp-skeleton {
-  --flp-skeleton-radius: 0.25rem;
+  --flp-skeleton-radius: 0;
   --flp-skeleton-line-height-m: 0;
 
   max-width: 100%;
@@ -105,7 +105,7 @@
   position: absolute;
   z-index: -1;
   inset: 0;
-  border-radius: 0.375rem;
+  border-radius: 0;
   background: color-mix(in srgb, var(--beam-color) 14%, transparent);
   opacity: 0;
   pointer-events: none;

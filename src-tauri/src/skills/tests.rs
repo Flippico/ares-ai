@@ -462,20 +462,26 @@ fn reads_only_the_files_of_a_skill() {
     let files = mac.library.detail(&mac.places, &id).unwrap().files;
     assert_eq!(
         files,
-        ["SKILL.md", "A.md", "data.bin", "long.txt", "sub/late.md"]
+        [
+            "SKILL.md",
+            "A.md",
+            "data.bin",
+            "link.txt",
+            "long.txt",
+            "sub/late.md"
+        ]
     );
     let read = |path: &str| mac.library.read_file(&id, path);
     assert_eq!(read("A.md").unwrap(), Content::Text("one\ntwo".to_owned()));
     assert_eq!(read("data.bin").unwrap(), Content::NotText);
     assert_eq!(read("long.txt").unwrap(), Content::TooLarge);
+    // The checksum covers what the link leads to, so the user can read that too.
+    assert_eq!(
+        read("link.txt").unwrap(),
+        Content::Text("secret".to_owned())
+    );
     let secret = mac.path("secret.txt");
-    for path in [
-        "link.txt",
-        "../../../secret.txt",
-        "sub",
-        "",
-        secret.to_str().unwrap(),
-    ] {
+    for path in ["../../../secret.txt", "sub", "", secret.to_str().unwrap()] {
         assert!(matches!(read(path), Err(Error::NoFile)), "{path}");
     }
 
@@ -678,7 +684,7 @@ fn shows_findings_with_live_text() {
 fn explains_why_a_skill_cannot_be_checked() {
     let mac = Mac::new();
     mac.skill(".claude/skills/linked");
-    symlink("/etc/hosts", mac.path(".claude/skills/linked/hosts")).unwrap();
+    symlink("/dev/null", mac.path(".claude/skills/linked/hosts")).unwrap();
     mac.scan();
     let skill = mac.get("linked");
     assert_eq!(skill.state, State::Unchecked);
@@ -706,9 +712,24 @@ fn an_approved_skill_with_a_broken_link_is_checked_again_when_the_target_appears
     assert_eq!(mac.check("linked", false), None);
 
     mac.write("elsewhere/run.sh", "echo hi");
-    assert_eq!(mac.check("linked", false), Some((Level::Warn, "unchecked")));
+    assert_eq!(mac.check("linked", false), Some((Level::Ask, "changed")));
     mac.scan();
-    assert_eq!(mac.get("linked").state, State::Unchecked);
+    assert_eq!(mac.get("linked").state, State::Changed);
+
+    mac.approve(&["linked"]);
+    assert_eq!(mac.check("linked", false), None);
+    let id = mac.get("linked").id;
+    let read = |path: &str| mac.library.read_file(&id, path);
+    let text = Content::Text("echo hi".to_owned());
+    assert_eq!(read("scripts/run.sh").unwrap(), text);
+    mac.write("elsewhere/run.sh", "echo changed");
+    assert_eq!(mac.check("linked", false), Some((Level::Ask, "changed")));
+    fs::remove_file(mac.path("elsewhere/run.sh")).unwrap();
+    symlink("/etc/hosts", mac.path("elsewhere/run.sh")).unwrap();
+    assert!(
+        read("scripts/run.sh").is_err(),
+        "not the file that was listed"
+    );
 }
 
 #[test]

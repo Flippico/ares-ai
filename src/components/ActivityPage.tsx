@@ -30,10 +30,11 @@ interface Props {
 
 export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, isLoading }: Props) {
   const { place, search, select, open, home } = nav;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'history' | 'all'>();
   const [filter, setFilter] = useState<AppId>();
   const [picked, setPicked] = useState<Kind>();
   const past = useRef<HTMLDivElement>(null);
+  const openAlerts = useRef<HTMLDivElement>(null);
   const query = search?.trim().toLowerCase() ?? '';
   // Only worth a menu when the alerts come from more than one app.
   const seen = new Set(ares.alerts.value?.map(({ app }) => app));
@@ -96,14 +97,17 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
   );
   if (isNarrow && showsItem) return detail;
 
-  const clear = async () => {
-    const leaving = { current: undefined as Animation | undefined };
-    await ares.clearHistory(async () => {
-      if (!past.current) return;
-      leaving.current = fade(past.current, 1, 0, '--exit');
+  const unfinished = needs.flatMap(({ alert }) => (alert ? [alert.id] : []));
+  const clear = async (what: 'history' | 'all') => {
+    const leaving: (Animation | undefined)[] = [];
+    const leave = async () => {
+      for (const part of what === 'all' ? [openAlerts.current, past.current] : [past.current]) {
+        if (part) leaving.push(fade(part, 1, 0, '--exit'));
+      }
       await wait(ms('--exit'));
-    });
-    leaving.current?.cancel();
+    };
+    await (what === 'all' ? ares.clearAll(unfinished, leave) : ares.clearHistory(leave));
+    leaving.forEach((animation) => animation?.cancel());
   };
   const openItem = (id: string) =>
     isNarrow ? open({ ...place, item: id, isPicked: false }) : select(id);
@@ -139,8 +143,11 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
               label="More"
               icon="more"
               placement="bottom-end"
-              items={[{ value: 'clear', label: 'Clear history', disabled: history.length === 0 }]}
-              onSelect={() => setAsking(true)}
+              items={[
+                { value: 'history', label: 'Clear history', disabled: history.length === 0 },
+                { value: 'all', label: 'Clear all alerts', disabled: unfinished.length === 0 },
+              ]}
+              onSelect={(value) => setAsking(value === 'all' ? 'all' : 'history')}
             />
           }
         >
@@ -171,7 +178,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
             const shown = isShown(group.kind) ? matching(group.items) : [];
             const title = kindTitles[group.kind];
             return (
-              <div key={group.kind}>
+              <div key={group.kind} ref={group.kind === 'seen' ? openAlerts : undefined}>
                 {shown.length > 0 && (
                   <h2 className="list-label">
                     {title} <span className="list-count">{shown.length}</span>
@@ -187,7 +194,7 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
                 <h2 className="list-label">
                   <span className="grow">History</span>
                   {isNarrow && history.length > 0 && (
-                    <FlpButton size="s" variant="text" onClick={() => setAsking(true)}>
+                    <FlpButton size="s" variant="text" onClick={() => setAsking('history')}>
                       Clear
                     </FlpButton>
                   )}
@@ -198,15 +205,29 @@ export function ActivityPage({ ares, nav, isNarrow, backLabel, needs, history, i
             </div>
           )}
           {hasNoMatches && <NoMatches />}
-          {asking && (
+          {asking === 'history' && (
             <ConfirmDialog
               title="Clear history?"
               lines={[
-                `This removes ${count(history.length, 'entry', 'entries')}. What needs you stays, and so do your rules and approvals.`,
+                `This removes ${count(history.length, 'entry', 'entries')}, with the list of replaced values.`,
+                'What needs you stays, and so do your rules and approvals.',
               ]}
               confirm="Clear history"
-              onConfirm={() => void clear()}
-              onClosed={() => setAsking(false)}
+              onConfirm={() => void clear('history')}
+              onClosed={() => setAsking(undefined)}
+            />
+          )}
+          {asking === 'all' && (
+            <ConfirmDialog
+              title="Clear all alerts?"
+              lines={[
+                `This removes ${count(unfinished.length, 'alert that still needs you', 'alerts that still need you')} and the history, with the list of replaced values.`,
+                'AI has already seen these values. Replace the keys and passwords that are real.',
+              ]}
+              notes={['Skills to check, your rules and your approvals stay.']}
+              confirm="Clear all alerts"
+              onConfirm={() => void clear('all')}
+              onClosed={() => setAsking(undefined)}
             />
           )}
         </ListPane>

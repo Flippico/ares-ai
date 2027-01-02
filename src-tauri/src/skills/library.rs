@@ -285,12 +285,13 @@ impl Library {
         })
     }
 
-    /// Reads one file that the last scan listed. Never a link, nor anything outside the skill.
+    /// Reads one file that the last scan listed. Outside the skill, only the very file that was
+    /// listed because a link leads there.
     pub fn read_file(&self, id: &str, path: &str) -> Result<Content, Error> {
         let known = self.find(id)?;
-        if !readable_files(&known).iter().any(|file| file == path) {
-            return Err(Error::NoFile);
-        }
+        let files = known.record.files.iter();
+        let mut files = files.filter(|file| file.kind != FileKind::Link);
+        let listed = files.find(|file| file.path == path).ok_or(Error::NoFile)?;
         let root = fs::canonicalize(folder_of(&known.skill)).map_err(|_| Error::NoFile)?;
         let place = match known.skill.is_command {
             // A command file may be a link itself.
@@ -300,7 +301,7 @@ impl Library {
         let place = place.map_err(|_| Error::NoFile)?;
         let metadata = fs::metadata(&place).map_err(|_| Error::NoFile)?;
         let is_inside = known.skill.is_command || place.starts_with(&root);
-        if !is_inside || !metadata.is_file() {
+        if !(is_inside || listed.is_same(&metadata)) || !metadata.is_file() {
             return Err(Error::NoFile);
         }
         if metadata.len() > MAX_SHOWN_BYTES {

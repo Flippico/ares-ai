@@ -300,6 +300,7 @@ fn danger(alert: &Alert) -> Option<&'static str> {
         "runs-on-load" => "A skill runs a command while it loads",
         "adds-hooks" => "A skill adds automatic commands",
         "outside-folder" => "A skill uses a file outside its folder",
+        "not-searched" => "A skill has a file that Ares AI can’t search",
         "git-folder" => "A skill uses a file that Ares AI can’t watch",
         _ => return None,
     })
@@ -469,6 +470,7 @@ mod tests {
             Rule::RunsOnLoad,
             Rule::AddsHooks,
             Rule::OutsideFolder,
+            Rule::NotSearched,
             Rule::GitFolder,
         ] {
             assert!(danger(&about(rule.slug())).is_some(), "{}", rule.slug());

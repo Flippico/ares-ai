@@ -1,5 +1,7 @@
 import { FlpButton } from '@flippico/design-system/button';
 import { FlpModal } from '@flippico/design-system/modal';
+import { FlpOption } from '@flippico/design-system/option';
+import { FlpOptionGroup, FlpSelect } from '@flippico/design-system/select';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { readSkillFile } from '../api';
@@ -8,7 +10,6 @@ import { settle } from '../loaded';
 import type { Loaded } from '../loaded';
 import { ruleText } from '../rules';
 import { count, formatNumber, visible } from '../skills';
-import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { SeverityBadge } from './SeverityBadge';
 
@@ -128,9 +129,9 @@ export function SkillReview({ skill, start, onClosed }: Props) {
   const option = (path: string) => {
     const size = marked.get(path)?.size;
     return (
-      <option key={path} value={path}>
+      <FlpOption key={path} value={String(files.indexOf(path))}>
         {visible(path) + (size ? ` (${formatNumber(size)})` : '')}
-      </option>
+      </FlpOption>
     );
   };
 
@@ -144,17 +145,22 @@ export function SkillReview({ skill, start, onClosed }: Props) {
     >
       <div className="review">
         <div className="review-bar">
-          {/* FlpSelect of Desy 0.44.0 closes at once in a dialog. */}
-          <label className="review-file">
-            <span className="sr-only">File</span>
-            <select value={file} onChange={(event) => setSpot({ file: event.target.value })}>
-              {withMarks.length > 0 && <optgroup label="With highlighted lines">{withMarks.map(option)}</optgroup>}
-              {others.length > 0 && (
-                <optgroup label={withMarks.length > 0 ? 'Other files' : 'Files'}>{others.map(option)}</optgroup>
-              )}
-            </select>
-            <Icon name="down" size={10} />
-          </label>
+          {/* The value of an option can't have spaces, so it is the place of the file in the list. */}
+          <FlpSelect
+            className="review-file"
+            size="small"
+            aria-label="File"
+            value={String(files.indexOf(file))}
+            onFlpChange={(event) => {
+              const next = files[Number((event.target as HTMLElement & { value: string }).value)];
+              if (next !== undefined) setSpot({ file: next });
+            }}
+          >
+            {withMarks.length > 0 && <FlpOptionGroup label="With highlighted lines">{withMarks.map(option)}</FlpOptionGroup>}
+            {others.length > 0 && (
+              <FlpOptionGroup label={withMarks.length > 0 ? 'Other files' : 'Files'}>{others.map(option)}</FlpOptionGroup>
+            )}
+          </FlpSelect>
           <span className="muted small review-count" role="status">
             {spots.length === 0
               ? 'No highlighted lines'

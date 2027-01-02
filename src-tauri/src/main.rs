@@ -9,7 +9,6 @@ mod claude;
 mod commands;
 mod config;
 mod conversations;
-mod counter;
 mod done;
 mod events;
 mod files;
