@@ -11,7 +11,6 @@ use crate::alerts::{self, Action, Alert};
 use crate::apps::{self, App, AppId, Protection};
 use crate::config;
 use crate::conversations::{self, Cache, Items, Sessions, Text};
-use crate::counter::{self, Replaced};
 use crate::files;
 use crate::menu_bar;
 use crate::paths;
@@ -302,11 +301,6 @@ pub fn set_real(id: String, on: bool) -> Result<bool, String> {
 pub fn forget_real_values() -> Result<Status, String> {
     real::forget_all(&data_dir()?).map_err(storage_error)?;
     get_status()
-}
-
-#[tauri::command(async)]
-pub fn count_replaced() -> Result<Replaced, String> {
-    counter::replaced(&data_dir()?).map_err(storage_error)
 }
 
 #[tauri::command(async)]

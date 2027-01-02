@@ -113,7 +113,7 @@
 }
 
 .mark-line {
-  fill: var(--beam-color);
+  fill: var(--flp-logo-mark-accent);
 }
 
 .protection {
@@ -126,7 +126,7 @@
   margin-bottom: 1rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.625rem;
+  border-radius: 0;
   background: var(--flp-color-bg-raised);
 }
 
@@ -178,7 +178,7 @@
   margin-bottom: 1.125rem;
   overflow: hidden;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.875rem;
+  border-radius: 0;
   background: var(--flp-color-bg-raised);
   box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
 }
@@ -222,7 +222,7 @@
   height: 1.75rem;
   padding: 0;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: 0;
   background: none;
   color: inherit;
 }
@@ -282,7 +282,7 @@
 }
 
 .sidebar .nav-item {
-  border-radius: 0.625rem;
+  border-radius: 0;
 }
 
 .nav-item[aria-current] {
@@ -297,7 +297,7 @@
   box-sizing: border-box;
   height: 2.125rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.625rem;
+  border-radius: 0;
   background: var(--flp-color-bg-raised);
   box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
 }
@@ -308,7 +308,7 @@
   place-items: center;
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: 0.4375rem;
+  border-radius: 0;
   color: var(--flp-color-text-secondary);
   transition:
     background-color 160ms ease,
@@ -324,7 +324,7 @@
   min-width: 1.25rem;
   box-sizing: border-box;
   padding: 0.0625rem 0.375rem;
-  border-radius: 0.625rem;
+  border-radius: 0;
   background: var(--flp-color-accent-subtle);
   color: var(--flp-color-text-accent);
   font-size: 0.75rem;
@@ -403,7 +403,7 @@
 
 /* What was found in the last hours */
 .graph {
-  --passed: #8a5a00;
+  --passed: var(--flp-color-status-warning-fg);
 
   position: relative;
   margin-top: auto;
@@ -421,7 +421,7 @@
   width: 100%;
   padding: 0.5rem;
   border: 0;
-  border-radius: 0.625rem;
+  border-radius: 0;
   background: none;
   color: var(--flp-color-text-secondary);
   font: inherit;
@@ -498,7 +498,7 @@
 .graph-bar {
   display: block;
   height: 100%;
-  border-radius: 2px 2px 0 0;
+  border-radius: 0;
   background: var(--beam-color);
 }
 
@@ -547,12 +547,6 @@
 .reel > span,
 .reel > span > span {
   display: block;
-}
-
-@media (prefers-color-scheme: dark) {
-  .graph {
-    --passed: #c98a1f;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -605,7 +599,7 @@
 .line-rule,
 .line-event {
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;

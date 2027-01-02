@@ -82,7 +82,7 @@
 .excerpt {
   margin: 0;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
+  border-radius: 0;
   background: var(--flp-color-bg-subtle);
 }
 
@@ -136,7 +136,7 @@
   min-height: 0;
   padding-block: 0.5rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.375rem;
+  border-radius: 0;
   overflow: auto;
   overscroll-behavior: contain;
   font-size: 0.75rem;
@@ -249,7 +249,7 @@ code.small {
   min-height: 1.9375rem;
   padding: 0.25rem 0.5rem 0.25rem 0.6rem;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
@@ -382,7 +382,7 @@ h3 + div > .list-note {
 }
 
 .one-line:focus-visible {
-  border-radius: 0.125rem;
+  border-radius: 0;
   outline: 3px solid var(--flp-focus-ring-color);
   outline-offset: 1px;
 }
@@ -621,7 +621,7 @@ h3 + div > .list-note {
   gap: 0.75rem;
   padding: 1rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.625rem;
+  border-radius: 0;
 }
 
 .plans > li[data-highlighted='true'] {
@@ -866,35 +866,8 @@ h3 + div > .list-note {
 }
 
 .review-file {
-  position: relative;
-  flex: 0 1 auto;
+  flex: 0 1 18rem;
   min-width: 0;
-}
-
-.review-file select {
-  width: 100%;
-  min-height: 1.875rem;
-  padding: 0.25rem 1.875rem 0.25rem 0.625rem;
-  border: 1px solid var(--flp-color-border-strong);
-  border-radius: 0.375rem;
-  appearance: none;
-  background: var(--flp-color-bg-default);
-  color: inherit;
-  font-family: var(--flp-font-mono);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-}
-
-.review-file select:focus-visible {
-  outline: 2px solid var(--flp-color-text-accent);
-  outline-offset: 1px;
-}
-
-.review-file .icon {
-  position: absolute;
-  top: calc(50% - 5px);
-  right: 0.625rem;
-  pointer-events: none;
 }
 
 /* Lines up with the text above it. */

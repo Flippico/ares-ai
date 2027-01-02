@@ -368,7 +368,9 @@ fn searches_scripts_but_not_other_files() {
     assert!(report("data.bin", text).findings.is_empty());
     let long = "x".repeat(1_000_001);
     assert!(report("SKILL.md", &long).unsearched.is_some());
-    assert!(report("guide.md", &long).unsearched.is_some());
+    let guide = report("guide.md", &long);
+    assert!(guide.unsearched.is_none());
+    assert!(guide.findings.iter().any(|f| f.rule == Rule::NotSearched));
 }
 
 #[test]
@@ -416,6 +418,7 @@ fn every_rule_has_one_name() {
         Rule::RunsOnLoad,
         Rule::AddsHooks,
         Rule::OutsideFolder,
+        Rule::NotSearched,
         Rule::BroadTools,
         Rule::OddLink,
         Rule::EncodedBlock,

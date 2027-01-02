@@ -10,9 +10,9 @@ import { settle } from './loaded';
 import { lastProtected, rememberProtected } from './lastProtected';
 import type { Loaded } from './loaded';
 import { describeProtection, isOnlyRepair } from './protection';
+import { countReplaced } from './replaced';
 import { count } from './skills';
 import { useAccount } from './useAccount';
-import { useReplaced } from './useReplaced';
 import { useSkills } from './useSkills';
 import { useStore } from './useStore';
 
@@ -106,8 +106,6 @@ export function useAres() {
       window.removeEventListener('focus', update);
     };
   }, [announce, refresh, refreshAccount, refreshApps, refreshPolicy, refreshSkills, refreshStartup]);
-
-  const replaced = useReplaced();
 
   const attempt = async (action: () => Promise<void>) => {
     setFailure('');
@@ -235,7 +233,7 @@ export function useAres() {
     dismissFailure: () => setFailure(''),
     replaces: status.value?.replaces === true && status.value.masking && !isLeftOut(account.value, 'masking'),
     blocks: status.value?.replaces === true && status.value.blocking === true && !isLeftOut(account.value, 'prompt_blocking'),
-    replaced,
+    replaced: alerts.value && countReplaced(alerts.value),
     success,
     dismissSuccess: () => setSuccess(''),
     account,
@@ -278,6 +276,15 @@ export function useAres() {
         await leave();
         await refresh();
         announce('History cleared.');
+      }),
+    // Marks the alerts as done first, so that one that arrives in the meantime stays.
+    clearAll: (ids: string[], leave: () => Promise<void>) =>
+      run(async () => {
+        await api.markAlertsDone(ids);
+        await api.clearAlerts();
+        await leave();
+        await refresh();
+        announce('All alerts cleared.');
       }),
     markDone: (ids: string[]) =>
       run(async () => {

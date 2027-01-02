@@ -42,7 +42,7 @@
   margin-top: 1.25rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.875rem;
+  border-radius: 0;
   background:
     radial-gradient(color-mix(in srgb, var(--flp-color-text-secondary) 22%, transparent) 0.7px, transparent 1px) 0 0 / 14px 14px,
     var(--flp-color-bg-default);
@@ -77,7 +77,7 @@
   width: 2.75rem;
   height: 2.75rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.75rem;
+  border-radius: 0;
   background: var(--flp-color-bg-raised);
 }
 
@@ -180,7 +180,7 @@
   min-height: 1.875rem;
   padding: 0.25rem 0.5rem;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
@@ -202,13 +202,13 @@
 .amount-bar {
   height: 0.5rem;
   overflow: hidden;
-  border-radius: 0 0.25rem 0.25rem 0;
+  border-radius: 0;
 }
 
 .amount-bar > span {
   display: block;
   height: 100%;
-  border-radius: 0 0.25rem 0.25rem 0;
+  border-radius: 0;
   background: var(--beam-color);
   transform-origin: 0 50%;
   transition: transform 250ms var(--ease-out);
@@ -229,7 +229,7 @@
   gap: 0.625rem;
   padding: 0.5625rem 0.5rem;
   margin-inline: -0.5rem;
-  border-radius: 0.5rem;
+  border-radius: 0;
   list-style: none;
 }
 
@@ -292,7 +292,7 @@
   margin: 0;
   padding: 0.625rem 0.75rem;
   overflow: auto;
-  border-radius: 0.5rem;
+  border-radius: 0;
   background: var(--flp-color-bg-muted);
   overflow-wrap: anywhere;
   font-family: var(--flp-font-mono);
@@ -303,7 +303,7 @@
 
 .sent-text mark {
   padding: 0 0.25rem;
-  border-radius: 0.25rem;
+  border-radius: 0;
   background: var(--flp-color-status-warning-fg);
   color: var(--flp-color-bg-raised);
 }
@@ -319,7 +319,7 @@
 
 code.placeholder {
   padding: 0 0.25rem;
-  border-radius: 0.25rem;
+  border-radius: 0;
   background: var(--flp-color-accent-subtle);
   color: var(--flp-color-text-accent);
   font-weight: var(--flp-font-weight-semibold);
@@ -374,7 +374,7 @@ code.placeholder {
   gap: 0.625rem;
   margin-top: 0.875rem;
   padding: 0.75rem 0.875rem;
-  border-radius: 0.625rem;
+  border-radius: 0;
   background: var(--flp-color-bg-muted);
 }
 

@@ -417,13 +417,6 @@ export const setAppProtection = (ids: AppId[], on: boolean) =>
 export const showAppSettings = (id: AppId) => invoke<null>('show_app_settings', { id });
 export const setBlocking = (on: boolean) => invoke<Status>('set_blocking', { on });
 export const setMasking = (on: boolean) => invoke<Status>('set_masking', { on });
-// How many values an AI got placeholders for, in all and in the last 24 hours.
-export interface Replaced {
-  total: number;
-  day: number;
-}
-
-export const countReplaced = () => invoke<Replaced>('count_replaced');
 // Resolves to false when a public number of the alert can't be replaced from now on.
 export const setReal = (id: string, on: boolean) => invoke<boolean>('set_real', { id, on });
 export const forgetRealValues = () => invoke<Status>('forget_real_values');

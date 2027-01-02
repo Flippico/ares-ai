@@ -1,6 +1,6 @@
 /* Live traffic: how much goes to the providers right now. */
 .live {
-  --received-color: #009182;
+  --received-color: var(--flp-color-status-success-fg);
 
   padding-block: 1.25rem 0.875rem;
 }
@@ -33,7 +33,7 @@
   width: 0.5rem;
   height: 0.5rem;
   margin-inline: 0.25rem 0.125rem;
-  border-radius: 0.125rem;
+  border-radius: 0;
   background: var(--beam-color);
 }
 
@@ -80,14 +80,14 @@
 .live-received {
   display: block;
   margin-bottom: 1px;
-  border-radius: 2px 2px 0 0;
+  border-radius: 0;
   background: var(--beam-color);
   transform-origin: 50% 100%;
 }
 
 .live-received {
   margin: 1px 0 0;
-  border-radius: 0 0 2px 2px;
+  border-radius: 0;
   background: var(--received-color);
   transform-origin: 50% 0;
 }
@@ -125,7 +125,7 @@
   width: 2rem;
   height: 2rem;
   border: 1px solid var(--flp-color-border-default);
-  border-radius: 0.5rem;
+  border-radius: 0;
   background: var(--flp-color-bg-raised);
 }
 
@@ -176,8 +176,3 @@
   min-width: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .live {
-    --received-color: #1fa899;
-  }
-}

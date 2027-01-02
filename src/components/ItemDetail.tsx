@@ -164,9 +164,15 @@ function SkillBody({ item, nav, ares }: { item: Item; nav: Nav; ares: Ares }) {
             <li>
               {skill.state === 'changed' && !skill.onlyNewFindings
                 ? 'Look at what was found and at the files that changed.'
-                : 'Look at what was found.'}
+                : skill.state === 'unchecked'
+                  ? 'Look at why Ares AI can’t check it. Until it can, you can’t approve the skill.'
+                  : 'Look at what was found.'}
             </li>
-            <li>Approve the skill, or turn it off if you don’t trust it.</li>
+            <li>
+              {skill.state === 'unchecked'
+                ? 'Turn the skill off if you don’t trust it.'
+                : 'Approve the skill, or turn it off if you don’t trust it.'}
+            </li>
           </ol>
           <div className="step-actions">
             <FlpButton

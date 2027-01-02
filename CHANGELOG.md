@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 (2027-01-02)
+
+- New look: navy, white and orange, square corners and the typeface Sofia Sans, in light and dark mode, with a new app icon.
+- You always see which text field is active.
+- A shorter README with pictures. The details, with all limits, are in `docs/`.
+- **Clear all alerts**, in the menu of Activity, also removes the alerts that still need you. **Clear history** keeps those.
+- The counter of replaced values always matches the list behind it. It counts a value once for each place and session, and clearing the history sets it to zero.
+- You can approve skills whose files are behind links. Ares AI follows a link out of the skill folder, checks what is there and tells you when it changes.
+- You can approve a skill with a file that Ares AI can’t search, because it is over 1 MB or a program that isn’t text. Ares AI says so, and tells you when it changes.
+
 ## 0.9.0 (2027-01-01)
 
 - A new switch, **Replace sensitive data**, in the side menu and in the settings. AI then gets placeholders instead of the keys, passwords, card numbers, IBANs and PESEL numbers that it reads in files and command output. It is off until you turn it on.

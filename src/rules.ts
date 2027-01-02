@@ -68,7 +68,14 @@ const rules = new Map<string, RuleText>([
     'outside-folder',
     {
       title: 'Uses a file outside its folder',
-      why: 'That file can change without the skill itself changing.',
+      why: 'A link leads out of the skill. If Ares AI can read what is there, it checks that too and tells you when it changes.',
+    },
+  ],
+  [
+    'not-searched',
+    {
+      title: 'Has a file that wasn’t searched',
+      why: 'It is larger than 1 MB or a program that isn’t text, so Ares AI didn’t look for dangers in it. If it changes after you approve the skill, Ares AI tells you.',
     },
   ],
   [

@@ -359,6 +359,21 @@ fn an_alert_pairs_each_value_with_its_placeholder() {
 }
 
 #[test]
+fn a_value_is_listed_again_after_the_history_was_cleared() {
+    let dir = tempdir().unwrap();
+    let input = after_read(&format!("token {}", github_token()));
+    let read = || evaluate(&input, dir.path()).unwrap();
+    let first = updated(&read()).clone();
+    read();
+    assert_eq!(logged(dir.path()).len(), 1);
+
+    alerts::clear(dir.path()).unwrap();
+    assert_eq!(*updated(&read()), first, "the placeholder stays the same");
+    read();
+    assert_eq!(logged(dir.path()).len(), 1);
+}
+
+#[test]
 fn a_public_number_is_replaced_once_the_user_calls_it_real() {
     let dir = tempdir().unwrap();
     let (nip, other) = ("7482003910", "5260001246");
@@ -380,8 +395,6 @@ fn a_public_number_is_replaced_once_the_user_calls_it_real() {
         marker::is_in(&dashed),
         "also when it is written with dashes"
     );
-    let counted = serde_json::to_value(counter::replaced(dir.path()).unwrap()).unwrap();
-    assert_eq!(counted, json!({ "total": 2, "day": 2 }));
     assert_nothing_stored(dir.path(), nip);
 
     crate::real::forget(dir.path(), &alert.id).unwrap();

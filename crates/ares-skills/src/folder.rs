@@ -4,6 +4,7 @@ use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -59,11 +60,9 @@ pub enum Unchecked {
     Unreadable,
     #[error("This skill is too large to check.")]
     TooLarge,
-    #[error("A file in this skill that can run isn't text, so it can't be searched.")]
-    NotSearched,
     #[error("This skill contains something that is not a file, folder or link.")]
     SpecialFile,
-    #[error("A link in this skill leads outside its folder, where files can change unnoticed.")]
+    #[error("A link in this skill leads outside its folder, to a place that Ares AI can't watch.")]
     OutsideFolder,
 }
 
@@ -72,6 +71,8 @@ pub struct Listing {
     pub files: Vec<File>,
     /// Links to something that the checksum does not cover.
     pub outside_links: Vec<String>,
+    /// Links out of the folder to a file or folder that is listed too, so the checksum covers it.
+    pub followed_links: Vec<String>,
     /// Links out of the folder to something that doesn't exist. When it appears, the next listing
     /// has them in `outside_links`.
     pub broken_links: Vec<String>,
@@ -128,21 +129,49 @@ pub fn read_text(place: &Path) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Lists a skill folder. `known` files are not read again if they have not changed.
+/// A folder that is still to be listed.
+struct Folder {
+    /// What the paths of its entries start with. Empty for the skill folder.
+    inside: String,
+    place: PathBuf,
+    /// The skill folder and every linked folder on the way here. What is in them is listed.
+    listed: Rc<Vec<PathBuf>>,
+}
+
+/// Where a link leads.
+enum Target {
+    /// To something that is listed itself, or that is missing in the skill.
+    Listed,
+    /// Out of the skill, to something that doesn't exist.
+    Missing,
+    /// Out of the skill, to a file or folder that is listed as if it were in the skill.
+    File(PathBuf, Metadata),
+    Folder(PathBuf),
+    /// To something that can change unnoticed.
+    Unwatched,
+}
+
+/// Lists a skill folder, with the files and folders outside that its links lead to. `known` files
+/// are not read again if they have not changed.
 pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> {
     let root = fs::canonicalize(folder).map_err(|_| Unchecked::Unreadable)?;
     let mut reader = Reader::new(known);
     let mut outside_links = Vec::new();
+    let mut followed_links = Vec::new();
     let mut broken_links = Vec::new();
-    let mut folders = vec![String::new()];
+    let mut folders = vec![Folder {
+        inside: String::new(),
+        place: root.clone(),
+        listed: Rc::new(vec![root.clone()]),
+    }];
     let mut folder_count = 0;
     let mut has_git = false;
-    while let Some(inside) = folders.pop() {
+    while let Some(folder) = folders.pop() {
         folder_count += 1;
         if folder_count > MAX_FOLDERS {
             return Err(Unchecked::TooLarge);
         }
-        for entry in fs::read_dir(root.join(&inside)).map_err(|_| Unchecked::Unreadable)? {
+        for entry in fs::read_dir(&folder.place).map_err(|_| Unchecked::Unreadable)? {
             let entry = entry.map_err(|_| Unchecked::Unreadable)?;
             let name = entry.file_name();
             let name = name.to_str().ok_or(Unchecked::Unreadable)?;
@@ -150,28 +179,49 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
                 has_git |= name == ".git" && entry.path().is_dir();
                 continue;
             }
-            let path = match inside.as_str() {
+            let path = match folder.inside.as_str() {
                 "" => name.to_owned(),
-                _ => format!("{inside}/{name}"),
+                inside => format!("{inside}/{name}"),
             };
             let metadata = entry.metadata().map_err(|_| Unchecked::Unreadable)?;
             if metadata.is_dir() {
-                folders.push(path);
-            } else if metadata.is_symlink() {
-                let target = fs::read_link(entry.path()).map_err(|_| Unchecked::Unreadable)?;
-                if leaves(&root, &inside, &target) {
-                    let links = match leads_nowhere(&entry.path()) {
-                        true => &mut broken_links,
-                        false => &mut outside_links,
-                    };
-                    links.push(path.clone());
-                }
-                reader.add_link(path, &target, &metadata)?;
-            } else {
-                reader.add_file(path, &entry.path(), &metadata)?;
+                folders.push(Folder {
+                    inside: path,
+                    place: entry.path(),
+                    listed: Rc::clone(&folder.listed),
+                });
+                continue;
             }
+            if !metadata.is_symlink() {
+                reader.add_file(path, &entry.path(), &metadata)?;
+                continue;
+            }
+            let target = fs::read_link(entry.path()).map_err(|_| Unchecked::Unreadable)?;
+            match follow(&folder, &entry.path(), &target) {
+                Target::Listed => {}
+                Target::Missing => broken_links.push(path.clone()),
+                Target::Unwatched => outside_links.push(path.clone()),
+                Target::File(place, metadata) => {
+                    followed_links.push(path.clone());
+                    // The content counts, and not where it is.
+                    reader.add_file(path, &place, &metadata)?;
+                    continue;
+                }
+                Target::Folder(place) => {
+                    followed_links.push(path.clone());
+                    let mut listed = folder.listed.to_vec();
+                    listed.push(place.clone());
+                    folders.push(Folder {
+                        inside: path.clone(),
+                        place,
+                        listed: Rc::new(listed),
+                    });
+                }
+            }
+            reader.add_link(path, &target, &metadata)?;
         }
     }
+    followed_links.sort();
     outside_links.sort();
     broken_links.sort();
     let mut files = reader.files;
@@ -182,6 +232,7 @@ pub fn list_folder(folder: &Path, known: &[File]) -> Result<Listing, Unchecked> 
     Ok(Listing {
         files,
         outside_links,
+        followed_links,
         broken_links,
         has_git,
         root,
@@ -199,6 +250,7 @@ pub fn list_file(file: &Path, known: &[File]) -> Result<Listing, Unchecked> {
     Ok(Listing {
         files: reader.files,
         outside_links: Vec::new(),
+        followed_links: Vec::new(),
         broken_links: Vec::new(),
         has_git: false,
         root: file.parent().unwrap_or(Path::new("/")).to_owned(),
@@ -285,7 +337,8 @@ impl<'k> Reader<'k> {
 }
 
 impl File {
-    fn is_same(&self, metadata: &Metadata) -> bool {
+    /// Whether this is still the file that was listed.
+    pub fn is_same(&self, metadata: &Metadata) -> bool {
         self.size == metadata.len()
             && self.device == metadata.dev()
             && self.inode == metadata.ino()
@@ -320,20 +373,49 @@ fn hash_file(place: &Path, metadata: &Metadata) -> Result<Hash, Unchecked> {
     }
 }
 
-/// Any other error, such as a missing permission, can hide a file that is there.
-fn leads_nowhere(link: &Path) -> bool {
-    fs::metadata(link).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+fn follow(folder: &Folder, link: &Path, target: &Path) -> Target {
+    let place = match fs::canonicalize(link) {
+        Ok(place) => place,
+        // Any other error, such as a missing permission, can hide a file that is there.
+        Err(error) => {
+            let place = without_dots(&folder.place.join(target));
+            return match is_listed(folder, &place) {
+                true => Target::Listed,
+                false if error.kind() == io::ErrorKind::NotFound => Target::Missing,
+                false => Target::Unwatched,
+            };
+        }
+    };
+    if is_listed(folder, &place) {
+        return Target::Listed;
+    }
+    // In a folder that is left out, or around the skill itself, which would never end.
+    if is_left_out(&place)
+        || folder
+            .listed
+            .iter()
+            .any(|listed| listed.starts_with(&place))
+    {
+        return Target::Unwatched;
+    }
+    match fs::metadata(&place) {
+        Ok(metadata) if metadata.is_dir() => Target::Folder(place),
+        Ok(metadata) if metadata.is_file() => Target::File(place, metadata),
+        _ => Target::Unwatched,
+    }
 }
 
-/// True when a link leads out of the folder, or to something in it that is left out.
-fn leaves(root: &Path, inside: &str, target: &Path) -> bool {
-    let link_folder = root.join(inside);
-    let place = fs::canonicalize(link_folder.join(target));
-    let place = place.unwrap_or_else(|_| without_dots(&link_folder.join(target)));
-    let Ok(rest) = place.strip_prefix(root) else {
-        return true;
-    };
-    let mut parts = rest.components();
+/// True for a place in the skill, or in a linked folder, that is not left out.
+fn is_listed(folder: &Folder, place: &Path) -> bool {
+    let mut rests = folder
+        .listed
+        .iter()
+        .map(|listed| place.strip_prefix(listed));
+    rests.any(|rest| rest.is_ok_and(|rest| !is_left_out(rest)))
+}
+
+fn is_left_out(path: &Path) -> bool {
+    let mut parts = path.components();
     parts.any(|part| LEFT_OUT.iter().any(|name| part.as_os_str() == *name))
 }
 

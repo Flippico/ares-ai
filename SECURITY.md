@@ -14,8 +14,8 @@ Tell us the version of Ares AI, the coding tool and its version, and the steps. 
 ## What can be a public issue
 
 - A credential in a known format that is missed, or harmless text that is reported
-- A bypass that the [README](README.md) already lists. Ares AI is not a sandbox, and we describe what it can't stop
-- A value that reaches an AI provider after a warning. For now, Ares AI only warns about sensitive data
+- A bypass that the [README](README.md) or a page in [docs](docs) already lists. Ares AI is not a sandbox, and we describe what it can't stop
+- A value that reaches an AI provider after a warning. Ares AI only warns about sensitive data until **Replace sensitive data** is on
 
 ## Versions
 
